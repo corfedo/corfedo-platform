@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Ai.Tests" />
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="Corvus.Text.Json" />
+    <PackageReference Include="Jint" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="OpenAI" />
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <ProjectReference Include="../Corfedo.Data/Corfedo.Data.csproj" />
+    <ProjectReference Include="../Corfedo.Runtime/Corfedo.Runtime.csproj" />
+    <ProjectReference Include="../Corfedo.Tools/Corfedo.Tools.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Scripting/Engine/*.js" LogicalName="Corfedo.Ai.Scripting.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

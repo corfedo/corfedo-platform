@@ -1,0 +1,13 @@
+/ref/
+/.local/
+/.idea/
+.env
+.env.*
+**/bin/
+**/obj/
+**/TestResults/
+**/node_modules/
+src/Corfedo.Channel.Web/wwwroot/
+.DS_Store
+**/__pycache__/
+*.tsbuildinfo

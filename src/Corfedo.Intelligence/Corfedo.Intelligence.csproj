@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Intelligence.Tests" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="NuGet.Versioning" />
+    <PackageReference Include="Semver" />
+    <ProjectReference Include="../Corfedo.Features/Corfedo.Features.csproj" />
+  </ItemGroup>
+</Project>

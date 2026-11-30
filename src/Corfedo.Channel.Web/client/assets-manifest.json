@@ -1,0 +1,75 @@
+{
+  "source": "Supplied local Corfedo Web Starter v1.0; user-authorized copies",
+  "files": [
+    {
+      "source": "branding/logo-light.svg",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/logo-light.svg",
+      "sha256": "b48b14da1bd6afebfd9654a64c18abb7a36471d29b22ee29be754a874d782e24"
+    },
+    {
+      "source": "branding/logo-dark.svg",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/logo-dark.svg",
+      "sha256": "7f0e5a6543ec25aea2d49cbe1742a11fa64d83139701b9a6b22eb75f02a635d6"
+    },
+    {
+      "source": "branding/logo-light-two-tone.svg",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/logo-light-two-tone.svg",
+      "sha256": "63caf1891e6b0fb50448e99bbf443cf38a4601284f1924661d056363e59394dc"
+    },
+    {
+      "source": "branding/logo-dark-two-tone.svg",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/logo-dark-two-tone.svg",
+      "sha256": "2110ab61a974615573e73421e2f1659f1e09c109c3da43bf28d89946a23eb6ab"
+    },
+    {
+      "source": "branding/favicon.svg",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/favicon.svg",
+      "sha256": "617138e3a579b9a65926760ab168850fca99eda5b3c5a36d3be24193b1fdb4a6"
+    },
+    {
+      "source": "branding/favicon.ico",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/favicon.ico",
+      "sha256": "d6d2fed3f4695c3bc4a82825d4a23ca19e376e8432499192939281142c76e6ca"
+    },
+    {
+      "source": "branding/apple-touch-icon.png",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/apple-touch-icon.png",
+      "sha256": "440bd108510a876f4484205a60429664af585d7de72fc13f4bb6ae42ae0ab940"
+    },
+    {
+      "source": "branding/site.webmanifest",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/site.webmanifest",
+      "sha256": "de5b98586c7f8fe1e4595e876ef67a8145bc6d48ba79c310c7fa094fe7d40e37"
+    },
+    {
+      "source": "branding/icon-192.png",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/icon-192.png",
+      "sha256": "20399224166b36292e6cdcb645a2f007de751f5e62df44774fa3f5072f8c7f49"
+    },
+    {
+      "source": "branding/icon-512.png",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/icon-512.png",
+      "sha256": "e538bb69e5e694758dc74cc43abad42e38dd83b12d19d55187efda0e366edda4"
+    },
+    {
+      "source": "branding/icon-maskable-192.png",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/icon-maskable-192.png",
+      "sha256": "49c83896b77a5079c8dc7e616d0abba93aea44feb906776ba86571e9db2984f7"
+    },
+    {
+      "source": "branding/icon-maskable-512.png",
+      "path": "src/Corfedo.Channel.Web/client/public/branding/icon-maskable-512.png",
+      "sha256": "46cf3b7dd7a0b0a04ba02ea2966b50e974105281bd2e626deadde78ff59ba768"
+    },
+    {
+      "source": "branding/corfedo-tokens.css",
+      "path": "src/Corfedo.Channel.Web/client/src/styles/brand/corfedo-tokens.css",
+      "sha256": "97ca11dec767cdc2a95df4360b7af66583ee3bbc6370cb945ae6033dd179cb0c"
+    },
+    {
+      "source": "branding/corfedo-tokens.json",
+      "path": "src/Corfedo.Channel.Web/client/src/styles/brand/corfedo-tokens.json",
+      "sha256": "f2dcd8471e40af1328a1e379b0e01c9bebf27d61ba859cae93c81c282a723ca4"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "brand": {
+    "garnet": "#783B56",
+    "mineral": "#F7F7F2",
+    "plum": "#211B23",
+    "raised-plum": "#27212A",
+    "rose": "#E8A6C1",
+    "ink": "#28242B",
+    "mineral-green": "#B5D3CE",
+    "white": "#FFFFFF",
+    "black": "#000000"
+  },
+  "light": {
+    "primary": "#783B56",
+    "on_primary": "#FFFFFF",
+    "primary_accent": "#783B56",
+    "primary_container": "#F1DFE7",
+    "on_primary_container": "#351525",
+    "background": "#F7F7F2",
+    "surface": "#FFFFFF",
+    "surface_container": "#EEECEA",
+    "on_surface": "#28242B",
+    "on_surface_variant": "#655D65",
+    "outline": "#817780",
+    "outline_variant": "#D4CED2",
+    "secondary": "#416A64",
+    "on_secondary": "#FFFFFF",
+    "secondary_container": "#D7E8E3",
+    "on_secondary_container": "#173A34"
+  },
+  "dark": {
+    "primary": "#B8507E",
+    "on_primary": "#FFFFFF",
+    "primary_accent": "#E8A6C1",
+    "primary_container": "#4E293B",
+    "on_primary_container": "#F3DCE6",
+    "background": "#1F1C20",
+    "surface": "#252226",
+    "surface_container": "#2F2C30",
+    "on_surface": "#EEEBEE",
+    "on_surface_variant": "#A29DA3",
+    "outline": "#8F898E",
+    "outline_variant": "#363237",
+    "secondary": "#B5D3CE",
+    "on_secondary": "#173A34",
+    "secondary_container": "#284943",
+    "on_secondary_container": "#D7E8E3"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "binary/Cargo.toml",
+      "ecosystem": "cargo",
+      "kind": "manifest",
+      "format": "cargo-toml",
+      "bytes": 3,
+      "outcome": "not_utf8",
+      "code": null
+    },
+    {
+      "path": "large/composer.json",
+      "ecosystem": "packagist",
+      "kind": "manifest",
+      "format": "composer-json",
+      "bytes": 221,
+      "outcome": "oversized",
+      "code": null
+    },
+    {
+      "path": "malformed/package.json",
+      "ecosystem": "npm",
+      "kind": "manifest",
+      "format": "package-json",
+      "bytes": 7,
+      "outcome": "malformed",
+      "code": "syntax"
+    },
+    {
+      "path": "ok/go.mod",
+      "ecosystem": "go",
+      "kind": "manifest",
+      "format": "go-mod",
+      "bytes": 53,
+      "outcome": "parsed",
+      "code": null
+    },
+    {
+      "path": "old/package-lock.json",
+      "ecosystem": "npm",
+      "kind": "lockfile",
+      "format": "npm-lock",
+      "bytes": 22,
+      "outcome": "unsupported_format",
+      "code": "lockfile-version"
+    }
+  ],
+  "packages": [],
+  "requirements": [
+    {
+      "file": 3,
+      "from": null,
+      "ecosystem": "go",
+      "namespace": "example.org/dep",
+      "name": "example.org/dep",
+      "constraint": "v1.0.0",
+      "dep_kind": "runtime",
+      "resolved_to": null,
+      "resolution": null,
+      "source_kind": null,
+      "source": null,
+      "reference_kind": "version",
+      "reference": null,
+      "context": null,
+      "strength": "minimum",
+      "version": "v1.0.0",
+      "supplied": null,
+      "condition": null,
+      "gap": null
+    }
+  ],
+  "hashes": [],
+  "published": [
+    {
+      "file": 3,
+      "ecosystem": "go",
+      "namespace": "example.org/ok",
+      "name": "example.org/ok",
+      "source": "manifest_name"
+    }
+  ],
+  "contexts": []
+}

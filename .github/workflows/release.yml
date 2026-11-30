@@ -1,0 +1,185 @@
+name: Release
+
+# Runs only for a pushed version tag, or manually for an existing one. The build job verifies the tagged commit in a
+# clean checkout; the image jobs build each architecture and push it by digest without a tag. The publish job runs in
+# the `release` environment, whose required reviewers approve each release, and publishes exactly those digests: the
+# tagged GHCR image and the GitHub release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to verify and publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/corfedo-platform
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      # A manual run must start from the release tag, so the run's ref and commit are the released ones.
+      - name: Check that the run starts from the release tag
+        run: test "$GITHUB_REF" = "refs/tags/$RELEASE_TAG" || { echo "Run the workflow from the tag $RELEASE_TAG." >&2; exit 1; }
+      # Full history: release.py clones this checkout and checks out the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The tag is v<Version> from Directory.Build.props: the image tags and the GitHub release take it from here.
+      - name: Check that the tag matches the platform version
+        run: |
+          version="$(dotnet msbuild src/Corfedo.Host/Corfedo.Host.csproj -getProperty:Version)"
+          test "$RELEASE_TAG" = "v$version" || { echo "Tag $RELEASE_TAG does not match the platform version $version." >&2; exit 1; }
+      # Architecture check, locked restore into an empty package cache, Release build, tests and publish in a clean
+      # checkout of the tag; records the platform revision and the engine protocol version and revision.
+      - name: Verify the tagged source
+        run: python3 dev/checks/release.py --revision "refs/tags/$RELEASE_TAG" --output artifacts/release/release-verification.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.run_id }}
+          path: artifacts/release/
+          if-no-files-found: error
+
+  image:
+    name: image (${{ matrix.platform }})
+    needs: build
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - name: Prepare
+        id: prep
+        run: |
+          {
+            echo "version=${RELEASE_TAG#v}"
+            echo "revision=$(git rev-parse HEAD)"
+            echo "arch=${PLATFORM#linux/}"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Untagged until the publish job creates the tagged multi-architecture index.
+      - name: Push by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.prep.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.prep.outputs.revision }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=platform-${{ steps.prep.outputs.arch }}
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest-${{ steps.prep.outputs.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [build, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+      # Written before anything is published, so a failure here publishes nothing.
+      - name: Release notes
+        id: notes
+        uses: corfedo/.github/actions/release-notes@2274a4920edb97b9aa9c67939d5f470c80c8cf58 # main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ github.run_id }}
+          path: artifact
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-digest-*
+          path: digests
+          merge-multiple: true
+      - name: Verify revision and digests
+        run: |
+          test "$(jq -r .platform_revision artifact/release-verification.json)" = "$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")"
+          test "$(find digests -type f | wc -l)" -eq 2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.RELEASE_TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.RELEASE_TAG }},enable=${{ !contains(env.RELEASE_TAG, '-') }}
+      - name: Publish the multi-architecture image
+        working-directory: digests
+        run: |
+          mapfile -t tags < <(jq -r '.tags[] | "-t", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          sources=()
+          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:${RELEASE_TAG#v}"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ steps.notes.outputs.path }}
+        run: |
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$RELEASE_TAG" artifact/release-verification.json --verify-tag \
+            --title "$RELEASE_TAG" --notes-file "$NOTES" "${prerelease[@]}"

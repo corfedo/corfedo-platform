@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The lock file covers the image runtimes, so ReadyToRun publishes restore in locked mode for either architecture. -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Testing.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Corfedo.Generators/Corfedo.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Corfedo.Features/Corfedo.Features.csproj" />
+    <ProjectReference Include="../Corfedo.Ai/Corfedo.Ai.csproj" />
+    <ProjectReference Include="../Corfedo.Intelligence/Corfedo.Intelligence.csproj" />
+    <ProjectReference Include="../Corfedo.Runtime/Corfedo.Runtime.csproj" />
+    <ProjectReference Include="../Corfedo.Client/Corfedo.Client.csproj" />
+    <ProjectReference Include="../Corfedo.Channel.Integrations/Corfedo.Channel.Integrations.csproj" />
+    <ProjectReference Include="../Corfedo.Channel.Mcp/Corfedo.Channel.Mcp.csproj" />
+    <ProjectReference Include="../Corfedo.Channel.Api/Corfedo.Channel.Api.csproj" />
+    <ProjectReference Include="../Corfedo.Channel.Web/Corfedo.Channel.Web.csproj" />
+    <ProjectReference Include="../Corfedo.Identity/Corfedo.Identity.csproj" />
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="$(MSBuildThisFileDirectory)../../LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="$(MSBuildThisFileDirectory)../../NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><Content Include="healthcheck.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+</Project>

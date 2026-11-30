@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Features.Tests" />
+    <InternalsVisibleTo Include="Corfedo.Testing.Hosting" />
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <ProjectReference Include="../Corfedo.Data/Corfedo.Data.csproj" />
+    <ProjectReference Include="../Corfedo.Runtime/Corfedo.Runtime.csproj" />
+    <ProjectReference Include="../Corfedo.Identity/Corfedo.Identity.csproj" />
+    <PackageReference Include="Corfedo.Engine.Protocol" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Grpc.HealthCheck" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Microsoft.Identity.Client" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+    <PackageReference Include="Microsoft.Teams.Apps" />
+    <PackageReference Include="SlackNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Integrations/Teams/Package/*.png" LogicalName="Corfedo.Features.Integrations.Teams.Package.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <ProjectReference Include="../Corfedo.Tools/Corfedo.Tools.csproj" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

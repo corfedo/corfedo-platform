@@ -1,0 +1,88 @@
+/*
+ * The language labels the engine reports (corfedo-extract classification) and Mermaid diagram source that have a grammar. Grammars
+ * load in the render worker (`grammars.ts`); labels without one render as plain text.
+ */
+export const highlightLanguages = [
+  'asciidoc',
+  'assembly',
+  'batch',
+  'c',
+  'clojure',
+  'cmake',
+  'cpp',
+  'csharp',
+  'css',
+  'd',
+  'dart',
+  'diff',
+  'dockerfile',
+  'dotenv',
+  'elixir',
+  'erlang',
+  'fsharp',
+  'gettext',
+  'go',
+  'graphql',
+  'groovy',
+  'handlebars',
+  'haskell',
+  'hcl',
+  'html',
+  'ini',
+  'java',
+  'javascript',
+  'jinja',
+  'json',
+  'julia',
+  'kotlin',
+  'latex',
+  'less',
+  'lua',
+  'makefile',
+  'markdown',
+  'mermaid',
+  'nim',
+  'nix',
+  'objective-c',
+  'objective-cpp',
+  'ocaml',
+  'perl',
+  'php',
+  'powershell',
+  'prisma',
+  'protobuf',
+  'pug',
+  'python',
+  'r',
+  'razor',
+  'restructuredtext',
+  'ruby',
+  'rust',
+  'sass',
+  'scala',
+  'scss',
+  'shell',
+  'sql',
+  'stylus',
+  'svelte',
+  'svg',
+  'swift',
+  'tcl',
+  'toml',
+  'typescript',
+  'typst',
+  'vue',
+  'xml',
+  'yaml',
+  'zig',
+] as const;
+export type HighlightLanguage = (typeof highlightLanguages)[number];
+
+const known = new Set<string>(highlightLanguages);
+export const hasGrammar = (language: string): language is HighlightLanguage => known.has(language);
+
+/** Content above these limits renders as plain text: they bound the transfer and memory of its tokens. */
+const limits = { lines: 2_000, characters: 200_000 };
+
+export const exceedsHighlightLimits = (code: string) =>
+  code.length > limits.characters || code.split('\n', limits.lines + 1).length > limits.lines;

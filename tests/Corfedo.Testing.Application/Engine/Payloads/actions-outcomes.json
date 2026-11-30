@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": ".github/actions/setup/action.yml",
+      "ecosystem": "github-actions",
+      "kind": "manifest",
+      "format": "github-action",
+      "bytes": 67,
+      "outcome": "unsupported_format",
+      "code": "uses-form"
+    },
+    {
+      "path": ".github/workflows/broken.yml",
+      "ecosystem": "github-actions",
+      "kind": "manifest",
+      "format": "github-workflow",
+      "bytes": 8,
+      "outcome": "malformed",
+      "code": "syntax"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "ecosystem": "github-actions",
+      "kind": "manifest",
+      "format": "github-workflow",
+      "bytes": 83,
+      "outcome": "parsed",
+      "code": null
+    }
+  ],
+  "packages": [],
+  "requirements": [
+    {
+      "file": 2,
+      "from": null,
+      "ecosystem": "github-actions",
+      "namespace": "actions/checkout",
+      "name": "actions/checkout",
+      "constraint": "v4",
+      "dep_kind": "build",
+      "resolved_to": null,
+      "resolution": null,
+      "source_kind": "git",
+      "source": null,
+      "reference_kind": "symbolic",
+      "reference": null,
+      "context": null,
+      "strength": null,
+      "version": null,
+      "supplied": null,
+      "condition": null,
+      "gap": null
+    }
+  ],
+  "hashes": [],
+  "published": [],
+  "contexts": []
+}

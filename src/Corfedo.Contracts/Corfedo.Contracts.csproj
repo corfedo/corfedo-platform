@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Every role deploys from one build, so every key is always written and init defaults are never observed after deserialization. -->
+    <NoWarn>$(NoWarn);MsgPack017</NoWarn>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="MessagePack" /></ItemGroup>
+</Project>

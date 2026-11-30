@@ -1,0 +1,59 @@
+{
+  "data": {
+    "p0": {
+      "nodes": [
+        {
+          "id": "gid://gitlab/Project/250833",
+          "fullPath": "gitlab-org/gitlab-runner",
+          "httpUrlToRepo": "https://gitlab.com/gitlab-org/gitlab-runner.git",
+          "archived": false,
+          "isForked": false,
+          "visibility": "public",
+          "repository": {
+            "empty": false,
+            "commit": {
+              "sha": "44feccdf3a5f65891017ef143a78c7a0d22bb63b"
+            }
+          }
+        }
+      ]
+    },
+    "p1": {
+      "nodes": [
+        {
+          "id": "gid://gitlab/Project/13083",
+          "fullPath": "gitlab-org/gitlab-foss",
+          "httpUrlToRepo": "https://gitlab.com/gitlab-org/gitlab-foss.git",
+          "archived": false,
+          "isForked": false,
+          "visibility": "public",
+          "repository": {
+            "empty": false,
+            "commit": {
+              "sha": "baedb24dacac6761f71d9bb732f3e5cdab0c28ca"
+            }
+          }
+        }
+      ]
+    },
+    "p2": {
+      "nodes": []
+    },
+    "p3": {
+      "nodes": [
+        {
+          "id": "gid://gitlab/Project/250833",
+          "fullPath": "gitlab-org/gitlab-runner",
+          "httpUrlToRepo": "https://gitlab.com/gitlab-org/gitlab-runner.git",
+          "archived": false,
+          "isForked": false,
+          "visibility": "public",
+          "repository": {
+            "empty": false,
+            "commit": null
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Channel.Api.Tests" />
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <ProjectReference Include="../Corfedo.Tools/Corfedo.Tools.csproj" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

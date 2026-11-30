@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Testing" />
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <ProjectReference Include="../Corfedo.Data/Corfedo.Data.csproj" />
+    <PackageReference Include="AWSSDK.S3" />
+    <!-- No code uses this package: the AWS SDK loads the assembly by name when the default credential chain exchanges a web identity token. -->
+    <PackageReference Include="AWSSDK.SecurityToken" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="Corfedo.Work.PostgreSql" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Persistence/Grants/*.sql" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

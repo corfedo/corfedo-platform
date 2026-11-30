@@ -1,0 +1,81 @@
+name: CI
+
+# Verifies pull requests and pushes to main. Nothing is published; release.yml publishes version tags.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Check architecture boundaries
+        run: python3 dev/checks/architecture.py
+      - name: Restore pinned dependencies
+        run: dotnet restore Corfedo.slnx --locked-mode
+      - name: Build
+        run: dotnet build Corfedo.slnx --no-restore -m:2 -p:TreatWarningsAsErrors=true
+      # Builds the Host incrementally, compares the generated snapshot with contracts/snapshot.txt and the previous release.
+      - name: Check contracts
+        run: ./dev/run contracts:check
+      # The default suite: Unit and Integration tests. Testcontainers starts PostgreSQL in the runner's Docker engine.
+      - name: Test
+        run: dotnet test Corfedo.slnx --no-build --no-restore -m:2
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Locked npm install, production build and unit tests with the pinned project-local Node.
+      - name: Build and test the web client
+        run: ./dev/run test:web
+      - name: Check formatting
+        run: ./dev/run npm run format:check
+
+  image:
+    name: image (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare
+        id: prep
+        run: echo "arch=${PLATFORM#linux/}" >> "$GITHUB_OUTPUT"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build without pushing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          push: false
+          cache-from: type=gha,scope=platform-${{ steps.prep.outputs.arch }}
+          cache-to: type=gha,mode=max,scope=platform-${{ steps.prep.outputs.arch }}

@@ -1,0 +1,111 @@
+Corfedo Platform
+Copyright 2026 Wojciech Wentland
+
+Licensed under the Functional Source License, Version 1.1,
+ALv2 Future License (FSL-1.1-ALv2).
+See LICENSE for the complete license terms.
+
+The Corfedo name and logos are reserved brand assets. Trademark use is
+subject to the Trademarks clause in LICENSE.
+
+Third-party brand marks
+-----------------------
+
+The web client shows the logos of the products, forges, AI providers and
+identity providers Corfedo connects to, next to their names, to identify
+those services. The marks are trademarks of their respective owners; their
+use does not imply endorsement.
+The client contains SVG path data copied from the following projects.
+
+Simple Icons 16.35.0 (https://simpleicons.org, npm package simple-icons)
+Licensed under CC0-1.0, which requires no notice; listed for provenance.
+Marks: Claude Code, Claude, Cursor, GitHub, GitLab, Gitea, Forgejo, Bitbucket,
+Anthropic, DeepSeek, OpenRouter, Okta, Google, OpenID, Authentik.
+
+Lobe Icons 1.95.1 (https://github.com/lobehub/lobe-icons, npm package
+@lobehub/icons-static-svg)
+Marks: Codex, Antigravity, GitHub Copilot, Kiro, Goose, OpenAI, Microsoft.
+
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Bootstrap Icons 1.11.3 (https://icons.getbootstrap.com, npm package
+bootstrap-icons), files icons/slack.svg and icons/microsoft-teams.svg.
+Marks: Slack, Microsoft Teams.
+
+The MIT License (MIT)
+
+Copyright (c) 2019-2024 The Bootstrap Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Codicons 0.0.46-24 (https://github.com/microsoft/vscode-codicons, npm package
+@vscode/codicons), file src/icons/vscode.svg.
+Copyright (c) Microsoft Corporation.
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/). The path data is
+used unmodified.
+Marks: Visual Studio Code.
+
+File and language icons
+-----------------------
+
+The web client serves the SVG icons of Material Icon Theme 5.40.0
+(https://github.com/material-extensions/vscode-material-icon-theme, npm
+package material-icon-theme) unmodified, under code-icons/, with the
+package's license in licenses/material-icon-theme.txt. Language logos among
+them are trademarks of their respective owners.
+
+The MIT License (MIT)
+Copyright (c) 2025 Material Extensions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Fonts
+-----
+
+The issuer's authorization page embeds the Latin and Latin Extended subsets of
+Inter 5.3.0 (https://github.com/rsms/inter, npm package
+@fontsource-variable/inter).
+Copyright 2016 The Inter Project Authors.
+Licensed under the SIL Open Font License, Version 1.1; the full license text
+is src/Corfedo.Identity/Pages/Assets/inter-OFL.txt.

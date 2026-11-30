@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Project-scoped development commands. Local secrets are never printed."""
+import os
+import tempfile
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import frontend
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+LOCAL = ROOT / '.local'
+
+
+def run(args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def contracts(action):
+    snapshot, previous = ROOT / 'contracts/snapshot.txt', ROOT / 'contracts/previous-release.txt'
+    if action == 'release':
+        shutil.copyfile(snapshot, previous)
+        print('contracts/previous-release.txt now holds this release\'s snapshot.')
+        return
+    run(['dotnet', 'restore', 'src/Corfedo.Host', '--locked-mode'])
+    run(['dotnet', 'build', 'src/Corfedo.Host', '--no-restore'])
+    command = ['dotnet', 'src/Corfedo.Host/bin/Debug/net10.0/Corfedo.Host.dll', 'describe-contracts', '--output']
+    if action == 'generate':
+        run(command + [str(snapshot)])
+        return
+    LOCAL.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='contracts-', dir=LOCAL) as temporary:
+        generated = Path(temporary) / 'snapshot.txt'
+        run(command + [str(generated)])
+        if generated.read_bytes() != snapshot.read_bytes():
+            raise SystemExit('The contract snapshot is stale. Run ./dev/run contracts:generate and review the changes.')
+    print('The contract snapshot matches the code.', flush=True)
+    run([sys.executable, 'dev/checks/contracts.py'])
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else 'help'
+    if command in ['node', 'npm']: frontend.run(ROOT, command, sys.argv[2:])
+    elif command == 'test:web':
+        frontend.verify(ROOT)
+    elif command in ['web-api:generate', 'web-api:check']:
+        run(['dotnet', 'restore', 'src/Corfedo.Host', '--locked-mode'])
+        run(['dotnet', 'build', 'src/Corfedo.Host', '--no-restore'])
+        frontend.contract(ROOT, command == 'web-api:check')
+    elif command in ['contracts:generate', 'contracts:check', 'contracts:release']:
+        contracts(command.split(':')[1])
+    elif command == 'test:release':
+        run([sys.executable, 'dev/checks/release.py'])
+    else:
+        raise SystemExit('Commands: node ARGS... | npm ARGS... | test:web | web-api:generate | web-api:check | contracts:generate | contracts:check | contracts:release | test:release')
+
+
+if __name__ == '__main__':
+    try: main()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f'Command failed (exit {error.returncode}). No environment or credential values are printed.')

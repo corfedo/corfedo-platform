@@ -1,0 +1,37 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Corfedo.Channel.Integrations/Corfedo.Channel.Integrations.csproj" />
+    <Project Path="src/Corfedo.Channel.Mcp/Corfedo.Channel.Mcp.csproj" />
+    <Project Path="src/Corfedo.Channel.Api/Corfedo.Channel.Api.csproj" />
+    <Project Path="src/Corfedo.Channel.Web/Corfedo.Channel.Web.csproj" />
+    <Project Path="src/Corfedo.Ai/Corfedo.Ai.csproj" />
+    <Project Path="src/Corfedo.Analyzers/Corfedo.Analyzers.csproj" />
+    <Project Path="src/Corfedo.Features/Corfedo.Features.csproj" />
+    <Project Path="src/Corfedo.Intelligence/Corfedo.Intelligence.csproj" />
+    <Project Path="src/Corfedo.Data/Corfedo.Data.csproj" />
+    <Project Path="src/Corfedo.Client/Corfedo.Client.csproj" />
+    <Project Path="src/Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <Project Path="src/Corfedo.Generators/Corfedo.Generators.csproj" />
+    <Project Path="src/Corfedo.Host/Corfedo.Host.csproj" />
+    <Project Path="src/Corfedo.Identity/Corfedo.Identity.csproj" />
+    <Project Path="src/Corfedo.Runtime/Corfedo.Runtime.csproj" />
+    <Project Path="src/Corfedo.Tools/Corfedo.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Corfedo.Channel.Integrations.Tests/Corfedo.Channel.Integrations.Tests.csproj" />
+    <Project Path="tests/Corfedo.Channel.Mcp.Tests/Corfedo.Channel.Mcp.Tests.csproj" />
+    <Project Path="tests/Corfedo.Channel.Web.Tests/Corfedo.Channel.Web.Tests.csproj" />
+    <Project Path="tests/Corfedo.Host.Tests/Corfedo.Host.Tests.csproj" />
+    <Project Path="tests/Corfedo.Channel.Api.Tests/Corfedo.Channel.Api.Tests.csproj" />
+    <Project Path="tests/Corfedo.Ai.Tests/Corfedo.Ai.Tests.csproj" />
+    <Project Path="tests/Corfedo.Features.Tests/Corfedo.Features.Tests.csproj" />
+    <Project Path="tests/Corfedo.Intelligence.Tests/Corfedo.Intelligence.Tests.csproj" />
+    <Project Path="tests/Corfedo.Data.Tests/Corfedo.Data.Tests.csproj" />
+    <Project Path="tests/Corfedo.Identity.Tests/Corfedo.Identity.Tests.csproj" />
+    <Project Path="tests/Corfedo.Runtime.Tests/Corfedo.Runtime.Tests.csproj" />
+    <Project Path="tests/Corfedo.Testing/Corfedo.Testing.csproj" />
+    <Project Path="tests/Corfedo.Testing.Application/Corfedo.Testing.Application.csproj" />
+    <Project Path="tests/Corfedo.Testing.Hosting/Corfedo.Testing.Hosting.csproj" />
+    <Project Path="tests/Corfedo.Tools.Tests/Corfedo.Tools.Tests.csproj" />
+  </Folder>
+</Solution>

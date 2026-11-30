@@ -1,0 +1,9 @@
+<Project>
+  <!-- Corvus.Text.Json ships analyzers for code written against its own JSON types. Corfedo uses System.Text.Json and only the package's
+       schema evaluator, and the SDK passes package analyzers to every project in the reference graph despite asset filters. -->
+  <Target Name="RemoveCorvusAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Corvus.Text.Json'" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <!-- The React client is built by npm; its sources and node_modules stay out of MSBuild globbing. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);client/**</DefaultItemExcludes>
+    <!-- wwwroot holds the Vite build. It is served from the site root; Vite already fingerprints its asset names. -->
+    <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
+    <StaticWebAssetsFingerprintContent>false</StaticWebAssetsFingerprintContent>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Corfedo.Channel.Web.Tests" />
+    <ProjectReference Include="../Corfedo.Contracts/Corfedo.Contracts.csproj" />
+    <PackageReference Include="Corfedo.Troupe.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

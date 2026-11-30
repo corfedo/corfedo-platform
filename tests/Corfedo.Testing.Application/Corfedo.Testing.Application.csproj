@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Corfedo.Testing/Corfedo.Testing.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Features/Corfedo.Features.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Ai/Corfedo.Ai.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Intelligence/Corfedo.Intelligence.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Channel.Integrations/Corfedo.Channel.Integrations.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Identity/Corfedo.Identity.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Data/Corfedo.Data.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Client/Corfedo.Client.csproj" />
+    <PackageReference Include="xunit.v3.assert" />
+    <EmbeddedResource Include="Engine/Payloads/*.json;Engine/Payloads/*.json.br" />
+  </ItemGroup>
+</Project>

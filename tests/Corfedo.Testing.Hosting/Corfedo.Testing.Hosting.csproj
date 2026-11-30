@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Corfedo.Testing.Application/Corfedo.Testing.Application.csproj" />
+    <ProjectReference Include="../../src/Corfedo.Host/Corfedo.Host.csproj" />
+    <PackageReference Include="xunit.v3.assert" />
+  </ItemGroup>
+</Project>

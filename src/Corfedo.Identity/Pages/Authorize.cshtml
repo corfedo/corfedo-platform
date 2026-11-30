@@ -1,0 +1,143 @@
+@page "/oauth/authorize"
+@model Corfedo.Identity.Pages.AuthorizeModel
+@{
+    Layout = "_IssuerLayout";
+    ViewData["Title"] = Model.Offer is { } titled ? $"Authorize {titled.ClientName}" : "Authorization";
+}
+@if (Model.Error is not null)
+{
+    <section class="card">
+        <h1>Authorization not completed</h1>
+        <div class="alert alert-danger" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+            <p>@Model.Error</p>
+        </div>
+    </section>
+}
+@if (Model.Offer is { } offer)
+{
+    var offered = Corfedo.Identity.OAuth.Issuer.Interaction.ConsentCapabilities.Offered(offer.Capabilities);
+    <section class="card">
+        <header>
+            <h1>Authorize @offer.ClientName</h1>
+            <p class="muted">@offer.ClientName is requesting access to <strong>@offer.Resource</strong>.</p>
+        </header>
+        @if (offer.ClientHost is { } clientHost)
+        {
+            <div class="alert alert-warning">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg>
+                <p>Published by <strong>@clientHost</strong> and returns to <strong>@offer.RedirectHost</strong>. Corfedo has not verified the publisher.</p>
+            </div>
+        }
+        @if (offer.Workspace is not { } workspace)
+        {
+            <div class="section">
+                <p class="section-title">It asks to</p>
+                <ul class="capabilities">
+                    @foreach (var capability in offered)
+                    {
+                        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg><span>@capability.Label</span></li>
+                    }
+                </ul>
+            </div>
+            <div class="alert alert-danger" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+                @if (offer.GroupNotAllowed)
+                {
+                    <p>A workspace administrator has turned off access from @offer.ClientName for your account. Ask an administrator for access, or sign in with another account and start again from @offer.ClientName.</p>
+                }
+                else
+                {
+                    <p>You cannot authorize this client in this workspace. You need an active membership, and the workspace must allow this client.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <form method="post" class="section">
+                @foreach (var parameter in Model.Parameters) { <input type="hidden" name="@parameter.Key" value="@parameter.Value" /> }
+                <input type="hidden" name="Interaction" value="@offer.Interaction" />
+                <div class="workspace">
+                    <span><span class="muted">Workspace</span> <strong>@workspace.Name</strong></span>
+                    @if (workspace.RequiresAuthentication) { <span class="badge">Sign-in required</span> }
+                    else if (workspace.ConsentReusable) { <span class="badge">Previously allowed</span> }
+                </div>
+                <fieldset>
+                    <legend>Permissions</legend>
+                    @if (Model.CapabilityError is { } capabilityError)
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+                            <p>@capabilityError</p>
+                        </div>
+                    }
+                    <div class="permissions">
+                        @foreach (var capability in offered)
+                        {
+                            <label>
+                                <input type="checkbox" name="Capabilities" value="@capability.Scope" checked="@Model.Checked(capability.Scope)" />
+                                <span class="permission-title">@capability.Label</span>
+                                <span class="permission-hint small">@capability.Hint</span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Repositories</legend>
+                    <div class="tiles">
+                        <label class="tile">
+                            <input type="radio" name="RepositoryMode" value="All" checked="@(Model.RepositoryMode == "All")" />
+                            <span class="tile-title">All repositories</span>
+                            <span class="tile-line small">Everything you can access, including new repositories</span>
+                        </label>
+                        <label class="tile">
+                            <input type="radio" name="RepositoryMode" value="Only" checked="@(Model.RepositoryMode == "Only")" />
+                            <span class="tile-title">Selected repositories</span>
+                            <span class="tile-line small">Only the repositories you choose</span>
+                        </label>
+                    </div>
+                    <input type="hidden" name="SelectedRepositories" value="@Model.CarriedRepositories" />
+                    <div class="picker">
+                        @if (Model.RepositoryPage is { } page)
+                        {
+                            <p class="muted small">@Model.RepositorySelection.Ids.Count selected. With none selected, @offer.ClientName gets no repository access.</p>
+                            @if (page.Repositories.Count > 0)
+                            {
+                                <div class="repositories">
+                                    @foreach (var repository in page.Repositories)
+                                    {
+                                        <label><input type="checkbox" name="PageRepositories" value="@repository.RepositoryId" checked="@(Model.RepositorySelection.Ids.Contains(repository.RepositoryId))" /> @repository.Name</label>
+                                    }
+                                </div>
+                            }
+                            <div class="pager">
+                                <button type="submit" name="Decision" value="first" class="button button-outline button-sm">First page</button>
+                                @if (page.NextCursor is { } next)
+                                {
+                                    <input type="hidden" name="RepositoryCursor" value="@next" />
+                                    <button type="submit" name="Decision" value="repositories" class="button button-outline button-sm">Next page</button>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="pager"><button type="submit" name="Decision" value="first" class="button button-outline button-sm">Choose repositories</button></div>
+                        }
+                    </div>
+                </fieldset>
+                @if (!workspace.RequiresAuthentication) { <p class="muted small">Allow lets @offer.ClientName act with your access in @workspace.Name.</p> }
+                <div class="actions">
+                    <button type="submit" name="Decision" value="deny" formnovalidate class="button button-outline">Deny</button>
+                    @if (workspace.RequiresAuthentication)
+                    {
+                        <button type="submit" name="Decision" value="authenticate" class="button button-primary">Sign in again</button>
+                    }
+                    else
+                    {
+                        <button type="submit" name="Decision" value="allow" class="button button-primary">Allow</button>
+                    }
+                </div>
+            </form>
+        }
+    </section>
+}

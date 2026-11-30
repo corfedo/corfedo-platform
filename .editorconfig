@@ -1,0 +1,8 @@
+root = true
+
+[*.cs]
+dotnet_diagnostic.IDE0005.severity = warning
+
+# EF Core generates migrations and the model snapshot.
+[src/Corfedo.Data/Migrations/*.cs]
+generated_code = true

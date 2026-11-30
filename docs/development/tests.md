@@ -1,0 +1,88 @@
+# Tests
+
+This page covers the default backend suite: the test projects, the runner, fixtures and the rules tests follow. Explicit
+engine, smoke and browser checks are in [Explicit checks](explicit-checks.md); browser client unit tests run with
+`./dev/run test:web` ([Setup](setup.md)).
+
+## Running the suite
+
+Tests provision their own containers with Testcontainers for .NET and need only a Docker engine (see [Setup](setup.md#docker-on-macos)
+for Colima). Each test process starts one PostgreSQL 18.6 container from a local `corfedo-test-postgres` image that already holds
+the migrated template. The first test process after a schema change builds that image; images older than a day are removed when a
+newer one is built.
+
+```sh
+dotnet test Corfedo.slnx -m:2
+python3 dev/checks/tests.py [project ...]
+python3 dev/checks/tests.py --changed [BASE]
+dotnet test tests/Corfedo.Channel.Api.Tests --filter FullyQualifiedName~PublicSearchApiTests
+```
+
+`dev/checks/tests.py` builds once and runs the default tests of every test project: four test processes at a time, each with
+eight xUnit threads from `tests/xunit.runner.json`. Features runs as three processes: its non-parallel `Indexing admission`
+collection and its classes dominated by real-time lease waits (`LONG_CLASSES` in the runner) each overlap the rest. Logs, TRX files
+and `summary.json` go to `.local/logs/tests`; the exit code is non-zero when any job fails. Runs from every checkout on one machine
+take a shared lock and run one at a time, because two suites at once overload PostgreSQL and fail tests with unavailable-database
+errors.
+
+`--changed [BASE]` runs only the test projects that own the code changed since the merge base with `BASE` (default `main`).
+Changes to Contracts, Data, Runtime, Client, Generators, Host, the `Corfedo.Testing*` projects or build files select every
+project. Channel and Host tests also run the areas behind them, so a full run remains the final check. For a focused run, use the
+owner project with a filter, as in the last command above.
+
+## Test projects
+
+The default suite runs the Unit and Integration tests of twelve projects. Every test class has one class-level `Category` trait.
+EndToEnd, Smoke and Browser facts are Explicit and run only when selected ([Explicit checks](explicit-checks.md)).
+
+| Project | Owner |
+|---|---|
+| `Corfedo.Features.Tests` | Access, authorization, repositories, sources, indexing, fleet, integrations, maintenance and Gateway search |
+| `Corfedo.Intelligence.Tests` | Dependencies, vulnerabilities, advisories, versioning and weaknesses |
+| `Corfedo.Ai.Tests` | Agent runs and execution, scripting, providers, profiles, conversations, traces and spending |
+| `Corfedo.Tools.Tests` | The tool catalogue: arguments, records and text output |
+| `Corfedo.Channel.Api.Tests` | Public HTTP API and OpenAPI contracts |
+| `Corfedo.Channel.Mcp.Tests` | MCP contracts, tools, transport and official SDK interoperability |
+| `Corfedo.Channel.Web.Tests` | Web API and HTTPS smoke |
+| `Corfedo.Channel.Integrations.Tests` | Inbound processing, Slack and Teams sessions, sends, relays and deliveries |
+| `Corfedo.Host.Tests` | Commands, startup, composition, identity composition, transport, architecture and stack RPC smoke |
+| `Corfedo.Runtime.Tests` | Runtime, internal clients and low-level integrations |
+| `Corfedo.Identity.Tests` | OAuth issuer, protocol, interactions and credential validation |
+| `Corfedo.Data.Tests` | Persistence, migrations and database isolation |
+
+Gateway scenarios run on one transport. Features, Identity and Intelligence tests call the Gateway in process, and Channel and
+ingress tests reach it over gRPC. Transport parity lives in the Host transport tests and in Features tests of wire properties
+(maximum responses, escaping, invocation lifetime, transport equivalence). Default transport and OIDC tests use real HTTPS, signed
+JWTs, code/PKCE validation and independent Web providers. The local HTTPS forge provider tests exercise protocol and error
+behaviour without real forge credentials; normal development setup neither generates nor provisions a real GitHub App key.
+
+## Support libraries and fixtures
+
+Shared infrastructure is in `Corfedo.Testing`; application fixtures without Host are in `Corfedo.Testing.Application`; Host-backed
+fixtures and engine environments are in `Corfedo.Testing.Hosting`. Leaf assemblies supply mediator registration. Fixtures used by
+one slice stay there; fixtures used by several slices go to their project's `Fixtures/`. Test projects never reference one another
+or link source files. The Slack and Teams fakes are described in their READMEs
+([Slack](../../tests/Corfedo.Testing/Slack/README.md), [Teams](../../tests/Corfedo.Testing/Teams/README.md)).
+
+## PostgreSQL in tests
+
+Each PostgreSQL test owns clones of a process-local migrated template in the process's PostgreSQL container, which the
+Testcontainers resource reaper removes when the process exits. There is one template per test process; unrelated tests keep
+separate mutable databases. Templates contain schemas and migration seed data; tenants, sessions, roles, hosts and mutable state
+belong to individual tests. Connections to a template are disabled after migration. Migration tests use
+`PostgresDatabase.CreateEmptyAsync()`. Database unavailability fails tests rather than skipping them.
+
+`tests/xunit.runner.json` allows eight concurrent collections per assembly, and `-m:2` runs at most two assemblies. The admin pool
+allows eight connections. Test database connection strings set no pool size, because hosts size their pools from
+`Database:MaxConnections`; idle connections close after one second. Dedicated non-parallel admission collections name the
+process-wide claim resource; individual race and fencing tests keep explicit concurrency.
+
+## Time and other shared state
+
+Default TLS and RSA material is immutable within a process; fixtures own their handles, and trust-separation tests create fresh
+authorities. `TestTimeProvider` or persisted expiry controls business time; bounded waits cover actual asynchronous work.
+
+Corfedo Work takes the times of leases and reconciliation records from the database clock, which `TestTimeProvider` does not move.
+Tests read a record's Work fields with `LeaseOperations.ReadAsync` or `ReconcileOperations.ReadAsync`, compare its times with the
+record's `ReadAt`, and move them with `Corfedo.Work.Testing.RecordAgeing`: by the remaining lease to expire it, by the delay to make
+it due, or negatively to postpone it. A state that needs a claim or a failed run comes from a real one.

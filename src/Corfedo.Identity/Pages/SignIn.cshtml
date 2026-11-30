@@ -1,0 +1,28 @@
+@page "/oauth/authorize/sign-in"
+@model Corfedo.Identity.Pages.SignInModel
+@{
+    Layout = "_IssuerLayout";
+    ViewData["Title"] = "Sign in";
+}
+@if (Model.Error is not null)
+{
+    <section class="card">
+        <h1>Sign-in not completed</h1>
+        <div class="alert alert-danger" role="alert">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+            <p>@Model.Error</p>
+        </div>
+    </section>
+}
+else
+{
+    <section class="card">
+        <header>
+            <h1>Sign in to @Model.Workspace</h1>
+            <p class="muted">@(Model.Requester is { } requester ? $"{requester} wants to connect to this workspace. Choose how to sign in." : "Choose how to sign in to continue.")</p>
+        </header>
+        <ul class="connections">
+            @foreach (var connection in Model.Connections) { <li><a class="button button-outline button-block" href="@connection.Url">@connection.Name</a></li> }
+        </ul>
+    </section>
+}
