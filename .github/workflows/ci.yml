@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          # The NuGet packages the lock files pin.
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
       - name: Check architecture boundaries
         run: python3 dev/checks/architecture.py
       - name: Restore pinned dependencies
@@ -45,6 +48,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The pinned Node and the npm download cache, which the locked install verifies.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .local/tools
+            .local/npm-cache
+          key: web-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('dev/node-release.json', 'src/Corfedo.Channel.Web/client/package-lock.json') }}
+          restore-keys: web-${{ runner.os }}-${{ runner.arch }}-
       # Locked npm install, production build and unit tests with the pinned project-local Node.
       - name: Build and test the web client
         run: ./dev/run test:web
