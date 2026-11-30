@@ -93,10 +93,12 @@ public static class SlackManifest
         return manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
-    // Bot display names allow lowercase letters, digits, hyphens, underscores and dots, up to 80 characters.
+    // Slack shows the bot under its display name, which keeps the app name's case and spaces but allows no punctuation other than
+    // apostrophes and periods; Slack derives the bot's lowercase username from it.
     private static string BotName(string name)
     {
-        var display = new string([.. name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-')]).Trim('-');
-        return display.Length == 0 ? "corfedo" : display;
+        var display = string.Join(' ', new string([.. name.Select(c => char.IsLetterOrDigit(c) || c is '\'' or '.' ? c : ' ')])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return display.Length == 0 ? "Corfedo" : display;
     }
 }

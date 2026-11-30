@@ -138,7 +138,7 @@ function slackManifest(name: string, appId: string) {
     display_information: { name, description: 'Code questions answered with your Corfedo access.' },
     features: {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
-      bot_user: { display_name: name.toLowerCase().replaceAll(' ', '-'), always_online: true },
+      bot_user: { display_name: name.replace(/[^\p{L}\p{N}'.]+/gu, ' ').trim(), always_online: true },
       agent_view: { agent_description: "Answers questions about your organisation's code with the access of the person who asks." },
     },
     oauth_config: {
