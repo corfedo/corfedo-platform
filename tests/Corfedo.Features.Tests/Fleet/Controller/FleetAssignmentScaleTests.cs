@@ -163,7 +163,8 @@ public sealed class FleetAssignmentScaleTests
         Assert.Equal((ReconciliationOutcome.Failed, CompleteRepositoryReconciliationHandler.FailureCode), (record.Outcome, record.LastError));
     }
 
-    // Gives the node the build's shards up to the given count, with SQL.
+    // Gives the node the build's shards up to the given count, with SQL. The artifacts are analyzed before the placements are inserted, so
+    // the placements' foreign-key checks are planned for thousands of artifacts instead of the fixture's two.
     private static async Task<FleetRepository> SeedAsync(ServingFixture f, RegisterNodeRequest node, int shards)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -178,11 +179,12 @@ public sealed class FleetAssignmentScaleTests
                 "PartitionCount", "ContentHash", "SizeBytes", "ResidentBytes", "FormatVersion", "StorageBackend", "StorageKey"
             FROM indexing.artifacts CROSS JOIN generate_series(2, {shards - 1}) AS ordinal
             WHERE "BuildId" = {build.TargetBuildId} AND "Kind" = 1 AND "Ordinal" = 0;
+            ANALYZE indexing.artifacts;
             INSERT INTO serving.desired_placements ("NodeId", "TenantId", "RepositoryId", "BuildId", "Kind", "Ordinal", "AssignmentRevision")
             SELECT p."NodeId", p."TenantId", p."RepositoryId", p."BuildId", p."Kind", ordinal, p."AssignmentRevision"
             FROM serving.desired_placements p CROSS JOIN generate_series(2, {shards - 1}) AS ordinal
             WHERE p."NodeId" = {node.Node.NodeId} AND p."BuildId" = {build.TargetBuildId} AND p."Kind" = 1 AND p."Ordinal" = 0;
-            ANALYZE;
+            ANALYZE serving.desired_placements;
             """, ct);
         return build;
     }
