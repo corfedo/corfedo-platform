@@ -1,7 +1,9 @@
 using Corfedo.Channel.Integrations.Inbound.Processing;
 using Corfedo.Channel.Integrations.Slack.Inbound;
 using Corfedo.Channel.Integrations.Providers;
+using Corfedo.Testing.Processes;
 using Corfedo.Testing.Slack;
+using Corfedo.Testing.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,7 +13,8 @@ namespace Corfedo.Channel.Integrations.Tests.Runs;
 
 /// <summary>
 /// Attempts stopped by their execution timeout are retried, and the last one gives up with its code and tells its requester; attempts stopped
-/// because the process is stopping give up nothing. The attempts run directly with a short execution timeout.
+/// because the process is stopping give up nothing. The attempts run directly, and each one's execution timeout expires while it waits
+/// for Slack.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class IntegrationInboundTimeoutTests
@@ -54,9 +57,15 @@ public sealed class IntegrationInboundTimeoutTests
 
         async Task<InboundAttempt> AttemptAsync(int attempt, IHostApplicationLifetime processLifetime)
         {
-            slack.Inject("users.info", SlackFault.Delay(TimeSpan.FromSeconds(5)));
-            var handler = ActivatorUtilities.CreateInstance<InboundRequestHandler>(host.Services, processLifetime);
-            return await handler.AttemptAsync(request, lease, attempt, TimeSpan.FromMilliseconds(500), Ct);
+            var calls = slack.CallsTo("users.info").Count;
+            slack.Inject("users.info", SlackFault.Delay(TimeSpan.FromMinutes(1)));
+            var timers = new ManualTimers();
+            var handler = ActivatorUtilities.CreateInstance<InboundRequestHandler>(host.Services, processLifetime, timers);
+            var running = handler.AttemptAsync(request, lease, attempt, TimeSpan.FromMilliseconds(500), Ct);
+            // The timeout expires only once the attempt waits for Slack, however long its work before the call takes.
+            await Eventual.UntilAsync(() => Task.FromResult(slack.CallsTo("users.info").Count > calls), "the attempt's Slack call");
+            timers.Advance(TimeSpan.FromMilliseconds(500));
+            return await running;
         }
     }
 

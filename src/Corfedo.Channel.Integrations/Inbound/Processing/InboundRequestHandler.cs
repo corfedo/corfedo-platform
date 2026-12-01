@@ -72,8 +72,8 @@ public sealed class InboundRequestHandler(IntegrationRuns runs, OperationInvoker
     {
         try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(timeout);
+            using var expiry = new CancellationTokenSource(timeout, time);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, expiry.Token);
             try { return await runs.ProcessAsync(request, lease, limit.Token) ? InboundAttempt.Waiting : InboundAttempt.Processed; }
             catch (OperationCanceledException canceled) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
