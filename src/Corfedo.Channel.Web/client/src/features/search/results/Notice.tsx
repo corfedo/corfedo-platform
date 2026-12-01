@@ -9,10 +9,10 @@ export type NoticeContent = { tone: 'warning' | 'info'; text: string; action?: {
 const shortest = (canonical: string) => canonical.slice(canonical.lastIndexOf('/') + 1);
 const names = (values: string[]) =>
   values.length <= 3 ? values.join(', ') : `${values.slice(0, 3).join(', ')} and ${values.length - 3} more`;
-const quoted = (values: string[]) => {
-  const texts = values.map((value) => `"${value}"`);
-  return texts.length === 1 ? texts[0] : `${texts.slice(0, -1).join(', ')} and ${texts[texts.length - 1]}`;
-};
+const joined = (texts: string[]) => (texts.length === 1 ? texts[0] : `${texts.slice(0, -1).join(', ')} and ${texts[texts.length - 1]}`);
+// Filters as typed, the last two joined by "and".
+const filterList = (values: string[]) => (values.length <= 3 ? joined(values) : names(values));
+const quoted = (values: string[]) => joined(values.map((value) => `"${value}"`));
 
 /** No repository in scope could be searched; the empty results then state why, so the page does not repeat it elsewhere. */
 export const nothingSearched = (page: SearchPage) => page.coverage.total - page.coverage.unavailable === 0;
@@ -49,13 +49,29 @@ export function pageNotice(page: SearchPage | undefined, restarted: boolean, ret
   if (page.outputTruncated)
     return { tone: 'info', text: 'Showing the first part of the results. Narrow the query or scope to see the rest.' };
   const ignored = page.scope?.ignored ?? [];
-  if (ignored.length)
+  if (ignored.length) {
+    // An include filter that matches nothing leaves nothing to search, so the two kinds get their own sentences.
+    const filters = (excluded: boolean) =>
+      ignored
+        .filter((entry) => entry.excluded === excluded)
+        .map((entry) => `${excluded ? '-' : ''}${ignoredFields[entry.kind]}:${entry.value ?? ''}`);
+    const included = filters(false);
+    const excluded = filters(true);
     return {
       tone: 'warning',
-      text: `${names(ignored.map((entry) => `${entry.excluded ? '-' : ''}${ignoredFields[entry.kind]}:${entry.value ?? ''}`))} ${
-        ignored.length === 1 ? 'matches nothing you can access and was' : 'match nothing you can access and were'
-      } ignored.`,
+      text: [
+        included.length && `${filterList(included)} ${included.length === 1 ? 'matches' : 'match'} no repository you can access.`,
+        excluded.length &&
+          `${filterList(excluded)} ${
+            excluded.length === 1
+              ? 'matches no repository you can access, so it leaves'
+              : 'match no repository you can access, so they leave'
+          } nothing out.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
     };
+  }
   const unsearched = page.unsearchedTexts;
   if (unsearched.length)
     return {

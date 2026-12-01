@@ -4050,6 +4050,7 @@ type global::Corfedo.Contracts.Search.FindCodeUsagesResponse
 type global::Corfedo.Contracts.Search.IgnoredContextSelection
   key 0 ContextId global::System.Guid?
   key 1 Name string?
+  key 2 Excluded bool
 type global::Corfedo.Contracts.Search.IgnoredOrganizationSelection
   key 0 Namespace string required
   key 1 Excluded bool

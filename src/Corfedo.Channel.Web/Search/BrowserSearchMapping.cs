@@ -70,7 +70,7 @@ internal static class BrowserSearchMapping
             RepositoryGlobSelector glob => glob.Pattern, RepositoryRegexSelector regex => regex.Pattern,
             _ => throw new InvalidOperationException("Unknown repository selector.")
         } },
-        IgnoredContextSelection context => new() { Kind = BrowserIgnoredScopeKind.Context, Excluded = false, Value = context.Name, ContextId = context.ContextId },
+        IgnoredContextSelection context => new() { Kind = BrowserIgnoredScopeKind.Context, Excluded = context.Excluded, Value = context.Name, ContextId = context.ContextId },
         IgnoredOrganizationSelection organization => new() { Kind = BrowserIgnoredScopeKind.Organization, Excluded = organization.Excluded, Value = organization.Namespace },
         _ => throw new InvalidOperationException("Unknown ignored scope entry.")
     };

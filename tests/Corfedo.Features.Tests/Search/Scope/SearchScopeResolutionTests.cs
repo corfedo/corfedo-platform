@@ -106,10 +106,11 @@ public sealed class SearchScopeResolutionTests
             Assert.Single(named.Contexts));
         Assert.Equal([1L], SearchScopeResolution.Resolve(snapshot, null, CodeQueryParser.Parse("-context:backend").Scope).View.Included.Select(x => x.RepositoryId));
         var none = SearchScopeResolution.Resolve(snapshot, new() { Repositories = [Id(1)] }, CodeQueryParser.Parse("context:missing").Scope);
-        Assert.Empty(none.View.Included); Assert.Equal("missing", Assert.IsType<IgnoredContextSelection>(Assert.Single(none.View.Ignored)).Name);
+        Assert.Empty(none.View.Included);
+        Assert.Equal(new IgnoredContextSelection { Name = "missing" }, Assert.Single(none.View.Ignored));
         var selected = SearchScopeResolution.Resolve(snapshot, null, CodeQueryParser.Parse("-context:missing").Scope);
         Assert.Equal([1L, 2L], selected.View.Included.Select(x => x.RepositoryId)); Assert.Empty(selected.Contexts);
-        Assert.Equal("missing", Assert.IsType<IgnoredContextSelection>(Assert.Single(selected.View.Ignored)).Name);
+        Assert.Equal(new IgnoredContextSelection { Name = "missing", Excluded = true }, Assert.Single(selected.View.Ignored));
         Assert.Empty(SearchScopeResolution.Resolve(Snapshot(1) with { Contexts = [context] }, new() { ContextIds = [context.ContextId] }).View.Included);
     }
 

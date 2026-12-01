@@ -68,6 +68,7 @@ internal static partial class ApiMapping
         {
             ContextId = value.ContextId,
             Name = value.Name,
+            Excluded = value.Excluded,
         };
     public static IgnoredOrganizationSelection ToPublic(App.IgnoredOrganizationSelection value) =>
         new()

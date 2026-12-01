@@ -1426,12 +1426,16 @@ describe('notices', () => {
       /^Showing the first part/,
     );
   });
-  it('names ignored repository, context and owner filters as written, excluded ones with their minus', () => {
+  it('names repository, context and owner filters that match nothing as written, excluded ones with their minus', () => {
     const scope = (ignored: NonNullable<SearchPage['scope']>['ignored']) =>
       searchPage({ scope: { includedCount: 1, excludedCount: 0, contexts: [], ignored, exclusions: [], exclusionTotals: [] } });
     expect(pageNotice(scope([{ kind: 'Organization', value: 'acmee', excluded: false }]), false, retry)).toEqual({
       tone: 'warning',
-      text: 'org:acmee matches nothing you can access and was ignored.',
+      text: 'org:acmee matches no repository you can access.',
+    });
+    expect(pageNotice(scope([{ kind: 'Context', value: 'Backend', excluded: true }]), false, retry)).toEqual({
+      tone: 'warning',
+      text: '-context:Backend matches no repository you can access, so it leaves nothing out.',
     });
     expect(
       pageNotice(
@@ -1443,6 +1447,9 @@ describe('notices', () => {
         false,
         retry,
       ),
-    ).toEqual({ tone: 'warning', text: '-repo:docz, context:Backend, -org:globx match nothing you can access and were ignored.' });
+    ).toEqual({
+      tone: 'warning',
+      text: 'context:Backend matches no repository you can access. -repo:docz and -org:globx match no repository you can access, so they leave nothing out.',
+    });
   });
 });

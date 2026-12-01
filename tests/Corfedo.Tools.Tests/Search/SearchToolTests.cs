@@ -174,13 +174,14 @@ public sealed class SearchToolTests
         }));
         // A mistyped alternative of a union of scopes is reported although the others return results.
         Assert.Equal("complete (repo:acmee, -repo:docz matched no repository you can read; use list_repositories to find its name; "
-            + "no saved context you can read is named Backend; "
+            + "context:Backend, -context:Ops matched no saved context you can read; "
             + "org:acmee, -org:globx matched no repository you can read; org: takes the exact owner, such as acme for acme/api)", SearchTool.Status(new()
         {
             Status = CodeSearchStatus.Complete,
             Scope = new() { Ignored = [new IgnoredRepositorySelection { Selector = new RepositoryRegexSelector { Pattern = "acmee" } },
                 new IgnoredRepositorySelection { Selector = new RepositoryRegexSelector { Pattern = "docz" }, Excluded = true },
-                new IgnoredContextSelection { Name = "Backend" }, new IgnoredOrganizationSelection { Namespace = "acmee" },
+                new IgnoredContextSelection { Name = "Backend" },
+                new IgnoredContextSelection { Name = "Ops", Excluded = true }, new IgnoredOrganizationSelection { Namespace = "acmee" },
                 new IgnoredOrganizationSelection { Namespace = "globx", Excluded = true }] }
         }));
     }

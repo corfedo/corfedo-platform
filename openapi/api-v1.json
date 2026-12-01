@@ -13835,6 +13835,9 @@
               "null",
               "string"
             ]
+          },
+          "excluded": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

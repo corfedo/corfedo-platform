@@ -313,10 +313,11 @@ internal static class SearchTool
             .Select(x => $"{(x.Excluded ? "-" : "")}repo:{((RepositoryRegexSelector)x.Selector).Pattern}").ToArray();
         if (regexes.Length > 0)
             causes.Add($"{string.Join(", ", regexes)} matched no repository you can read; use list_repositories to find its name");
-        var contexts = (page.Scope?.Ignored ?? []).OfType<IgnoredContextSelection>()
-            .Select(x => x.Name is { } name ? name : x.ContextId?.ToString()).OfType<string>().ToArray();
+        // Tools take contexts only by name in the query, so each entry has its name.
+        var contexts = (page.Scope?.Ignored ?? []).OfType<IgnoredContextSelection>().Where(x => x.Name is not null)
+            .Select(x => $"{(x.Excluded ? "-" : "")}context:{x.Name}").ToArray();
         if (contexts.Length > 0)
-            causes.Add($"no saved context you can read is named {string.Join(", ", contexts)}");
+            causes.Add($"{string.Join(", ", contexts)} matched no saved context you can read");
         var organizations = (page.Scope?.Ignored ?? []).OfType<IgnoredOrganizationSelection>()
             .Select(x => $"{(x.Excluded ? "-" : "")}org:{x.Namespace}").ToArray();
         if (organizations.Length > 0)

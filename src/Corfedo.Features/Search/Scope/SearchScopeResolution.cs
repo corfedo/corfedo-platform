@@ -168,7 +168,7 @@ public static class SearchScopeResolution
         foreach (var named in contextNames)
         {
             var found = SavedContextNames.Find(authorized.Contexts, named.Name, ref work);
-            if (found is null) ignored.Add(new IgnoredContextSelection { Name = named.Name });
+            if (found is null) ignored.Add(new IgnoredContextSelection { Name = named.Name, Excluded = named.Excluded });
             namedContexts[named] = found;
         }
 

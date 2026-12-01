@@ -97,6 +97,8 @@ public sealed record IgnoredContextSelection : IgnoredScopeEntry
     // Echo only the caller's input. Unknown and inaccessible context input has the same outcome.
     [Key(0)] public Guid? ContextId { get; init; }
     [Key(1)] public string? Name { get; init; }
+    // A -context: filter; saved contexts selected by ID are always included.
+    [Key(2)] public bool Excluded { get; init; }
 }
 // An org: filter that names the owner of no repository the caller can read.
 [MessagePackObject]
