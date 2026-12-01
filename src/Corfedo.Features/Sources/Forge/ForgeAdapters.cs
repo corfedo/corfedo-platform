@@ -138,19 +138,21 @@ public sealed record ForgeLookup
     /// <summary>
     /// Looks names up with bounded parallelism. Failures about one repository (missing, inaccessible or an unexpected response) become
     /// its outcome; failures of the credential, the limit or the transport propagate, as do cancellation and other errors. Each name after the first
-    /// starts only while <paramref name="proceed"/> allows it and no lookup was refused by the budget (<see cref="ForgeBudgetRefusal"/>);
-    /// lookups in flight finish, and the result is the leading run of completed names, so a lookup that completed after an unstarted
-    /// or refused one is discarded.
+    /// starts only while <paramref name="proceed"/> allows it and no earlier name was refused by the budget (<see cref="ForgeBudgetRefusal"/>);
+    /// names before a refused one still start, so which names complete does not depend on when the refusal happened. Lookups in flight
+    /// finish, and the result is the leading run of completed names, so a lookup that completed after an unstarted or refused one is
+    /// discarded.
     /// </summary>
     public static async Task<IReadOnlyList<ForgeLookup>> RunAsync(IReadOnlyList<string> names, Func<bool> proceed,
         Func<string, CancellationToken, Task<ForgeRepository>> lookup, CancellationToken cancellationToken)
     {
         var results = new ForgeLookup?[names.Count];
-        var refused = 0;
+        // The lowest index the budget refused; names after it do not start.
+        var refused = int.MaxValue;
         await Parallel.ForEachAsync(Enumerable.Range(0, names.Count), new ParallelOptions { MaxDegreeOfParallelism = Parallelism, CancellationToken = cancellationToken },
             async (index, ct) =>
             {
-                if (index > 0 && (Volatile.Read(ref refused) != 0 || !proceed())) return;
+                if (index > Volatile.Read(ref refused) || (index > 0 && !proceed())) return;
                 try
                 {
                     results[index] = new() { Name = names[index], Repository = await lookup(names[index], ct) };
@@ -162,7 +164,8 @@ public sealed record ForgeLookup
                 }
                 catch (ForgeBudgetRefusal)
                 {
-                    Volatile.Write(ref refused, 1);
+                    for (var lowest = Volatile.Read(ref refused); index < lowest; lowest = Volatile.Read(ref refused))
+                        if (Interlocked.CompareExchange(ref refused, index, lowest) == lowest) break;
                 }
             });
         return [.. results.TakeWhile(x => x is not null).Select(x => x!)];
