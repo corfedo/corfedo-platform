@@ -45,7 +45,7 @@ internal static class RelayRuns
     internal static async Task ExpireDeliveryAsync(IHost host, Guid run)
     {
         var lease = await DeliveryLeaseAsync(host, run);
-        Assert.True(await new RecordAgeing(host.Services.GetRequiredService<IWorkStore>())
+        Assert.True(await RecordAgeing.ForHost(host.Services)
             .AgeAsync(DeliverySource(host), run, lease.ExpiresAt!.Value - lease.ReadAt + TimeSpan.FromSeconds(1), Ct));
     }
 

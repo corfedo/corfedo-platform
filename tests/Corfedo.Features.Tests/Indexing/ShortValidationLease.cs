@@ -59,7 +59,7 @@ internal static class ValidationClaims
     }
 
     private static async Task AgeAsync(EngineControlFixture control, TimeSpan by, CancellationToken cancellationToken) =>
-        Assert.True(await new RecordAgeing(control.Services.GetRequiredService<IWorkStore>())
+        Assert.True(await RecordAgeing.ForHost(control.Services)
             .AgeAsync(control.ValidationSource, await KeyAsync(control, cancellationToken), by, cancellationToken));
 
     private static async Task<AttemptKey> KeyAsync(EngineControlFixture control, CancellationToken cancellationToken)

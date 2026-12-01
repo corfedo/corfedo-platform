@@ -30,7 +30,7 @@ internal static class BuildLeaseRecords
 
     /// <summary>Moves every Corfedo Work time of the build back by <paramref name="by"/>; a negative span postpones it.</summary>
     public static async Task AgeAsync(EngineControlFixture control, Guid build, TimeSpan by, CancellationToken cancellationToken = default) =>
-        Assert.True(await new RecordAgeing(control.Services.GetRequiredService<IWorkStore>()).AgeAsync(Source(control), build, by, cancellationToken));
+        Assert.True(await RecordAgeing.ForHost(control.Services).AgeAsync(Source(control), build, by, cancellationToken));
 
     /// <summary>Ages the build so that it became due <paramref name="overdue"/> ago; it must have a due time.</summary>
     public static async Task DueAsync(EngineControlFixture control, Guid build, TimeSpan overdue, CancellationToken cancellationToken = default)

@@ -1,9 +1,11 @@
 using Corfedo.Data.Entities.Indexing;
 using Corfedo.Engine.Protocol.V1;
 using Corfedo.Features.Engine;
+using Corfedo.Testing.Processes;
 using Corfedo.Work;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Corfedo.Features.Indexing.Claims;
 
 namespace Corfedo.Features.Tests.Indexing.Claims;
@@ -102,15 +104,21 @@ public sealed class BuildLeaseTests
     [InlineData("tenant")] [InlineData("repository")]
     public async Task Settlement_is_busy_while_the_tenant_or_repository_is_locked(string held)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); await using var control = await ControlAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var busy = new BusySettlements();
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, runtime: forge.RuntimeConnectionString,
+            files: forge.ControlFiles, configure: builder =>
+            {
+                forge.ConfigureControl(builder);
+                builder.Logging.AddProvider(busy).AddFilter<BusySettlements>(null, LogLevel.Debug);
+            });
         await AssignAsync(forge, control);
         await using var blocker = forge.Identity.TenantDb(); await using var transaction = await blocker.Database.BeginTransactionAsync(Ct);
         if (held == "tenant")
             await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM identity.tenant_access WHERE \"TenantId\" = {forge.Identity.Tenant} FOR UPDATE", Ct);
         else await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM catalog.repositories WHERE \"TenantId\" = {forge.Identity.Tenant} FOR UPDATE", Ct);
         await BuildLeaseRecords.ExpireLeasesAsync(control, Ct);
-        // Several expiry passes, which run at most 750 ms apart, find the lease while the row is held.
-        await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+        // Expiry passes find the lease while the row is held: the first at once, then a retry.
+        await Eventual.UntilAsync(() => Task.FromResult(busy.Count >= 2), "settlement passes that find the row locked", TimeSpan.FromSeconds(15));
         await using (var db = forge.Identity.TenantDb())
         {
             Assert.Equal(IndexAttemptState.Running, (await db.IndexBuildAttempts.AsNoTracking().SingleAsync(Ct)).State);
@@ -124,5 +132,26 @@ public sealed class BuildLeaseTests
         await using var check = forge.Identity.TenantDb();
         Assert.Equal(IndexAttemptState.Expired, (await check.IndexBuildAttempts.SingleAsync(Ct)).State);
         Assert.Equal(IndexBuildState.Pending, (await check.IndexBuilds.SingleAsync(Ct)).State);
+    }
+
+    // Counts Corfedo Work's reports of a settlement or claim callback that found a row locked.
+    private sealed class BusySettlements : ILoggerProvider
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+        public ILogger CreateLogger(string categoryName) => new Logger(this);
+        public void Dispose() { }
+
+        private sealed class Logger(BusySettlements log) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Debug;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (eventId.Name == "lease.callback_busy") Interlocked.Increment(ref log._count);
+            }
+        }
     }
 }

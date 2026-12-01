@@ -178,7 +178,7 @@ internal static class ExecutionTestHost
 
     /// <summary>Moves every time of the instance's record back by <paramref name="by"/>, as if it had passed for the record; a negative span postpones it.</summary>
     public static async Task AgeAsync(IHost host, Guid instance, TimeSpan by) =>
-        Assert.True(await new RecordAgeing(host.Services.GetRequiredService<IWorkStore>()).AgeAsync(Source(host), instance, by, Ct));
+        Assert.True(await RecordAgeing.ForHost(host.Services).AgeAsync(Source(host), instance, by, Ct));
 
     /// <summary>
     /// Ages the instance's lease as if its executor stopped renewing it an hour ago, long enough for any takeover backoff; an instance whose lease

@@ -154,8 +154,8 @@
       },
       "Corfedo.Work": {
         "type": "Transitive",
-        "resolved": "0.12.0",
-        "contentHash": "6bTCuDvUqz9+DGl8qVNGyAP2OlqmFWxweaE7/EiaW1OhZdKCWAihjsqUOuCY8y0f3sExtf9lZgToKOGVv4nq4Q==",
+        "resolved": "0.13.0",
+        "contentHash": "EC8J6k85oUfN1wkklDL9uy2WhtozdHnuwg8chbzQH53oXcQz7d0Ud2rbufl4IUodw2m6LxEF5ivkX0j8D3u3pQ==",
         "dependencies": {
           "Cronos": "0.13.0",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
@@ -743,7 +743,7 @@
       "corfedo.data": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Work.EntityFrameworkCore": "[0.12.0, 0.12.0]",
+          "Corfedo.Work.EntityFrameworkCore": "[0.13.0, 0.13.0]",
           "Microsoft.EntityFrameworkCore": "[10.0.15, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
@@ -753,9 +753,9 @@
       "corfedo.identity": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Contracts": "[1.0.0, )",
-          "Corfedo.Data": "[1.0.0, )",
-          "Corfedo.Runtime": "[1.0.0, )",
+          "Corfedo.Contracts": "[0.0.1, )",
+          "Corfedo.Data": "[0.0.1, )",
+          "Corfedo.Runtime": "[0.0.1, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.15, )",
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.15, )",
@@ -768,10 +768,10 @@
         "dependencies": {
           "AWSSDK.S3": "[4.1.2, )",
           "AWSSDK.SecurityToken": "[4.1.0.2, )",
-          "Corfedo.Contracts": "[1.0.0, )",
-          "Corfedo.Data": "[1.0.0, )",
+          "Corfedo.Contracts": "[0.0.1, )",
+          "Corfedo.Data": "[0.0.1, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
-          "Corfedo.Work.PostgreSql": "[0.12.0, 0.12.0]",
+          "Corfedo.Work.PostgreSql": "[0.13.0, 0.13.0]",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.23.0, )"
         }
       },
@@ -795,21 +795,21 @@
       },
       "Corfedo.Work.EntityFrameworkCore": {
         "type": "CentralTransitive",
-        "requested": "[0.12.0, 0.12.0]",
-        "resolved": "0.12.0",
-        "contentHash": "ygZitE5bnA9uIEXaiEKEBAPrOLZAJSzEZT8yrhZwclF99W3yYvhTxzDnEdYdcKirCNDWbwOs/ll6JpII5cljcw==",
+        "requested": "[0.13.0, 0.13.0]",
+        "resolved": "0.13.0",
+        "contentHash": "rqubpcgLJU0wM/m1qxUmHW87YcEMiG4m8ioKKUjPMijVL96iXprFNJ9iyVrP62JSh8MDXObqQDjJWlR7B2+LWQ==",
         "dependencies": {
-          "Corfedo.Work": "[0.12.0]",
+          "Corfedo.Work": "[0.13.0]",
           "Microsoft.EntityFrameworkCore.Relational": "10.0.14"
         }
       },
       "Corfedo.Work.PostgreSql": {
         "type": "CentralTransitive",
-        "requested": "[0.12.0, 0.12.0]",
-        "resolved": "0.12.0",
-        "contentHash": "QCfSzjVef9Jjt7F/6Od6IkSn8VHS+UTpe6MAIFxhilVMcmGqYGcIMqmBrbcRJEr4FiP6ESSdqy5NPRaum45MEA==",
+        "requested": "[0.13.0, 0.13.0]",
+        "resolved": "0.13.0",
+        "contentHash": "kPsz4VjbmlKfYf5kWpoqHAvaaFCdBXd0Y1eDu2fWj7ku2cPaPMAjo25/EPPoYzUaG8lyzo7ncgSWpEgJCsvgrQ==",
         "dependencies": {
-          "Corfedo.Work": "[0.12.0]",
+          "Corfedo.Work": "[0.13.0]",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.14",
           "Npgsql": "10.0.3"

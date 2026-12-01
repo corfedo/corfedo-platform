@@ -56,7 +56,6 @@ public sealed class EngineControlFixture : IAsyncDisposable
     private bool _fleet;
     private bool _recovery;
     private bool _consume;
-    private TimeSpan? _workPolling;
     private bool _otherListener;
     /// <summary>The artifact namespace, by default the database's storage root (<see cref="PostgresDatabase.StorageRoot"/>).</summary>
     public EngineArtifactFixture Artifacts { get; private set; } = null!;
@@ -124,21 +123,19 @@ public sealed class EngineControlFixture : IAsyncDisposable
     /// sessions open and whose closed sessions Control awaits, so that a test counts the sessions an operation holds.
     /// <paramref name="fleet"/> runs the fleet loops on a policy that reconciles and checks health within seconds; <paramref name="recovery"/>
     /// runs the indexing loops. <paramref name="consume"/>, by default where the fleet loops run, consumes the fleet and indexing events.
-    /// <paramref name="workPolling"/> shortens Corfedo Work's polling interval for tests that age a held lease, whose shortened expiry the expiry
-    /// pass learns only at its next read, up to the polling interval later. <paramref name="artifactRoot"/> replaces the database's storage root
+    /// <paramref name="artifactRoot"/> replaces the database's storage root
     /// as the namespace that the storage claim names, for a root another process must reach, such as a container's mount.
     /// </summary>
     public static async Task<EngineControlFixture> CreateAsync(Action<IHostApplicationBuilder>? operations = null, IInterceptor? interceptor = null,
         IdentityFixture? identity = null, Action<IHostApplicationBuilder>? configure = null, string? runtime = null, string? artifactRoot = null,
         TimeProvider? time = null, bool fleet = false, EngineArtifactStorageOptions? artifactStorage = null, string? containerHost = null,
-        bool recovery = false, Action<ProfileFiles>? files = null, IReadOnlyDictionary<string, string?>? configuration = null, bool? consume = null,
-        TimeSpan? workPolling = null, string? observed = null)
+        bool recovery = false, Action<ProfileFiles>? files = null, IReadOnlyDictionary<string, string?>? configuration = null, bool? consume = null, string? observed = null)
     {
         if (runtime is not null && observed is not null) throw new ArgumentException("A Control fixture uses either a runtime or an observed connection.");
         var fixture = new EngineControlFixture(containerHost)
         {
             _ownsIdentity = identity is null, _operations = operations, _configure = configure, _configuration = configuration, _interceptor = interceptor,
-            _runtime = runtime ?? observed, _observed = observed, _time = time, _fleet = fleet, _recovery = recovery, _consume = consume ?? fleet, _workPolling = workPolling
+            _runtime = runtime ?? observed, _observed = observed, _time = time, _fleet = fleet, _recovery = recovery, _consume = consume ?? fleet
         };
         try
         {
@@ -243,7 +240,7 @@ public sealed class EngineControlFixture : IAsyncDisposable
 
     /// <summary>Moves every time of the record back by <paramref name="by"/>, as if it had passed for the record; a negative span postpones it.</summary>
     public async Task AgeAsync<TKey>(ReconcileSource<TKey> source, TKey key, TimeSpan by) where TKey : notnull =>
-        Xunit.Assert.True(await new RecordAgeing(Services.GetRequiredService<IWorkStore>()).AgeAsync(source, key, by));
+        Xunit.Assert.True(await RecordAgeing.ForHost(Services).AgeAsync(source, key, by));
 
     /// <summary>Claims up to two due completion validations as this process and validates each, as Control's validation handler does.</summary>
     public async Task ProcessCompletionsAsync(CancellationToken cancellationToken = default)
@@ -314,15 +311,6 @@ public sealed class EngineControlFixture : IAsyncDisposable
         values["Kestrel:Endpoints:engine:Url"] = $"https://{(_containerHost is null ? "127.0.0.1" : "0.0.0.0")}:0";
         Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions? other = null;
         var components = Components(recovery: _recovery, fleet: _fleet, consume: _consume);
-        if (_workPolling is { } polling)
-        {
-            var slice = components;
-            components = root =>
-            {
-                slice(root);
-                root.Contribute<Corfedo.Runtime.Persistence.Composition.PlatformWork>(work => work.Configure(builder => builder.PollingInterval(polling)));
-            };
-        }
         if (_otherListener)
         {
             // A test-owned HTTPS endpoint of the slice root beside the engine listener, with the engine listener's certificate.

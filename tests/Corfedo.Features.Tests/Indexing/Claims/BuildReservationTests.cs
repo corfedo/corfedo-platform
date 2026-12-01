@@ -25,10 +25,8 @@ namespace Corfedo.Features.Tests.Indexing.Claims;
 public sealed class BuildReservationTests
 {
     private const long Budget = 268435456;
-    // The tests expire reservations by ageing their leases, so Control's expiry pass reads them within half a second.
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.ControlRuntime, observed: forge.ControlObserved,
-        workPolling: TimeSpan.FromMilliseconds(500));
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.ControlRuntime, observed: forge.ControlObserved);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest node) => new() { Node = node.Node, AvailableSlots = node.Indexer.Slots };
     private static Task<ClaimBuildsResponse> ClaimAsync(EngineControlFixture control, RegisterNodeRequest node, CancellationToken ct = default) =>
         new BuildCoordinator.BuildCoordinatorClient(control.Channel).ClaimBuildsAsync(Claim(node), control.Headers(), cancellationToken: ct).ResponseAsync;
