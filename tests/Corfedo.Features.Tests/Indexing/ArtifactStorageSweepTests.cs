@@ -338,7 +338,7 @@ public sealed class ArtifactStorageSweepTests
     }
 
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
 
     private static Task SweepAsync(EngineControlFixture control) =>
         Sweeper(control, control.Artifacts.Storage, NullLogger<ArtifactStorageSweeper>.Instance).SweepAsync(Ct);

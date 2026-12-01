@@ -11,7 +11,7 @@ namespace Corfedo.Features.Tests.Repositories;
 public sealed class RepositoryAdministrationTests
 {
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
     private static Task<CompleteBuildResponse> CompleteAsync(EngineControlFixture control, CompleteBuildRequest input) =>
         new BuildCoordinator.BuildCoordinatorClient(control.Channel).CompleteBuildAsync(input, control.Headers()).ResponseAsync;
 

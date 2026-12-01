@@ -68,7 +68,7 @@ public sealed class ClientAdmissionTests(Xunit.ITestOutputHelper output)
         var first = await Flows.AuthorizeAsync(world, setup.Issuer, world.Identity.Tenant);
         var independent = await Flows.AuthorizeAsync(world, setup.Issuer, world.Identity.Tenant);
         var foreign = await Flows.AuthorizeAsync(world, setup.Issuer, world.Identity.OtherTenant);
-        var ingress = new DatabaseCommandCapture();
+        var ingress = new DatabaseCommandCapture(); ingress.ScopeToRequests(); // Periodic jobs of the combined host are background work.
         var api = await world.StartApiAsync(combined: true, map: app => Map(app, f, true), overrides: builder => builder.InterceptProductDatabase(ingress));
         var caller = await CallerAsync(api, first.AccessToken);
         Assert.Equal(first.Connection, caller.ContinuityId);

@@ -124,7 +124,7 @@ public static class SearchWorld
         /// </summary>
         public static async Task<CallFixture> CreateAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register,
             IReadOnlyDictionary<string, string?>? configuration = null, Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? overrides = null, TimeProvider? time = null,
-            Func<Corfedo.Engine.Protocol.V1.BuildAssignment, EngineArtifactFixture, Task<ArtifactReference[]>>? shardProducer = null)
+            Func<Corfedo.Engine.Protocol.V1.BuildAssignment, EngineArtifactFixture, Task<ArtifactReference[]>>? shardProducer = null, bool observeSessions = false)
         {
             var f = new CallFixture();
             try
@@ -132,7 +132,7 @@ public static class SearchWorld
                 f._firstServer = await f.Start("call-a", f.First); f._secondServer = await f.Start("call-b", f.Second);
                 var values = new Dictionary<string, string?>(configuration ?? new Dictionary<string, string?>());
                 f.Serving = await ServingFixture.CreateAsync(register, gatewayInterceptor: f.Commands, time: time, gatewayConfiguration: values,
-                    gatewayOverrides: overrides);
+                    gatewayOverrides: overrides, observeSessions: observeSessions);
                 await using (var db = f.Serving.Forge.Identity.SystemDb())
                 { var policy = await db.ServingPolicies.SingleAsync(); policy.ReplicaCount = 2; policy.Revision++; await db.SaveAuthorityAsync(); }
                 var firstNode = f.FirstNode = await f.Register("call-a", f._firstServer.Address); f.SecondNode = await f.Register("call-b", f._secondServer.Address);

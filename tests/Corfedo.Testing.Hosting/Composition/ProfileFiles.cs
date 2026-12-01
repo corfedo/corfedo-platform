@@ -19,9 +19,13 @@ public sealed class ProfileFiles : IDisposable
 {
     // The workload certificates of the shared test CA, issued once per profile.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Certificate, string Key)> ProfileCertificates = new();
+    // RSA key generation costs about 150 ms per key, so the default OAuth signing and encryption keys are generated once per test process.
+    // Tests of distinct or rotated keys pass their own key set.
+    private static readonly Lazy<string> DefaultKeySet = new(() =>
+        OAuthKeyFiles.Set(OAuthKeyFiles.Signing("signing"), OAuthKeyFiles.Encryption("encryption")));
 
     /// <summary>
-    /// Writes the files, with <paramref name="keySet"/> (a JWK Set with private keys) as the OAuth key set, or generated keys, and a server
+    /// Writes the files, with <paramref name="keySet"/> (a JWK Set with private keys) as the OAuth key set, or the process's default keys, and a server
     /// certificate valid for <c>localhost</c> and <paramref name="serverDnsName"/>.
     /// </summary>
     public ProfileFiles(string? keySet = null, string? serverDnsName = null)
@@ -96,7 +100,7 @@ public sealed class ProfileFiles : IDisposable
         var secrets = System.IO.Directory.CreateDirectory(Path.Combine(directory, "secrets")).FullName;
         File.WriteAllBytes(Path.Combine(secrets, "host-v1.key"), RandomNumberGenerator.GetBytes(32));
         File.WriteAllText(Path.Combine(secrets, "active-key"), "host-v1\n");
-        var keys = OAuthKeyFiles.Write(directory, "oauth.json", keySet ?? OAuthKeyFiles.Set(OAuthKeyFiles.Signing("signing"), OAuthKeyFiles.Encryption("encryption")));
+        var keys = OAuthKeyFiles.Write(directory, "oauth.json", keySet ?? DefaultKeySet.Value);
         File.WriteAllText(Path.Combine(directory, "oauth-public.json"), OAuthKeys.PublicSet(File.ReadAllText(keys)));
         using var certificates = new TestCertificates();
         using var engine = serverDnsName is null ? certificates.Issue("control", server: true, additionalDnsName: "localhost")

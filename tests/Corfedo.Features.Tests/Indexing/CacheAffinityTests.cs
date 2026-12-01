@@ -18,7 +18,7 @@ public sealed class CacheAffinityTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest node) => new() { Node = node.Node, AvailableSlots = node.Indexer.Slots };
     private static RegisterNodeRequest Registration(Guid? cache)
     {

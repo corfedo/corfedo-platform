@@ -30,8 +30,8 @@ public sealed class CompletionCapacityTests
         {
             await forge.Gateway(false).InvokeAsync(new RequestIndexBuildRequest { RepositoryId = repository.RepositoryId, ExpectedConfigurationRevision = 1, IdempotencyKey = Guid.NewGuid() }, forge.Identity.Authority, TestContext.Current.CancellationToken);
         }
-        await using var first = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
-        await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString, artifactRoot: first.Artifacts.Root);
+        await using var first = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
+        await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString, artifactRoot: first.Artifacts.Root);
         await using (var db = forge.Identity.SystemDb())
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE indexing.completion_capacity SET \"MaximumOutstanding\" = {maximum}, \"MaximumOutstandingPerTenant\" = {perTenant}, \"BudgetBytes\" = {budget}", cancellationToken: TestContext.Current.CancellationToken);
         var worker = EngineControlFixture.Registration(); await first.Client.RegisterNodeAsync(worker, first.Headers(), cancellationToken: TestContext.Current.CancellationToken);
@@ -58,7 +58,7 @@ public sealed class CompletionCapacityTests
     public async Task Rejection_releases_only_outstanding_count_and_retained_bytes_stop_further_indexing()
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
         var (worker, input) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         await using var db = forge.Identity.SystemDb();
         await db.Database.ExecuteSqlRawAsync("UPDATE indexing.completion_capacity SET \"BudgetBytes\" = 268435456", cancellationToken: TestContext.Current.CancellationToken);

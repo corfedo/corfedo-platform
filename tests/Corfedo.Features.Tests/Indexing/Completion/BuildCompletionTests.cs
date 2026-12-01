@@ -120,7 +120,7 @@ public sealed class BuildCompletionTests
         Assert.Equal((1, 1), (await WorkCount(verify), await IntelligenceCount(verify)));
     }
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge, RollbackAfterSave? fault = null) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        fault, forge.Identity, forge.ConfigureControl, forge.ObservedConnectionString, files: forge.ControlFiles);
+        fault, forge.Identity, forge.ConfigureControl, forge.ControlRuntime, observed: forge.ControlObserved, files: forge.ControlFiles);
     private static Task<CompleteBuildResponse> CompleteAsync(EngineControlFixture control, CompleteBuildRequest input) =>
         new BuildCoordinator.BuildCoordinatorClient(control.Channel).CompleteBuildAsync(input, control.Headers()).ResponseAsync;
 
@@ -213,8 +213,8 @@ public sealed class BuildCompletionTests
     public async Task Receipt_survives_worker_fences_and_obeys_product_fences(string scenario, bool afterValidation)
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        var probe = new ProductConnectionProbe(forge.ObservedConnectionString, forge.Identity.Database.ConnectionString);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: probe.ConnectionString);
+        var probe = new ProductConnectionProbe(forge.RuntimeConnectionString, forge.Identity.Database.ConnectionString);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, observed: probe.ConnectionString);
         var (node, input) = await AssignAsync(forge, control);
         FinalizeEngineCompletion? commit = null;
         if (afterValidation)

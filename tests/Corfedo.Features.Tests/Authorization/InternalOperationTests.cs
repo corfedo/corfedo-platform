@@ -88,7 +88,7 @@ public sealed class InternalOperationTests
     [InlineData("connection")]
     public async Task Removing_product_management_access_between_steps_prevents_commit(string operation)
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         var gateway = fixture.Gateway(false);
         async Task Revoke()
         {
@@ -129,7 +129,7 @@ public sealed class InternalOperationTests
             Assert.Empty(await check.ForgeConnections.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
             Assert.Empty(await check.SecretEnvelopes.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
-        Assert.All(fixture.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
     }
 
     [Theory]
@@ -148,7 +148,7 @@ public sealed class InternalOperationTests
     public async Task Internal_steps_preserve_authority_and_use_distinct_contexts()
     {
         var observed = new System.Collections.Concurrent.ConcurrentQueue<(CorfedoDbContext Db, InvocationAuthority Authority)>();
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, overrides: builder =>
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true, overrides: builder =>
             // The authority each product context is created under: the context is activated as its composed type registration activates it,
             // after recording the scope's authority.
             builder.ReplaceForTest<CorfedoDbContext>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider =>
@@ -169,7 +169,7 @@ public sealed class InternalOperationTests
         Assert.Equal(2, steps.Length);
         Assert.NotSame(steps[0].Db, steps[1].Db);
         Assert.All(steps, step => Assert.Equal(caller, step.Authority));
-        Assert.All(fixture.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public sealed class SearchCodeReadEventTests
     [Fact]
     public async Task Real_read_event_queue_records_outside_the_search_database_budget()
     {
-        await using var f = await CallFixture.CreateAsync(TestOperations.Register);
+        await using var f = await CallFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         var prepared = await f.Serving.Forge.GatewayReads.PrepareAsync(new PrepareCodeRead(), TestContext.Current.CancellationToken);
         var pool = f.Serving.Forge.GatewayServices.GetRequiredService<EngineConnections>();
         foreach (var node in prepared.Repositories.SelectMany(x => x.Replicas).Select(x => x.Node).Distinct())
@@ -26,7 +26,7 @@ public sealed class SearchCodeReadEventTests
         var observed = -1;
         f.First.OnCall = f.Second.OnCall = async (request, context) =>
         {
-            observed = await f.Serving.Forge.ConnectionProbe.OpenConnectionsAsync(context.CancellationToken);
+            observed = await f.Serving.Forge.Observation.Probe.OpenConnectionsAsync(context.CancellationToken);
             return new SearchResponse { Page = new() { ResultType = request.Options.ResultType, Execution = new() { WorkUnits = 10 } } };
         };
         f.Commands.Reset();

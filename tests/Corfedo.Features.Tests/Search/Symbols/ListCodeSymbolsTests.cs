@@ -55,10 +55,10 @@ public sealed class ListCodeSymbolsTests
     [Fact]
     public async Task Warm_pages_and_parallel_replay_keep_exact_file_and_immutable_progress()
     {
-        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumPageSize = 2 });
+        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumPageSize = 2 }, observeSessions: true);
         var file = await Address(f); var route = (await f.PrepareAsync()).Repositories.Single(); await WarmAsync(f); var open = -1;
         f.First.OnListSymbols = f.Second.OnListSymbols = async (input, context) =>
-        { open = await f.Serving.Forge.ConnectionProbe.OpenConnectionsAsync(context.CancellationToken); return Page(input); };
+        { open = await f.Serving.Forge.Observation.Probe.OpenConnectionsAsync(context.CancellationToken); return Page(input); };
         var gateway = f.Serving.Forge.Search(false); var request = new ListCodeSymbolsRequest { File = file, PageSize = 100 };
         f.Commands.Reset(); var first = await gateway.InvokeAsync(request, f.Authority, TestContext.Current.CancellationToken);
         AssertWarm(f); Assert.Equal(0, open); Assert.NotNull(first.Continuation);
@@ -225,13 +225,13 @@ public sealed class ListCodeSymbolsTests
         await DrainAsync(f.Serving.Forge.GatewayServices, f.Serving.Forge.GatewayDestination, captured);
     }
 
-    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null)
+    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null, bool observeSessions = false)
     {
         var f = await CallFixture.CreateAsync(TestOperations.Register, limits is null ? null : ProfileHost.Values(limits), builder =>
         {
             builder.ReplaceForTest<ListCodeSymbolsHandler>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<ListCodeSymbolsHandler>(provider, captured.Events(provider))));
             builder.ReplaceForTest<SearchFlow>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<SearchFlow>(provider, captured.Events(provider))));
-        });
+        }, observeSessions: observeSessions);
         f.First.OnListSymbols = f.Second.OnListSymbols = (input, _) => Task.FromResult(Page(input)); return f;
     }
     private static int Calls(CallFixture f) => f.First.SymbolRequests.Count + f.Second.SymbolRequests.Count;

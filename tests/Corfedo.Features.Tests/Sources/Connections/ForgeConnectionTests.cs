@@ -18,7 +18,7 @@ public sealed class ForgeConnectionTests
     [Fact]
     public async Task Encrypted_connection_creation_rotation_disablement_and_listing_work_at_both_boundaries()
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register); var gateway = fixture.Gateway(false);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var gateway = fixture.Gateway(false);
         var input = fixture.Input();
         var created = (await gateway.InvokeAsync(input, fixture.Identity.Authority, TestContext.Current.CancellationToken)).Connection;
         Assert.Equal("Forge", created.Name); Assert.Equal(1, created.Revision); Assert.True(created.Enabled);
@@ -60,7 +60,7 @@ public sealed class ForgeConnectionTests
                 .Select(x => (x.Action, AuditJson.Canonical(x.Detail))));
         await using var foreign = fixture.Identity.TenantDb(fixture.Identity.OtherTenant);
         Assert.Empty(await foreign.ForgeConnections.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal(Enumerable.Repeat(0, 8), fixture.ConnectionsDuringProviderCall);
+        Assert.Equal(Enumerable.Repeat(0, 8), fixture.Observation.ConnectionsDuringProviderCall);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class ForgeConnectionTests
     [Fact]
     public async Task Actor_disable_during_provider_work_prevents_commit_and_no_product_connection_is_retained()
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         fixture.DuringProviderCall = async () =>
         {
             await using var db = fixture.Identity.SystemDb();
@@ -103,7 +103,7 @@ public sealed class ForgeConnectionTests
         Assert.Equal(FailureCode.PermissionDenied, failure.Code);
         await using var check = fixture.Identity.TenantDb();
         Assert.Empty(await check.ForgeConnections.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken)); Assert.Empty(await check.SecretEnvelopes.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken)); Assert.Empty(await check.AuditEvents.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal(Enumerable.Repeat(0, 4), fixture.ConnectionsDuringProviderCall);
+        Assert.Equal(Enumerable.Repeat(0, 4), fixture.Observation.ConnectionsDuringProviderCall);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class CompletionProcessTests
     public async Task Two_real_Control_processes_fence_a_paused_or_disconnected_validator_after_natural_claim_expiry(bool disconnect)
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
         var (_, completion) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         var client = new BuildCoordinator.BuildCoordinatorClient(control.Channel);
         Assert.Equal(CompletionDecision.Received, (await client.CompleteBuildAsync(completion, control.Headers(), cancellationToken: TestContext.Current.CancellationToken)).Decision);
@@ -59,7 +59,7 @@ public sealed class CompletionProcessTests
     public async Task Process_exit_after_validation_and_final_SQL_rolls_back_capacity_and_recovers()
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
         var (_, completion) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         var client = new BuildCoordinator.BuildCoordinatorClient(control.Channel);
         Assert.Equal(CompletionDecision.Received, (await client.CompleteBuildAsync(completion, control.Headers(), cancellationToken: TestContext.Current.CancellationToken)).Decision);

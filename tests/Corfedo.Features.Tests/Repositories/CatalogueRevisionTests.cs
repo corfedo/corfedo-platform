@@ -41,7 +41,7 @@ public sealed class CatalogueRevisionTests
     [InlineData(false)] [InlineData(true)]
     public async Task Build_request_and_clone_minting_refresh_advance_name_authority(bool claim)
     {
-        await using var f = await ForgeTestFixture.CreateAsync(TestOperations.Register); var request = await f.CreateBuildRequestAsync();
+        await using var f = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var request = await f.CreateBuildRequestAsync();
         if (claim) await f.Gateway(false).InvokeAsync(request, f.Identity.Authority, TestContext.Current.CancellationToken);
         f.BuildRepository = ForgeTestFixture.Repository(42, "corfedo/refreshed");
         if (claim)
@@ -57,7 +57,7 @@ public sealed class CatalogueRevisionTests
         var repository = await db.Repositories.SingleAsync(cancellationToken: TestContext.Current.CancellationToken); Assert.Equal(request.RepositoryId, repository.RepositoryId);
         Assert.Equal("corfedo/refreshed", repository.CurrentName);
         Assert.Equal(repository.RepositoryId, (await db.IndexBuilds.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).RepositoryId);
-        Assert.All(f.ConnectionsDuringProviderCall, connections => Assert.Equal(0, connections));
+        Assert.All(f.Observation.ConnectionsDuringProviderCall, connections => Assert.Equal(0, connections));
     }
 
     // A clone-metadata rename may wait for catalogue authority. Expiry during that wait must refuse assignment,

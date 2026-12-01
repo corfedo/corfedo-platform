@@ -25,10 +25,10 @@ public sealed class ReadCodeChunksTests
     [Fact]
     public async Task Warm_chunk_read_preserves_bytes_spans_and_current_authority()
     {
-        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumContentBytes = 8 }); var file = await Address(f);
+        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumContentBytes = 8 }, observeSessions: true); var file = await Address(f);
         var route = (await f.PrepareAsync()).Repositories.Single(); await WarmAsync(f); var open = -1;
         f.First.OnReadChunks = f.Second.OnReadChunks = async (_, context) =>
-        { open = await f.Serving.Forge.ConnectionProbe.OpenConnectionsAsync(context.CancellationToken); return Page(); };
+        { open = await f.Serving.Forge.Observation.Probe.OpenConnectionsAsync(context.CancellationToken); return Page(); };
         f.Commands.Reset(); var result = await f.Serving.Forge.Search(false).InvokeAsync(Request(file) with { MaximumBytes = 100 }, f.Authority, TestContext.Current.CancellationToken);
         AssertWarm(f); Assert.Equal(0, open); Assert.Equal(CodeReadStatus.Found, result.Status);
         Assert.Equal((file.Repository, file.Path, route.Revision), (result.Repository, result.Path, result.Revision));
@@ -248,12 +248,12 @@ public sealed class ReadCodeChunksTests
         Assert.Equal(2, Calls(f)); await DrainAsync(f.Serving.Forge.GatewayServices, f.Serving.Forge.GatewayDestination, captured);
     }
 
-    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null)
+    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null, bool observeSessions = false)
     {
         var f = await CallFixture.CreateAsync(TestOperations.Register, limits is null ? null : ProfileHost.Values(limits), builder =>
         {
             builder.ReplaceForTest<ReadCodeChunksHandler>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<ReadCodeChunksHandler>(provider, captured.Events(provider))));
-        });
+        }, observeSessions: observeSessions);
         f.First.OnReadChunks = f.Second.OnReadChunks = (_, _) => Task.FromResult(Page()); return f;
     }
     private static int Calls(CallFixture f) => f.First.ChunkRequests.Count + f.Second.ChunkRequests.Count;

@@ -49,9 +49,19 @@ jobs:
           version="$(dotnet msbuild src/Corfedo.Host/Corfedo.Host.csproj -getProperty:Version)"
           test "$RELEASE_TAG" = "v$version" || { echo "Tag $RELEASE_TAG does not match the platform version $version." >&2; exit 1; }
       # Architecture check, locked restore into an empty package cache, Release build, tests and publish in a clean
-      # checkout of the tag; records the platform revision and the engine protocol version and revision.
+      # checkout of the tag; records the platform revision and the engine protocol version and revision. Its limit is shorter than
+      # the job's, so that a hanging test still leaves time to upload the logs.
       - name: Verify the tagged source
+        timeout-minutes: 100
         run: python3 dev/checks/release.py --revision "refs/tags/$RELEASE_TAG" --output artifacts/release/release-verification.json
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .local/logs/release-tests/
+          include-hidden-files: true
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ github.run_id }}

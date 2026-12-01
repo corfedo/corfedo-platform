@@ -24,7 +24,7 @@ public sealed class IndexingTenantLockTests
 {
     private const long Budget = 268435456;
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.ControlRuntime, observed: forge.ControlObserved);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest node) => new() { Node = node.Node, AvailableSlots = node.Indexer.Slots };
     private static ForgeCloneAccess Access(ForgeTestFixture forge) => new() { Repository = new() {
         ExternalRepositoryId = "42", Name = forge.BuildRepository.FullName, CloneUrl = forge.BuildRepository.CloneUrl, Archived = false, Disabled = false, Fork = false, Visibility = RepositoryVisibility.Private } };
@@ -89,7 +89,7 @@ public sealed class IndexingTenantLockTests
     [Fact]
     public async Task Unrelated_repositories_renew_concurrently_while_one_waits_for_its_repository()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         forge.Pages[1] = new() { HasMore = false, Repositories = [ForgeTestFixture.Repository(42), ForgeTestFixture.Repository(43)] };
         forge.BuildRepositories.Add("42", ForgeTestFixture.Repository(42)); forge.BuildRepositories.Add("43", ForgeTestFixture.Repository(43));
         var rule = await forge.CreateRuleAsync();
@@ -124,7 +124,7 @@ public sealed class IndexingTenantLockTests
     [InlineData(false)] [InlineData(true)]
     public async Task Exclusive_suspension_fences_waiting_receipt_and_final_acceptance(bool received)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); await using var control = await Control(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); await using var control = await Control(forge);
         var (_, input) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         if (received) Assert.Equal(CompletionDecision.Received, (await control.Destination.InvokeSystemAsync(new CompleteEngineBuild { Caller = EngineControlFixture.Caller(), Input = input }, cancellationToken: TestContext.Current.CancellationToken)).Decision);
         await using var fence = forge.Identity.TenantDb(); await using var transaction = await fence.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
@@ -156,7 +156,7 @@ public sealed class IndexingTenantLockTests
     public async Task Canonical_deletion_fences_concurrent_receipt_and_owned_validation(bool received)
     {
         var gate = new DeletionCommitGate();
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, gate); await using var control = await Control(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, gate, observeSessions: true); await using var control = await Control(forge);
         var (_, input) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         CompletionClaim? claim = null;
         if (received) {
@@ -205,7 +205,7 @@ public sealed class IndexingTenantLockTests
     }
 
     private static Task WaitForLock(ForgeTestFixture forge) => Eventual.UntilAsync(async () => {
-        await using var db = forge.Identity.SystemDb(); var name = new NpgsqlConnectionStringBuilder(forge.ObservedConnectionString).ApplicationName;
+        await using var db = forge.Identity.SystemDb(); var name = new NpgsqlConnectionStringBuilder(forge.Observation.ConnectionString).ApplicationName;
         return await db.Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND application_name = {name} AND wait_event_type = 'Lock') AS \"Value\"").SingleAsync();
     }, "indexing authority lock wait", TimeSpan.FromSeconds(5));
 }

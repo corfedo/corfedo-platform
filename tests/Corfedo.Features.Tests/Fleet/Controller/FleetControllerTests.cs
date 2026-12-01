@@ -236,7 +236,7 @@ public sealed class FleetControllerTests
     {
         await using var f = await ServingFixture.CreateAsync(TestOperations.Register, hosted: true);
         await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: f.Forge.Identity, configure: f.Forge.ConfigureControl, files: f.Forge.ControlFiles,
-            connection: f.Forge.ObservedConnectionString, fleet: true);
+            runtime: f.Forge.RuntimeConnectionString, fleet: true);
         var node = await f.RegisterSearchAsync(); var build = await f.AcceptAsync();
         AssignmentSnapshot? snapshot = null;
         await Eventual.UntilAsync(async () =>

@@ -44,10 +44,10 @@ public sealed class ReadCodeFileTests
     [Fact]
     public async Task Warm_file_read_resolves_the_address_to_the_serving_build()
     {
-        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumContentBytes = 4 });
+        var captured = Capture(); await using var f = await Fixture(captured, new() { MaximumContentBytes = 4 }, observeSessions: true);
         var file = await Address(f); var route = (await f.PrepareAsync()).Repositories.Single(); await WarmAsync(f); var open = -1;
         f.First.OnReadFile = f.Second.OnReadFile = async (request, context) =>
-        { open = await f.Serving.Forge.ConnectionProbe.OpenConnectionsAsync(context.CancellationToken); return Found(request); };
+        { open = await f.Serving.Forge.Observation.Probe.OpenConnectionsAsync(context.CancellationToken); return Found(request); };
         f.Commands.Reset();
         var result = await f.Serving.Forge.Search(false).InvokeAsync(new ReadCodeFileRequest { File = file, Bytes = new() { Start = 2, End = 10 }, MaximumBytes = 8 }, f.Authority, TestContext.Current.CancellationToken);
         AssertWarm(f); Assert.Equal(0, open); Assert.Equal(CodeReadStatus.Found, result.Status);
@@ -268,12 +268,12 @@ public sealed class ReadCodeFileTests
         await DrainAsync(f.Serving.Forge.GatewayServices, f.Serving.Forge.GatewayDestination, captured);
     }
 
-    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null)
+    private static async Task<CallFixture> Fixture(ReadEvents captured, ReadExecutionOptions? limits = null, bool observeSessions = false)
     {
         var f = await CallFixture.CreateAsync(TestOperations.Register, limits is null ? null : ProfileHost.Values(limits), builder =>
         {
             builder.ReplaceForTest<ReadCodeFileHandler>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<ReadCodeFileHandler>(provider, captured.Events(provider))));
-        });
+        }, observeSessions: observeSessions);
         f.First.OnReadFile = f.Second.OnReadFile = (request, _) => Task.FromResult(Found(request)); return f;
     }
     private static async Task<CodeFileAddress> Address(CallFixture f) => new() { Repository = await f.RepositoryNameAsync(), Path = "src/code.cs" };

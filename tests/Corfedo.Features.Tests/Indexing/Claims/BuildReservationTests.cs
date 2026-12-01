@@ -28,7 +28,7 @@ public sealed class BuildReservationTests
     private const long Budget = 268435456;
     // The tests expire reservations by ageing their leases, so Control's expiry pass reads them within half a second.
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString,
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.ControlRuntime, observed: forge.ControlObserved,
         workPolling: TimeSpan.FromMilliseconds(500));
     private static ClaimBuildsRequest Claim(RegisterNodeRequest node) => new() { Node = node.Node, AvailableSlots = node.Indexer.Slots };
     private static Task<ClaimBuildsResponse> ClaimAsync(EngineControlFixture control, RegisterNodeRequest node, CancellationToken ct = default) =>
@@ -60,7 +60,7 @@ public sealed class BuildReservationTests
     [Fact]
     public async Task Reservation_assignment_and_receipt_carry_one_capacity_hold()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); await using var control = await Control(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); await using var control = await Control(forge);
         var candidate = await BuildAsync(forge); var node = EngineControlFixture.Registration();
         await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var observed = 0;
@@ -106,7 +106,7 @@ public sealed class BuildReservationTests
         Assert.All(references.Where(r => r.Role == AuditReferenceRole.Repository), r => Assert.Equal(forge.BuildRepository.FullName, r.Label));
         var commit = await check.IndexBuilds.Where(x => x.BuildId == candidate.BuildId).Select(x => x.PinnedCommit).SingleAsync(TestContext.Current.CancellationToken);
         Assert.All(lifecycle, x => Assert.Equal(commit, JsonDocument.Parse(x.Detail!).RootElement.GetProperty("commit").GetString()));
-        Assert.All(forge.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     // Clone access issuance records the connection's health: a forge failure releases the reservation, a later success clears it.
@@ -137,10 +137,10 @@ public sealed class BuildReservationTests
     [Fact]
     public async Task Competing_control_does_not_mint_and_cancelled_mint_recovers_unused_capacity()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var candidate = await BuildAsync(forge);
         await using var first = await Control(forge);
         await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles,
-            connection: forge.ObservedConnectionString, artifactRoot: first.Artifacts.Root);
+            runtime: forge.ControlRuntime, observed: forge.ControlObserved, artifactRoot: first.Artifacts.Root);
         var node = EngineControlFixture.Registration(); node.Indexer.Slots = 1; await first.Client.RegisterNodeAsync(node, first.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -158,7 +158,7 @@ public sealed class BuildReservationTests
         await AssertExpiredOnce(forge); await AssertCharges(forge, 0, 0);
         await using var check = forge.Identity.TenantDb(); Assert.Null((await check.IndexBuildAttempts.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).AssignedAt);
         Assert.Equal(IndexBuildState.Pending, (await check.IndexBuilds.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).State);
-        Assert.All(forge.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     // A locked candidate must be skipped at either parent level. The same request must assign the next repository,
@@ -226,7 +226,7 @@ public sealed class BuildReservationTests
     [InlineData("assign")] [InlineData("renew")] [InlineData("recover")]
     public async Task Post_lock_database_time_controls_every_attempt_transition(string transition)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var candidate = await BuildAsync(forge);
         await using var control = await Control(forge); var node = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var prepared = await control.Destination.InvokeSystemAsync(new ReserveBuildClaim { Caller = EngineControlFixture.Caller(), Candidate = candidate, Input = Claim(node) }, TestContext.Current.CancellationToken);
         Assert.NotNull(prepared);
@@ -266,7 +266,7 @@ public sealed class BuildReservationTests
     [Fact]
     public async Task Reservation_time_is_captured_after_capacity_contention_and_grants_no_worker_lease()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var candidate = await BuildAsync(forge);
         await using var control = await Control(forge); var node = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         await using var blocker = forge.Identity.SystemDb(); await using var transaction = await blocker.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await blocker.Database.ExecuteSqlRawAsync("SELECT 1 FROM indexing.completion_capacity FOR UPDATE", cancellationToken: TestContext.Current.CancellationToken);
@@ -295,14 +295,14 @@ public sealed class BuildReservationTests
     [Fact]
     public async Task Late_provider_reply_cannot_assign_an_expired_reservation()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var candidate = await BuildAsync(forge);
         await using var control = await Control(forge); var node = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var observed = 0; forge.DuringProviderCall = async () => { if (Interlocked.Increment(ref observed) == 1) await ExpireAsync(control); };
         Assert.Empty((await ClaimAsync(control, node, TestContext.Current.CancellationToken)).Assignments); Assert.True(observed > 0);
         await using var db = forge.Identity.TenantDb(); var attempt = await db.IndexBuildAttempts.SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(IndexAttemptState.Expired, attempt.State); Assert.Null(attempt.AssignedAt);
         await AssertCharges(forge, 0, 0); await AssertExpiredOnce(forge);
-        Assert.All(forge.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     // Pause after assignment eligibility reads but before its final SQL fence. Expired reservation authority,
@@ -313,7 +313,7 @@ public sealed class BuildReservationTests
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
         var gate = new AssignmentFenceGate();
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, gate, forge.Identity, forge.ConfigureControl, forge.ObservedConnectionString, files: forge.ControlFiles);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, gate, forge.Identity, forge.ConfigureControl, forge.ControlRuntime, observed: forge.ControlObserved, files: forge.ControlFiles);
         var node = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var prepared = await control.Destination.InvokeSystemAsync(new ReserveBuildClaim { Caller = EngineControlFixture.Caller(), Candidate = candidate, Input = Claim(node) }, TestContext.Current.CancellationToken); Assert.NotNull(prepared);
         // The reservation's lease, shortened to the boundary for the lease case, and the other expiries are 2 seconds from the read.
@@ -387,11 +387,11 @@ public sealed class BuildReservationTests
     [InlineData("reserved", 78)] [InlineData("assignment-save", 79)] [InlineData("assigned", 80)]
     public async Task Control_process_exit_recovers_the_exact_reservation_or_assignment_boundary(string boundary, int exit)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var candidate = await BuildAsync(forge);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var candidate = await BuildAsync(forge);
         await using var control = await Control(forge); var node = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(node, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var calls = forge.ProviderCalls;
         var result = await TestProcess.RunAsync("dotnet", [typeof(BuildReservationTests).Assembly.Location, "crash-build-reservation", boundary],
-            new Dictionary<string, string> { ["CORFEDO_CRASH_TEST_POSTGRES"] = forge.ObservedConnectionString },
+            new Dictionary<string, string> { ["CORFEDO_CRASH_TEST_POSTGRES"] = forge.Observation.ConnectionString },
             JsonSerializer.Serialize(new ReservationCrashInput { Claim = Convert.ToBase64String(Claim(node).ToByteArray()),
                 Forge = forge.ProcessConfiguration, Storage = control.Artifacts.Settings }), TimeSpan.FromSeconds(30));
         Assert.True(result.ExitCode == exit, result.Output);
@@ -407,11 +407,11 @@ public sealed class BuildReservationTests
         await AssertExpiredOnce(forge); await AssertCharges(forge, 0, boundary == "assigned" ? Budget : 0);
         await control.Client.HeartbeatAsync(new() { Node = node.Node, Sequence = 1 }, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         var next = Assert.Single((await ClaimAsync(control, node, TestContext.Current.CancellationToken)).Assignments); Assert.Equal(2U, next.Content.Build.Attempt);
-        Assert.All(forge.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     private static Task WaitForLockAsync(ForgeTestFixture forge, string? pool = null) => Eventual.UntilAsync(async () => {
-        await using var db = forge.Identity.SystemDb(); var name = pool ?? new NpgsqlConnectionStringBuilder(forge.ObservedConnectionString).ApplicationName;
+        await using var db = forge.Identity.SystemDb(); var name = pool ?? new NpgsqlConnectionStringBuilder(forge.Observation.ConnectionString).ApplicationName;
         return await db.Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND application_name = {name} AND wait_event_type = 'Lock') AS \"Value\"").SingleAsync();
     }, "Control database lock wait", TimeSpan.FromSeconds(5));
 }

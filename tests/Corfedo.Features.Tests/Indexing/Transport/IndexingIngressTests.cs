@@ -18,8 +18,8 @@ public sealed class IndexingIngressTests
     public async Task Completion_and_renewal_have_eight_database_calls_and_only_thirty_two_waiters(bool renewal)
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        var probe = new ProductConnectionProbe(forge.ObservedConnectionString, forge.Identity.Database.ConnectionString);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: probe.ConnectionString);
+        var probe = new ProductConnectionProbe(forge.RuntimeConnectionString, forge.Identity.Database.ConnectionString);
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, observed: probe.ConnectionString);
         var (_, input) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         await using var blocker = forge.Identity.SystemDb(); await using var transaction = await blocker.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
         await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"engine-node:" + input.Authority.Node.NodeId}, 0))", cancellationToken: TestContext.Current.CancellationToken);

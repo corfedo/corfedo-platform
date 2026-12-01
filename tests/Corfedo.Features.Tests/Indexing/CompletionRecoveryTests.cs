@@ -29,11 +29,11 @@ public sealed class CompletionRecoveryTests
     public async Task Recovery_renews_during_queued_storage_and_cancels_on_database_loss(bool disconnect)
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
-        var observer = new ProductConnectionProbe(forge.ObservedConnectionString, forge.Identity.Database.ConnectionString);
+        var observer = new ProductConnectionProbe(forge.RuntimeConnectionString, forge.Identity.Database.ConnectionString);
         await using var network = new PostgresTcpFault(observer.ConnectionString);
         await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity,
             configure: forge.ConfigureControl, files: forge.ControlFiles, configuration: ShortValidationLease.Values,
-            connection: network.ConnectionString, time: TimeProvider.System, recovery: true);
+            observed: network.ConnectionString, time: TimeProvider.System, recovery: true);
         var (_, input) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         // The process's own storage, through which its validation handler reads artifacts.
         using var gate = await ValidationSlotGate.HoldAsync(control.Services.GetRequiredService<Corfedo.Features.Indexing.Artifacts.EngineArtifactStorage>());
@@ -112,7 +112,7 @@ public sealed class CompletionRecoveryTests
     }
 
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.ControlRuntime, observed: forge.ControlObserved);
     private static Task<CompleteBuildResponse> Report(EngineControlFixture control, CompleteBuildRequest input) =>
         new BuildCoordinator.BuildCoordinatorClient(control.Channel).CompleteBuildAsync(input, control.Headers()).ResponseAsync;
 
@@ -133,7 +133,7 @@ public sealed class CompletionRecoveryTests
         await BuildLeaseRecords.ExpireLeasesAsync(first, TestContext.Current.CancellationToken);
         await first.StopAsync();
         // A separate host runs the production consumers; no CompleteBuild invocation wakes them.
-        await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, connection: forge.ObservedConnectionString,
+        await using var second = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, runtime: forge.ControlRuntime, observed: forge.ControlObserved,
             artifactRoot: first.Artifacts.Root, configure: forge.ConfigureControl, files: forge.ControlFiles, recovery: true);
         await Eventual.UntilAsync(async () =>
         {

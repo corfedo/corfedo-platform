@@ -45,7 +45,7 @@ public sealed class BuildRequestTests
     [Fact]
     public async Task Build_intent_captures_exact_commit_and_settings_and_retries_without_provider_work()
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register); var request = await SeedAsync(fixture); var gateway = fixture.Gateway(false);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var request = await SeedAsync(fixture); var gateway = fixture.Gateway(false);
         var build = (await gateway.InvokeAsync(request, fixture.Identity.Authority, TestContext.Current.CancellationToken)).Build;
         Assert.Equal(fixture.Commit, build.PinnedCommit); Assert.Equal(1, build.Generation); Assert.Equal(BuildStatus.Pending, build.Status);
         Assert.Equal("HEAD", fixture.ResolvedSelector);
@@ -69,7 +69,7 @@ public sealed class BuildRequestTests
         Assert.Equal(2, rebuilt.Generation); Assert.NotEqual(build.BuildId, rebuilt.BuildId); Assert.Equal(build.PinnedCommit, rebuilt.PinnedCommit);
         Assert.NotEqual(build.SettingsHash, rebuilt.SettingsHash); Assert.Contains("heads", fixture.ResolvedSelector!);
         Assert.Equal(BuildStatus.Superseded, ((await gateway.InvokeAsync(new GetIndexBuildRequest { RepositoryId = request.RepositoryId, BuildId = build.BuildId }, fixture.Identity.Authority, TestContext.Current.CancellationToken)).Build).Status);
-        Assert.All(fixture.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
         Assert.Equal(2, await db.AuditEvents.CountAsync(x => x.Action == "indexing.build.requested", cancellationToken: TestContext.Current.CancellationToken));
     }
 
@@ -77,7 +77,7 @@ public sealed class BuildRequestTests
     [InlineData("configuration")] [InlineData("connection")] [InlineData("grant")] [InlineData("delete")] [InlineData("disable")]
     public async Task Changed_authority_during_ref_resolution_prevents_build_and_generation_commit(string change)
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register); var input = await SeedAsync(fixture);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var input = await SeedAsync(fixture);
         fixture.DuringRevisionCall = async () =>
         {
             await using var db = fixture.Identity.TenantDb();
@@ -96,7 +96,7 @@ public sealed class BuildRequestTests
         await using var check = fixture.Identity.TenantDb(); Assert.Empty(await check.IndexBuilds.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(0, (await check.Repositories.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).DesiredGeneration);
         Assert.False(await check.AuditEvents.AnyAsync(x => x.Action == "indexing.build.requested", cancellationToken: TestContext.Current.CancellationToken));
-        Assert.All(fixture.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     [Fact]

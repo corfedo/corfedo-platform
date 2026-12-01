@@ -47,7 +47,7 @@ public sealed class DiscoveryTests
     [Fact]
     public async Task Worker_pages_commit_canonical_repositories_configuration_links_and_progress()
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         var rule = await fixture.CreateRuleAsync(false);
         fixture.Pages[1] = new() { Repositories = Enumerable.Range(1, 100).Select(i => ForgeTestFixture.Repository(i)).ToArray(), HasMore = true };
         fixture.Pages[2] = new() { Repositories = [ForgeTestFixture.Repository(101)], HasMore = false };
@@ -76,7 +76,7 @@ public sealed class DiscoveryTests
         var pages = await db.AuditEvents.Where(x => x.Action == "discovery.page.accepted").ToArrayAsync(Ct);
         Assert.Equal(2, pages.Length); Assert.All(pages, x => Assert.NotEqual(fixture.Identity.Actor, x.ActorId));
         Assert.Equal(2, await db.AuditEvents.CountAsync(x => x.Action == "forge.sync.requested" && x.ActorId == fixture.Identity.Actor, Ct));
-        Assert.All(fixture.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
         // A request after the run finished starts the rule's next run.
         var next = await RequestAsync(fixture, rule);
         Assert.NotEqual(requested.RunId, next.RunId);
@@ -160,7 +160,7 @@ public sealed class DiscoveryTests
     [InlineData("schedule", SourceSyncStatus.Completed)] [InlineData("disable", SourceSyncStatus.Active)]
     public async Task Authority_changes_during_a_page_fetch_prevent_its_catalogue_writes(string change, SourceSyncStatus final)
     {
-        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register); var gateway = fixture.Gateway(true);
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var gateway = fixture.Gateway(true);
         var rule = await fixture.CreateRuleAsync(); var requested = await RequestAsync(fixture, rule);
         fixture.DuringPageCall = async () =>
         {
@@ -191,7 +191,7 @@ public sealed class DiscoveryTests
             Assert.Equal("""{"changeCheckMinutes":{"from":15,"to":60},"discoveryMinutes":{"from":360,"to":1440}}""",
                 AuditJson.Canonical((await audit.AuditEvents.SingleAsync(x => x.Action == "forge.sync.changed", Ct)).Detail));
         }
-        Assert.All(fixture.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
+        Assert.All(fixture.Observation.ConnectionsDuringProviderCall, x => Assert.Equal(0, x));
     }
 
     // Two slices of the same run fetch the same page; the run's next page lets only one of them commit it.

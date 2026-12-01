@@ -13,7 +13,7 @@ PostgreSQL, an identity provider and the engine) is set up as described in the
 python3 dev/checks/architecture.py
 dotnet restore Corfedo.slnx --locked-mode
 dotnet build Corfedo.slnx -m:2 -p:TreatWarningsAsErrors=true
-dotnet test Corfedo.slnx -m:2
+python3 dev/checks/tests.py --no-build
 ```
 
 ## `./dev/run` commands

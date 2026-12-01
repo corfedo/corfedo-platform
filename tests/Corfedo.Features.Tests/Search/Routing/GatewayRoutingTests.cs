@@ -303,7 +303,7 @@ public sealed class GatewayRoutingTests
         await f.ReconcileAsync(build); await f.ReportAsync(ServingFixture.Ready(await f.SnapshotAsync(node))); await f.PublishAsync(build);
         await f.ReportAsync(ServingFixture.Ready(await f.SnapshotAsync(node)));
         Assert.NotNull(Assert.Single((await PrepareAsync(f)).Repositories).Node);
-        await f.Forge.Identity.Database.RevokeSessionReadsAsync(f.Forge.ObservedConnectionString);
+        await f.Forge.Identity.Database.RevokeSessionReadsAsync(f.Forge.RuntimeConnectionString);
         Assert.NotNull(Assert.Single((await PrepareAsync(f)).Repositories).Node);
     }
 

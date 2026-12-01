@@ -58,7 +58,7 @@ internal static class IndexerCapacityScenario
             await forge.Gateway(false).InvokeAsync(new RequestIndexBuildRequest { RepositoryId = repository.RepositoryId,
                 ExpectedConfigurationRevision = configuration.Revision, IdempotencyKey = Guid.NewGuid() }, forge.Identity.Authority);
         }
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, connection: forge.ObservedConnectionString,
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, runtime: forge.RuntimeConnectionString,
             artifactRoot: Path.Combine(root, "artifacts"), time: TimeProvider.System, containerHost: inputs.ContainerHost, files: forge.ControlFiles, configure: builder => {
                 forge.ConfigureControl(builder); IndexerCapacityControl.ConfigureProbe(builder, root);
             });

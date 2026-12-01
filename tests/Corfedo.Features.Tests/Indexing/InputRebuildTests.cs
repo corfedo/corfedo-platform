@@ -23,7 +23,7 @@ public sealed class InputRebuildTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest node) => new() { Node = node.Node, AvailableSlots = node.Indexer.Slots };
 
     /// <summary>
@@ -341,7 +341,7 @@ public sealed class InputRebuildTests
         var repositories = await ServingAsync(forge, 2);
         var target = EngineCompatibility.OutputRevision + 1;
         await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, configure: forge.ConfigureControl,
-            files: forge.ControlFiles, connection: forge.ObservedConnectionString,
+            files: forge.ControlFiles, runtime: forge.RuntimeConnectionString,
             configuration: new Dictionary<string, string?> { ["Indexing:Builds:OutputRevision"] = target.ToString(System.Globalization.CultureInfo.InvariantCulture) });
         var previous = EngineControlFixture.Registration(); previous.Indexer.Slots = 2;
         await control.Client.RegisterNodeAsync(previous, control.Headers(), cancellationToken: Ct);

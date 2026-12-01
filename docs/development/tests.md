@@ -12,18 +12,26 @@ the migrated template. The first test process after a schema change builds that 
 newer one is built.
 
 ```sh
-dotnet test Corfedo.slnx -m:2
 python3 dev/checks/tests.py [project ...]
 python3 dev/checks/tests.py --changed [BASE]
 dotnet test tests/Corfedo.Channel.Api.Tests --filter FullyQualifiedName~PublicSearchApiTests
 ```
 
-`dev/checks/tests.py` builds once and runs the default tests of every test project: four test processes at a time, each with
-eight xUnit threads from `tests/xunit.runner.json`. Features runs as three processes: its non-parallel `Indexing admission`
-collection and its classes dominated by real-time lease waits (`LONG_CLASSES` in the runner) each overlap the rest. Logs, TRX files
-and `summary.json` go to `.local/logs/tests`; the exit code is non-zero when any job fails. Runs from every checkout on one machine
-take a shared lock and run one at a time, because two suites at once overload PostgreSQL and fail tests with unavailable-database
-errors.
+`dev/checks/tests.py` builds once and runs the default tests of every test project. Each project runs as one or more jobs, each a
+test process with a filter. Features runs as four jobs: its non-parallel `Indexing admission` collection, its classes dominated by
+real-time lease waits (`LONG_CLASSES` in the runner) and its Search namespace (`NAMESPACE_JOBS`) each overlap the rest. A job whose
+filter selects no tests fails. The runner sizes itself to the hardware threads it may use (a container's cpuset included) and keeps
+about two tests in flight per hardware thread: one job at a time per four threads, each with up to eight concurrent collections, so
+16 threads run four jobs at once and a 4-thread CI runner runs one. A 2-thread runner runs one job with four collections. `--slots`
+sets the number of jobs at once and `--parallel` the concurrent collections in each. `--no-build` skips the build and runs the
+output of the last `dotnet build` of the solution. Logs, TRX files and `summary.json` go to `.local/logs/tests`; the exit code is
+non-zero when any job fails. Runs from every checkout on one machine take a shared lock and run one at a time, because two suites
+at once overload PostgreSQL and fail tests with unavailable-database errors.
+
+`--shard K/N` runs shard K of N and builds only its test projects. Shards are packed longest first by the job durations in
+`JOB_SECONDS`, taken from `summary.json` of a run on four hardware threads; a job without an entry counts as 60 seconds, so a new
+project or Features job gets an entry once it has run. CI runs the suite as six shards on parallel runners, and the release check
+runs it whole on one machine.
 
 `--changed [BASE]` runs only the test projects that own the code changed since the merge base with `BASE` (default `main`).
 Changes to Contracts, Data, Runtime, Client, Generators, Host, the `Corfedo.Testing*` projects or build files select every
@@ -72,15 +80,19 @@ separate mutable databases. Templates contain schemas and migration seed data; t
 belong to individual tests. Connections to a template are disabled after migration. Migration tests use
 `PostgresDatabase.CreateEmptyAsync()`. Database unavailability fails tests rather than skipping them.
 
-`tests/xunit.runner.json` allows eight concurrent collections per assembly, and `-m:2` runs at most two assemblies. The admin pool
-allows eight connections. Test database connection strings set no pool size, because hosts size their pools from
-`Database:MaxConnections`; idle connections close after one second. Dedicated non-parallel admission collections name the
-process-wide claim resource; individual race and fencing tests keep explicit concurrency.
+With `dotnet test`, `tests/xunit.runner.json` allows eight concurrent collections per assembly; `dev/checks/tests.py` sets the
+number for each job. The admin pool allows eight connections. Test database connection strings set no pool size, because hosts
+size their pools from `Database:MaxConnections`; idle connections close after one second. Fixture hosts use the process's pooled
+product data source, as a deployment does. Tests that count the physical sessions an operation holds opt in with `observeSessions`
+on the forge, serving and search fixtures, which opens the Gateway's product sessions unpooled (`ForgeSessionObservation`).
+Dedicated non-parallel admission collections name the process-wide claim resource; individual race and fencing tests keep explicit
+concurrency.
 
 ## Time and other shared state
 
 Default TLS and RSA material is immutable within a process; fixtures own their handles, and trust-separation tests create fresh
-authorities. `TestTimeProvider` or persisted expiry controls business time; bounded waits cover actual asynchronous work.
+authorities. Profile files in one test process share one default OAuth key set; tests that need distinct keys pass their own.
+`TestTimeProvider` or persisted expiry controls business time; bounded waits cover actual asynchronous work.
 
 Corfedo Work takes the times of leases and reconciliation records from the database clock, which `TestTimeProvider` does not move.
 Tests read a record's Work fields with `LeaseOperations.ReadAsync` or `ReconcileOperations.ReadAsync`, compare its times with the

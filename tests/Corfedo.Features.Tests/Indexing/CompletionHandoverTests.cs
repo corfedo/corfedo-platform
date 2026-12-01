@@ -16,14 +16,14 @@ public sealed class CompletionHandoverTests
     [InlineData("rpc-after-commit")]
     public async Task Receipt_owns_completion_across_the_qualified_fault_boundaries(string scenario)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true);
         var fault = new CompletionLeaseFault(scenario, forge);
         await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, fault.Rollback, forge.Identity, builder =>
         {
             forge.ConfigureControl(builder);
             builder.TestServices(ProfileHost.Owner, services => services.AddSingleton(fault)
                 .Configure<Grpc.AspNetCore.Server.GrpcServiceOptions>(options => options.Interceptors.Add<CompletionLeaseFault>()));
-        }, forge.ObservedConnectionString, files: forge.ControlFiles);
+        }, observed: forge.Observation.ConnectionString, files: forge.ControlFiles);
         fault.Control = control;
         var (_, completion) = await Corfedo.Testing.Hosting.Fleet.BuildAssignment.AssignAsync(forge, control);
         var client = new BuildCoordinator.BuildCoordinatorClient(control.Channel);

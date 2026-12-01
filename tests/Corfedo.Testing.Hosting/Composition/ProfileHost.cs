@@ -285,10 +285,24 @@ public static class ProfileHost
         return ((IPEndPoint)socket.LocalEndpoint).Port;
     }
 
-    /// <summary>Adds <paramref name="interceptors"/> to the product context's options, which the composed process builds from its connection.</summary>
+    /// <summary>
+    /// Adds <paramref name="interceptors"/> to the product context's options as the composed process builds them: over its pooled product data
+    /// source, with change feed signals.
+    /// </summary>
     public static void InterceptProductDatabase(this IHostApplicationBuilder builder, params IInterceptor[] interceptors) =>
         builder.ReplaceForTest<DbContextOptions<CorfedoDbContext>>(Owner, ServiceDescriptor.Singleton<DbContextOptions<CorfedoDbContext>>(provider =>
-            new DbContextOptionsBuilder<CorfedoDbContext>(ProductDatabaseOptions.Create(provider.GetRequiredService<DatabaseConnections>().Corfedo.ConnectionString))
+            new DbContextOptionsBuilder<CorfedoDbContext>(provider.GetRequiredService<Corfedo.Runtime.Changes.ChangeFeedSignals>()
+                .Apply(ProductDatabaseOptions.Create(provider.GetRequiredService<DatabasePools>().Product))).AddInterceptors(interceptors).Options));
+
+    /// <summary>
+    /// Builds the product context over the configured connection string instead of the pooled product data source, with change feed signals and
+    /// <paramref name="interceptors"/>, so that an interceptor may open its sessions on another connection: an unpooled observed one or a route
+    /// through a network fault (<see cref="Corfedo.Testing.Postgres.ProductSessionRoute"/>).
+    /// </summary>
+    public static void RouteProductDatabase(this IHostApplicationBuilder builder, params IInterceptor[] interceptors) =>
+        builder.ReplaceForTest<DbContextOptions<CorfedoDbContext>>(Owner, ServiceDescriptor.Singleton<DbContextOptions<CorfedoDbContext>>(provider =>
+            new DbContextOptionsBuilder<CorfedoDbContext>(provider.GetRequiredService<Corfedo.Runtime.Changes.ChangeFeedSignals>()
+                .Apply(ProductDatabaseOptions.Create(provider.GetRequiredService<DatabaseConnections>().Corfedo.ConnectionString)))
                 .AddInterceptors(interceptors).Options));
 
     /// <summary>Replaces <paramref name="caller"/>'s Gateway client, for a caller whose owners the test hosts itself.</summary>

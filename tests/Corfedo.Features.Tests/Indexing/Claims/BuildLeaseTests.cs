@@ -15,7 +15,7 @@ public sealed class BuildLeaseTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, connection: forge.ObservedConnectionString, files: forge.ControlFiles);
+        identity: forge.Identity, configure: forge.ConfigureControl, runtime: forge.RuntimeConnectionString, files: forge.ControlFiles);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest registration) =>
         new() { Node = registration.Node, AvailableSlots = registration.Indexer.Slots };
     private static AttemptAuthority Authority(RegisterNodeRequest registration, Corfedo.Engine.Protocol.V1.BuildAssignment assignment) =>

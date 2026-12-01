@@ -35,7 +35,7 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
             {
                 forge.ConfigureControl(builder);
                 configure?.Invoke(builder);
-            }, connection: forge.ObservedConnectionString, artifactRoot: Path.Combine(fixture.Workspace, "artifacts"),
+            }, runtime: forge.ControlRuntime, observed: forge.ControlObserved, artifactRoot: Path.Combine(fixture.Workspace, "artifacts"),
                 time: TimeProvider.System, fleet: fleet, containerHost: inputs.ContainerHost, recovery: recovery, files: forge.ControlFiles);
             await File.WriteAllTextAsync(Path.Combine(fixture.Workspace, "inputs.json"), JsonSerializer.Serialize(inputs));
             return fixture;

@@ -57,7 +57,7 @@ internal sealed class ControlProcess : IAsyncDisposable
             values["Kestrel:Endpoints:engine:Url"] = $"https://{(containerHost is null ? "127.0.0.1" : "0.0.0.0")}:0";
             void Overrides(IHostApplicationBuilder builder, Corfedo.Troupe.CompositionManifest _)
             {
-                builder.InterceptProductDatabase([new ProductSessionRoute(connection), .. interceptors ?? []]);
+                builder.RouteProductDatabase([new ProductSessionRoute(connection), .. interceptors ?? []]);
                 if (forge is not null)
                 {
                     var origins = new ForgeOrigins((_, _) => forge.ApiOrigin);

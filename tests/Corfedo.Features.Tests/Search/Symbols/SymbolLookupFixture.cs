@@ -9,12 +9,12 @@ namespace Corfedo.Features.Tests.Search.Symbols;
 
 internal static class SymbolLookupFixture
 {
-    public static async Task<CallFixture> CreateAsync(ReadEvents captured, ReadExecutionOptions? limits = null)
+    public static async Task<CallFixture> CreateAsync(ReadEvents captured, ReadExecutionOptions? limits = null, bool observeSessions = false)
     {
         var fixture = await CallFixture.CreateAsync(TestOperations.Register, limits is null ? null : ProfileHost.Values(limits), builder =>
         {
             builder.ReplaceForTest<LookupCodeSymbolsHandler>(ProfileHost.Owner, ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<LookupCodeSymbolsHandler>(provider, captured.Events(provider))));
-        });
+        }, observeSessions: observeSessions);
         fixture.First.OnLookup = fixture.Second.OnLookup = (input, _) => Task.FromResult(LookupReply(input));
         fixture.First.OnHydrate = fixture.Second.OnHydrate = (input, _) => Task.FromResult(Hydrate(input));
         return fixture;

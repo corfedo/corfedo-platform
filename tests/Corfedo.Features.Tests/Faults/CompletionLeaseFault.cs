@@ -143,7 +143,7 @@ internal sealed class CompletionLeaseFault(string scenario, ForgeTestFixture for
     public string Pending(CompleteBuildRequest request) => Path.Combine(WorkerOutbox!, EngineGuid.FromBytes(request.CompletionId).ToString("D") + ".pending");
     private async Task<int> OpenProductConnectionsAsync()
     {
-        var tag = new Npgsql.NpgsqlConnectionStringBuilder(forge.ObservedConnectionString).ApplicationName;
+        var tag = new Npgsql.NpgsqlConnectionStringBuilder(forge.Observation.ConnectionString).ApplicationName;
         await using var db = forge.Identity.TenantDb();
         return await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND application_name = {tag}").SingleAsync();
     }

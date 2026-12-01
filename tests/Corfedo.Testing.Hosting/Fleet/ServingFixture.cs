@@ -45,18 +45,20 @@ public sealed class ServingFixture : IAsyncDisposable
     public Metadata Headers(string nodeId) => Control.Headers(nodeId, NodeRole.Search);
     /// <summary>
     /// The Gateway with Control beside it. Control runs the fleet loops when <paramref name="hosted"/>, and then also consumes the fleet and indexing
-    /// events unless <paramref name="consumeFleet"/> is false; otherwise the test drives each fleet step itself.
+    /// events unless <paramref name="consumeFleet"/> is false; otherwise the test drives each fleet step itself. <paramref name="observeSessions"/>
+    /// observes the Gateway's product sessions (<see cref="ForgeTestFixture.Observation"/>).
     /// </summary>
     public static async Task<ServingFixture> CreateAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register, IInterceptor? interceptor = null, bool hosted = false,
         bool consumeFleet = true, IInterceptor? gatewayInterceptor = null, IReadOnlyDictionary<string, string?>? gatewayConfiguration = null,
-        Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? gatewayOverrides = null, TimeProvider? time = null)
+        Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? gatewayOverrides = null, TimeProvider? time = null, bool observeSessions = false)
     {
         var f = new ServingFixture();
         try
         {
-            f.Forge = await ForgeTestFixture.CreateAsync(register, gatewayInterceptor, gatewayOverrides, time: time, configuration: gatewayConfiguration);
+            f.Forge = await ForgeTestFixture.CreateAsync(register, gatewayInterceptor, gatewayOverrides, time: time, configuration: gatewayConfiguration,
+                observeSessions: observeSessions);
             f._consumes = hosted && consumeFleet;
-            f.Control = await EngineControlFixture.CreateAsync(null, interceptor, f.Forge.Identity, f.Forge.ConfigureControl, f.Forge.ObservedConnectionString, fleet: hosted, consume: f._consumes, files: f.Forge.ControlFiles);
+            f.Control = await EngineControlFixture.CreateAsync(null, interceptor, f.Forge.Identity, f.Forge.ConfigureControl, f.Forge.RuntimeConnectionString, fleet: hosted, consume: f._consumes, files: f.Forge.ControlFiles);
             f._request = await f.Forge.CreateBuildRequestAsync();
             f._worker = EngineControlFixture.Registration();
             await f.Control.Client.RegisterNodeAsync(f._worker, f.Control.Headers());

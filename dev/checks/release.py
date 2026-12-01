@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="corfedo-platform-release-", dir=workspa
         nuspec = ET.fromstring(archive.read("Corfedo.Engine.Protocol.nuspec"))
         engine_revision = next(e for e in nuspec.iter() if e.tag.endswith("repository")).get("commit")
     for command in (["dotnet", "build", "Corfedo.slnx", "--no-restore", "-c", "Release"],
-                    ["dotnet", "test", "Corfedo.slnx", "--no-build", "--no-restore", "-c", "Release", "-m:2"],
+                    ["python3", "dev/checks/tests.py", "--no-build", "-c", "Release", "--output", ROOT / ".local/logs/release-tests"],
                     ["dotnet", "publish", "src/Corfedo.Host", "--no-restore", "-c", "Release", "-o", temporary / "publish", "/p:UseAppHost=false"]):
         run(command, source, env)
     for published, original in (("LICENSE.md", "LICENSE"), ("NOTICE", "NOTICE")):

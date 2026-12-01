@@ -17,7 +17,7 @@ public sealed class CompletionReceiptTests
     private static Task<CompleteBuildResponse> Report(EngineControlFixture control, CompleteBuildRequest input) =>
         new BuildCoordinator.BuildCoordinatorClient(control.Channel).CompleteBuildAsync(input, control.Headers()).ResponseAsync;
     private static Task<EngineControlFixture> Control(ForgeTestFixture forge) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, connection: forge.ObservedConnectionString);
+        identity: forge.Identity, configure: forge.ConfigureControl, files: forge.ControlFiles, runtime: forge.RuntimeConnectionString);
     private static Task Process(EngineControlFixture control, CompletionClaim claim) =>
         new CompletionValidationHandler(control.Destination, control.Artifacts.Storage).ProcessAsync(claim.Lease, claim.TenantId, default);
 

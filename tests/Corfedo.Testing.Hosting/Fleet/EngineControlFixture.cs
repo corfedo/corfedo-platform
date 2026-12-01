@@ -50,7 +50,7 @@ public sealed class EngineControlFixture : IAsyncDisposable
     private Action<IHostApplicationBuilder>? _configure;
     private IReadOnlyDictionary<string, string?>? _configuration;
     private IInterceptor? _interceptor;
-    private string? _connection;
+    private string? _observed;
     private string? _runtime;
     private TimeProvider? _time;
     private bool _fleet;
@@ -119,7 +119,9 @@ public sealed class EngineControlFixture : IAsyncDisposable
     /// Starts Control over <paramref name="identity"/>'s database, or a database of its own. <paramref name="operations"/> adds the test assembly's
     /// operations; <paramref name="interceptor"/> intercepts the product context; <paramref name="configure"/> replaces externals or adds
     /// test-owned services; <paramref name="files"/> changes the files the process reads; <paramref name="configuration"/> adds or changes
-    /// settings values. <paramref name="connection"/> is an observed runtime connection, whose sessions forge fixtures count during provider calls.
+    /// settings values. <paramref name="runtime"/> is the runtime credential, by default a new one; <paramref name="observed"/> is instead an
+    /// unpooled observed runtime connection (<see cref="Corfedo.Testing.Hosting.Sources.ForgeSessionObservation"/>), on which the product context's
+    /// sessions open and whose closed sessions Control awaits, so that a test counts the sessions an operation holds.
     /// <paramref name="fleet"/> runs the fleet loops on a policy that reconciles and checks health within seconds; <paramref name="recovery"/>
     /// runs the indexing loops. <paramref name="consume"/>, by default where the fleet loops run, consumes the fleet and indexing events.
     /// <paramref name="workPolling"/> shortens Corfedo Work's polling interval for tests that age a held lease, whose shortened expiry the expiry
@@ -127,15 +129,16 @@ public sealed class EngineControlFixture : IAsyncDisposable
     /// as the namespace that the storage claim names, for a root another process must reach, such as a container's mount.
     /// </summary>
     public static async Task<EngineControlFixture> CreateAsync(Action<IHostApplicationBuilder>? operations = null, IInterceptor? interceptor = null,
-        IdentityFixture? identity = null, Action<IHostApplicationBuilder>? configure = null, string? connection = null, string? artifactRoot = null,
+        IdentityFixture? identity = null, Action<IHostApplicationBuilder>? configure = null, string? runtime = null, string? artifactRoot = null,
         TimeProvider? time = null, bool fleet = false, EngineArtifactStorageOptions? artifactStorage = null, string? containerHost = null,
         bool recovery = false, Action<ProfileFiles>? files = null, IReadOnlyDictionary<string, string?>? configuration = null, bool? consume = null,
-        TimeSpan? workPolling = null)
+        TimeSpan? workPolling = null, string? observed = null)
     {
+        if (runtime is not null && observed is not null) throw new ArgumentException("A Control fixture uses either a runtime or an observed connection.");
         var fixture = new EngineControlFixture(containerHost)
         {
             _ownsIdentity = identity is null, _operations = operations, _configure = configure, _configuration = configuration, _interceptor = interceptor,
-            _connection = connection, _time = time, _fleet = fleet, _recovery = recovery, _consume = consume ?? fleet, _workPolling = workPolling
+            _runtime = runtime ?? observed, _observed = observed, _time = time, _fleet = fleet, _recovery = recovery, _consume = consume ?? fleet, _workPolling = workPolling
         };
         try
         {
@@ -303,7 +306,7 @@ public sealed class EngineControlFixture : IAsyncDisposable
 
     private async Task StartAsync()
     {
-        _runtime ??= _connection ?? await Identity.Database.CreateRuntimeConnectionAsync();
+        _runtime ??= await Identity.Database.CreateRuntimeConnectionAsync();
         var connection = _runtime;
         // Corfedo Work on the configured connection leaves the observed connection's sessions to the product context.
         var unobserved = new Npgsql.NpgsqlConnectionStringBuilder(connection) { ApplicationName = "" }.ConnectionString;
@@ -341,13 +344,12 @@ public sealed class EngineControlFixture : IAsyncDisposable
         {
             _operations?.Invoke(builder);
             builder.ReplaceTime(_time ?? Clock);
-            // A supplied connection is an observed one, on which the product context's sessions open. Closing awaits the backend's removal, so a
-            // session released just before a provider call is not counted as held.
-            List<IInterceptor> interceptors = [];
-            if (_connection is not null)
-                interceptors.AddRange([new ProductSessionRoute(connection), new ProductConnectionProbe(connection, Identity.Database.ConnectionString).Closure]);
-            if (_interceptor is not null) interceptors.Add(_interceptor);
-            if (interceptors.Count != 0) builder.InterceptProductDatabase([.. interceptors]);
+            // An observed connection is unpooled: the product context's sessions open on it, and closing awaits the backend's removal, so a session
+            // released just before a provider call is not counted as held. Otherwise the product context uses the process's pool.
+            if (_observed is not null)
+                builder.RouteProductDatabase([new ProductSessionRoute(connection), new ProductConnectionProbe(connection, Identity.Database.ConnectionString).Closure,
+                    .. _interceptor is null ? Array.Empty<IInterceptor>() : [_interceptor]]);
+            else if (_interceptor is not null) builder.InterceptProductDatabase(_interceptor);
             _configure?.Invoke(builder);
         });
         try { await _app.StartAsync(); }

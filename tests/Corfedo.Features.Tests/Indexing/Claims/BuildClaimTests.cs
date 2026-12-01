@@ -23,7 +23,7 @@ namespace Corfedo.Features.Tests.Indexing.Claims;
 public sealed class BuildClaimTests
 {
     private static Task<EngineControlFixture> ControlAsync(ForgeTestFixture forge, RollbackAfterSave? fault = null) => EngineControlFixture.CreateAsync(TestOperations.Operations,
-        fault, forge.Identity, forge.ConfigureControl, forge.ObservedConnectionString, files: forge.ControlFiles);
+        fault, forge.Identity, forge.ConfigureControl, forge.ControlRuntime, observed: forge.ControlObserved, files: forge.ControlFiles);
     private static ClaimBuildsRequest Claim(RegisterNodeRequest registration) => new() { Node = registration.Node, AvailableSlots = registration.Indexer.Slots };
     private static AttemptAuthority Authority(RegisterNodeRequest registration, BuildAssignment assignment) => new()
         { Node = registration.Node, Build = assignment.Content.Build };
@@ -55,7 +55,7 @@ public sealed class BuildClaimTests
     [Fact]
     public async Task Claims_capture_settings_exact_commit_credentials_and_attempt_authority_and_renew_after_platform_restart()
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var input = await forge.CreateBuildRequestAsync();
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var input = await forge.CreateBuildRequestAsync();
         var build = (await forge.Gateway(false).InvokeAsync(input, forge.Identity.Authority, TestContext.Current.CancellationToken)).Build;
         await using var control = await ControlAsync(forge); var registration = EngineControlFixture.Registration();
         await control.Client.RegisterNodeAsync(registration, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
@@ -93,7 +93,7 @@ public sealed class BuildClaimTests
         var lease = await BuildLeaseRecords.ReadAsync(control, held.BuildId, TestContext.Current.CancellationToken);
         Assert.Equal((new OwnerId(EngineGuid.FromBytes(registration.Node.Incarnation)), (long)attempt.AttemptNumber), (lease.Owner, lease.Epoch));
         Assert.Equal(renewed.ExpiresAt.ToDateTimeOffset(), lease.ExpiresAt!.Value, TimeSpan.FromMinutes(1));
-        Assert.All(forge.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class BuildClaimTests
     [InlineData("connection")] [InlineData("delete")] [InlineData("disable")] [InlineData("generation")] [InlineData("incarnation")] [InlineData("tenant")]
     public async Task Authority_changes_during_external_clone_issuance_prevent_claim(string change)
     {
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var input = await forge.CreateBuildRequestAsync();
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, observeSessions: true); var input = await forge.CreateBuildRequestAsync();
         await forge.Gateway(false).InvokeAsync(input, forge.Identity.Authority, TestContext.Current.CancellationToken);
         await using var control = await ControlAsync(forge); var registration = EngineControlFixture.Registration();
         await control.Client.RegisterNodeAsync(registration, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
@@ -150,7 +150,7 @@ public sealed class BuildClaimTests
         Assert.Equal(0, attempt.StorageChargeBytes);
         Assert.Equal(0, (await check.CompletionCapacities.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Outstanding);
         Assert.Empty(await check.AuditEvents.Where(x => x.Action == "indexing.attempt.claimed").ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
-        Assert.All(forge.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
+        Assert.All(forge.Observation.ConnectionsDuringProviderCall, count => Assert.Equal(0, count));
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public sealed class BuildClaimTests
     {
         await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register); var input = await forge.CreateBuildRequestAsync();
         await forge.Gateway(false).InvokeAsync(input, forge.Identity.Authority, TestContext.Current.CancellationToken);
-        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, connection: forge.ObservedConnectionString,
+        await using var control = await EngineControlFixture.CreateAsync(TestOperations.Operations, identity: forge.Identity, runtime: forge.ControlRuntime, observed: forge.ControlObserved,
             configure: forge.ConfigureControl, files: forge.ControlFiles, recovery: true);
         var registration = EngineControlFixture.Registration(); await control.Client.RegisterNodeAsync(registration, control.Headers(), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single((await new BuildCoordinator.BuildCoordinatorClient(control.Channel).ClaimBuildsAsync(Claim(registration), control.Headers(), cancellationToken: TestContext.Current.CancellationToken)).Assignments);

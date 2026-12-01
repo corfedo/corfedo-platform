@@ -46,8 +46,16 @@ public sealed class ForgeTestFixture : IAsyncDisposable
     /// <summary>Corfedo Work over the fixture's database, for the jobs that tests run directly and the jobs their code requests.</summary>
     public TestJobs Jobs { get; private set; } = null!;
     private int _providerCalls;
-    public string ObservedConnectionString { get; private set; } = "";
-    public ProductConnectionProbe ConnectionProbe { get; private set; } = null!;
+    /// <summary>The runtime credential of the fixture's processes, whose product sessions are pooled as a deployment's are.</summary>
+    public string RuntimeConnectionString { get; private set; } = "";
+    private ForgeSessionObservation? _observation;
+    /// <summary>The Gateway's product sessions, observed physically; only a fixture created with <c>observeSessions</c> has them.</summary>
+    public ForgeSessionObservation Observation => _observation
+        ?? throw new InvalidOperationException("The fixture observes product sessions only when created with observeSessions: true.");
+    /// <summary>The runtime credential for a Control beside this fixture, unless the fixture observes sessions (<see cref="ControlObserved"/>).</summary>
+    public string? ControlRuntime => _observation is null ? RuntimeConnectionString : null;
+    /// <summary>The observed connection for a Control beside an observing fixture, whose product sessions the probe counts with the Gateway's.</summary>
+    public string? ControlObserved => _observation?.ConnectionString;
     public int ProviderCalls => _providerCalls;
     public int ProviderStatus { get; set; } = 201;
     public Func<Task>? DuringProviderCall { get; set; }
@@ -100,7 +108,6 @@ public sealed class ForgeTestFixture : IAsyncDisposable
         return (await Gateway(remote).InvokeAsync(new SaveDiscoveryRuleRequest { ForgeConnectionId = connection.ForgeConnectionId,
             Name = "Discovery", Owner = owner, IncludeArchived = includeArchived }, Identity.Authority)).Rule;
     }
-    public System.Collections.Concurrent.ConcurrentBag<int> ConnectionsDuringProviderCall { get; } = [];
     public IGateway Gateway(bool remote, InvocationChannel channel = InvocationChannel.Browser) => _transport!.Catalog(remote, channel);
     public IGateway Search(bool remote, InvocationChannel channel = InvocationChannel.Browser) => _transport!.Search(remote, channel);
     public IServiceProvider GatewayServices => _transport!.Services;
@@ -125,26 +132,27 @@ public sealed class ForgeTestFixture : IAsyncDisposable
     /// The Gateway profile reached through <see cref="AccessTransport"/>, with the fixture's forge provider, forge client and secret key; the
     /// Worker's operations, which synchronization invokes, run in a component slice of their own (<see cref="WorkerOperations"/>).
     /// <paramref name="configuration"/> adds or changes the settings values of both; <paramref name="overrides"/> replaces further externals of the
-    /// Gateway and <paramref name="workerOverrides"/> those of the Worker's operations.
+    /// Gateway and <paramref name="workerOverrides"/> those of the Worker's operations. <paramref name="observeSessions"/> opens the product
+    /// sessions unpooled and counts them (<see cref="Observation"/>), for tests of the sessions an operation holds.
     /// </summary>
     public static async Task<ForgeTestFixture> CreateAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register, IInterceptor? fault = null,
         Action<IHostApplicationBuilder>? overrides = null, string origin = "https://forge.example", TimeProvider? time = null,
-        IReadOnlyDictionary<string, string?>? configuration = null, Action<IHostApplicationBuilder>? workerOverrides = null)
+        IReadOnlyDictionary<string, string?>? configuration = null, Action<IHostApplicationBuilder>? workerOverrides = null, bool observeSessions = false)
     {
         var fixture = new ForgeTestFixture { ForgeOrigin = origin };
         try
         {
             fixture.Identity = await AccessTestData.AdministratorAsync();
             fixture.Jobs = await TestJobs.StartAsync(fixture.Identity.Database.ConnectionString, RequestedJobs);
-            var runtime = await fixture.Identity.Database.CreateRuntimeConnectionAsync();
-            var probe = fixture.ConnectionProbe = new ProductConnectionProbe(runtime, fixture.Identity.Database.ConnectionString,
-                () => DatabaseCommandCapture.RequestActive);
+            var runtime = fixture.RuntimeConnectionString = await fixture.Identity.Database.CreateRuntimeConnectionAsync();
+            if (observeSessions)
+                fixture._observation = new(new ProductConnectionProbe(runtime, fixture.Identity.Database.ConnectionString, () => DatabaseCommandCapture.RequestActive));
             if (fault is DatabaseCommandCapture capture) capture.ScopeToRequests();
-            fixture.ObservedConnectionString = probe.ConnectionString;
             fixture._provider = await HttpsTestServer.StartAsync(fixture._certificates, null, _ => { }, app => app.Run(async context =>
             {
                 Interlocked.Increment(ref fixture._providerCalls);
-                fixture.ConnectionsDuringProviderCall.Add(await probe.OpenConnectionsAsync(context.RequestAborted));
+                if (fixture._observation is { } observation)
+                    observation.ConnectionsDuringProviderCall.Add(await observation.Probe.OpenConnectionsAsync(context.RequestAborted));
                 if (fixture.DuringProviderCall is { } action) await action();
                 if (fixture.RespondAsync is { } respond && await respond(context)) return;
                 if (context.Request.Method == "GET")
@@ -199,8 +207,10 @@ public sealed class ForgeTestFixture : IAsyncDisposable
             var origins = new ForgeOrigins((_, _) => new Uri(fixture._provider.Address, "/api/v3/").AbsoluteUri);
             void Externals(IHostApplicationBuilder builder)
             {
-                // The configured runtime connection with the probe, which opens the product context's sessions on its observed connection, and the fault.
-                builder.InterceptProductDatabase(fault is null ? [probe.Closure] : [probe.Closure, fault]);
+                // An observing fixture opens the product context's sessions on the probe's unpooled connection; otherwise they use the pool.
+                if (fixture._observation is { } observation)
+                    builder.RouteProductDatabase(fault is null ? [observation.Probe.Closure] : [observation.Probe.Closure, fault]);
+                else if (fault is not null) builder.InterceptProductDatabase(fault);
                 builder.ReplaceForTest<ForgeOrigins>(ProfileHost.Owner, ServiceDescriptor.Singleton(origins));
                 builder.TrustHttpClient<ForgeAdaptersComponent, ForgeHttp>(fixture._certificates.Root);
                 if (time is not null) builder.ReplaceTime(time);

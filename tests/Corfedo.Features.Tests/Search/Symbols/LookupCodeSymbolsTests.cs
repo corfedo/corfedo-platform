@@ -22,12 +22,12 @@ public sealed class LookupCodeSymbolsTests
     public async Task Warm_lookup_hydrates_exact_symbol_references_with_one_shared_allowance()
     {
         var captured = Capture();
-        await using var f = await CreateAsync(captured, new() { MaximumWorkUnits = 100, MaximumSnippetBytes = 8, MaximumPageSize = 2 });
+        await using var f = await CreateAsync(captured, new() { MaximumWorkUnits = 100, MaximumSnippetBytes = 8, MaximumPageSize = 2 }, observeSessions: true);
         var route = (await f.PrepareAsync()).Repositories.Single(); await WarmAsync(f);
         var open = -1;
         f.First.OnHydrate = f.Second.OnHydrate = async (input, context) =>
         {
-            open = await f.Serving.Forge.ConnectionProbe.OpenConnectionsAsync(context.CancellationToken);
+            open = await f.Serving.Forge.Observation.Probe.OpenConnectionsAsync(context.CancellationToken);
             return Hydrate(input);
         };
         f.Commands.Reset();

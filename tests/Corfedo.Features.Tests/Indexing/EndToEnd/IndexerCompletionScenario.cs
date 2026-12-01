@@ -15,7 +15,7 @@ internal static class IndexerCompletionScenario
     public static async Task RunAsync(string scenario, CancellationToken cancellationToken)
     {
         var inputs = EngineTestInputs.Read();
-        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, origin: "https://github.com");
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register, origin: "https://github.com", observeSessions: true);
         forge.Commit = EngineIndexerFixture.RepositoryCommit;
         forge.BuildRepository = new GitHubRepository { ExternalRepositoryId = 7528679, GlobalId = "R_7528679", FullName = "octokit/octokit.net",
             CloneUrl = "https://github.com/octokit/octokit.net.git", Archived = false, Disabled = false, Fork = false, Visibility = RepositoryVisibility.Private };
