@@ -83,9 +83,11 @@ public sealed class SlackSocketModeTests
         await using var slack = await SlackFake.StartAsync();
         slack.AddAppToken("xapp-one", "A1");
         using var http = new HttpClient(slack.CreateHttpHandler());
+        // The fake registers a connection before its hello, so reading the first hello before connecting again orders Connections.
         using var refreshed = await ConnectAsync(slack, await OpenAsync(http, "xapp-one"));
+        await ReceiveAsync(refreshed);
         using var dropped = await ConnectAsync(slack, await OpenAsync(http, "xapp-one"));
-        await ReceiveAsync(refreshed); await ReceiveAsync(dropped);
+        await ReceiveAsync(dropped);
         await slack.WaitUntilAsync(() => slack.SocketMode.Connections.Count == 2);
         var (first, second) = (slack.SocketMode.Connections[0], slack.SocketMode.Connections[1]);
 
