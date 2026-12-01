@@ -261,6 +261,9 @@ public sealed class GatewayRoutingSnapshotTests(ITestOutputHelper output)
         var direct = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(repositories, (await TenantRoutingCapture.ReadAsync(contexts, f.Tenant, ids, new(), TestContext.Current.CancellationToken)).Repositories.Count);
         direct.Stop();
+        // The first feed tick replays changes that committed after the oldest transaction open in the cluster at startup, which
+        // includes this test's own setup while another test holds a transaction; their recapture finishes before the measurement.
+        await Eventual.UntilAsync(() => Task.FromResult(replica.Clock.IsReady && replica.Routes.Settled), "startup feed tick applied");
 
         capture.Reset();
         long revision;
