@@ -17,7 +17,6 @@ using Corfedo.Features.Indexing.Requests;
 namespace Corfedo.Features.Tests.Indexing;
 
 // Rebuilds after input changes: the scan, the request under the repository lock, admission and the claim order and reserve.
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class InputRebuildTests
 {

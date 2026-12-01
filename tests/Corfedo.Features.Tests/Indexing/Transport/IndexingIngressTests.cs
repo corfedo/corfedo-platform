@@ -6,10 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Corfedo.Features.Tests.Indexing.Transport;
 
-[CollectionDefinition("Indexing ingress saturation", DisableParallelization = true)]
-public sealed class IndexingIngressCollection;
-
-[Collection("Indexing ingress saturation")]
 [Trait("Category", "Integration")]
 public sealed class IndexingIngressTests
 {

@@ -17,7 +17,6 @@ using Corfedo.Testing.Storage;
 
 namespace Corfedo.Features.Tests.Indexing;
 
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
 public sealed class ArtifactStorageSweepTests

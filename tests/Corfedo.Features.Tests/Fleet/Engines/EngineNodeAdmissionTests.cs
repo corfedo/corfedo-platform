@@ -14,8 +14,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Corfedo.Features.Tests.Fleet.Engines;
 
-// In the indexing admission collection: the clone-minting test's single claim must pass the process-wide claim gate to reach the forge call.
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class EngineNodeAdmissionTests
 {

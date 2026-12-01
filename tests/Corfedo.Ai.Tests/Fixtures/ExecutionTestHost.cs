@@ -29,8 +29,9 @@ using Corfedo.Work.Testing;
 namespace Corfedo.Ai.Tests.Fixtures;
 
 /// <summary>
-/// The <c>combined</c> profile, which hosts Gateway, AI API, AI Executor and the script role in one process, or the <c>ai-executor</c> profile alone, composed over
-/// real PostgreSQL and Corfedo Work with a scripted model provider and short leases.
+/// The <c>combined</c> profile's Gateway, AI API, script and AI Executor roles in one process, or the <c>ai-executor</c> profile alone, composed
+/// over real PostgreSQL and Corfedo Work with a scripted model provider and short leases. The combined profile's other roles take no part in
+/// AI runs; its full composition is checked by the Host tests.
 /// </summary>
 internal static class ExecutionTestHost
 {
@@ -41,6 +42,15 @@ internal static class ExecutionTestHost
 
     /// <summary>Readers poll every 100 ms and send a heartbeat every second.</summary>
     public static RunJournalOptions FastJournal { get; } = new() { Poll = TimeSpan.FromMilliseconds(100), Heartbeat = TimeSpan.FromSeconds(1) };
+
+    // The Gateway, AI API, script and AI Executor roles of the combined profile.
+    private static void CombinedConsumed(IRoleBuilder root)
+    {
+        new GatewayRole().Compose(root);
+        new AiApiRole().Compose(root);
+        new AiScriptsRole().Compose(root);
+        new AiExecutorRole().Compose(root);
+    }
 
     // The Gateway, AI API and script roles of the combined profile with its AI Executor without the dispatch of due instances.
     private static void CombinedUnconsumed(IRoleBuilder root)
@@ -115,7 +125,7 @@ internal static class ExecutionTestHost
                 if (gateway is not null) builder.ReplaceGateway(PlatformRole.AiExecutor, gateway);
                 if (scripts is not null) builder.ReplaceGateway(PlatformRole.AiScripts, scripts);
                 overrides?.Invoke(builder);
-            }, slice: consume ? null : executorOnly ? ExecutorUnconsumed : CombinedUnconsumed);
+            }, slice: executorOnly ? consume ? null : ExecutorUnconsumed : consume ? CombinedConsumed : CombinedUnconsumed);
         try { await host.StartAsync(Ct); }
         catch { await host.DisposeAsync(); throw; }
         return host;

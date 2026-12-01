@@ -10,6 +10,7 @@ using Corfedo.Troupe;
 using Microsoft.Extensions.DependencyInjection;
 using Corfedo.Features.Indexing.Claims;
 using Corfedo.Features.Indexing.Completion;
+using Corfedo.Features.Indexing.Transport;
 
 namespace Corfedo.Features.Indexing.Composition;
 
@@ -19,7 +20,8 @@ namespace Corfedo.Features.Indexing.Composition;
 /// its expiry handler (<see cref="BuildLeaseExpiry"/>), so every process that claims builds also settles their expired leases. The rebuild
 /// reconciler reads the build input limits. The repository events that revoke a deleted repository's builds are consumed by
 /// <see cref="ControlIndexingConsumer"/>. Receipts make completion validation due over Corfedo Work (<see cref="ValidationLeases"/>); only
-/// <see cref="IndexingRecovery"/> registers that lease source with its handler, so any other process claims no validation.
+/// <see cref="IndexingRecovery"/> registers that lease source with its handler, so any other process claims no validation. The engine listener's indexing calls pass this Control's admission gates
+/// (<see cref="IndexingIngress"/>).
 /// </summary>
 public sealed class ControlIndexing : IComponent
 {
@@ -27,7 +29,8 @@ public sealed class ControlIndexing : IComponent
     {
         component.Requires<EngineArtifacts>().Requires<IndexingSettings>().Requires<RepositorySettings>().Requires<ForgeAdapters>()
             .Requires<ProductSecrets>().Requires<DurableEvents>();
-        component.Services(services => services.AddSingleton<EngineArtifactStorage>().AddSingleton<ValidationLeases>().AddSingleton<BuildClaimLeases>());
+        component.Services(services => services.AddSingleton<EngineArtifactStorage>().AddSingleton<ValidationLeases>().AddSingleton<BuildClaimLeases>()
+            .AddSingleton<IndexingIngress>());
         // The build lease duration is a Corfedo Work setting, read while Corfedo Work is configured.
         component.Contribute<PlatformWork>(work =>
         {

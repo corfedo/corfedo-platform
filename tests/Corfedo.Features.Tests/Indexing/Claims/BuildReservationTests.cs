@@ -21,7 +21,6 @@ using Corfedo.Features.Indexing.Claims;
 
 namespace Corfedo.Features.Tests.Indexing.Claims;
 
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class BuildReservationTests
 {

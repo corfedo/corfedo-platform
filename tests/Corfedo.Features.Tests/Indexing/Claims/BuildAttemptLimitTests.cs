@@ -7,7 +7,6 @@ using Corfedo.Features.Indexing.Claims;
 namespace Corfedo.Features.Tests.Indexing.Claims;
 
 // Attempt numbers fence every reservation; the attempt limit counts each attempt once, and rate limits not at all.
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class BuildAttemptLimitTests
 {

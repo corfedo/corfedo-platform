@@ -18,8 +18,8 @@ dotnet test tests/Corfedo.Channel.Api.Tests --filter FullyQualifiedName~PublicSe
 ```
 
 `dev/checks/tests.py` builds once and runs the default tests of every test project. Each project runs as one or more jobs, each a
-test process with a filter. Features runs as four jobs: its non-parallel `Indexing admission` collection, its classes dominated by
-real-time lease waits (`LONG_CLASSES` in the runner) and its Search namespace (`NAMESPACE_JOBS`) each overlap the rest. A job whose
+test process with a filter. Features runs as four jobs: its classes dominated by real-time lease waits (`LONG_CLASSES` in the runner)
+and its Search and Indexing namespaces (`NAMESPACE_JOBS`) each overlap the rest. A job whose
 filter selects no tests fails. The runner sizes itself to the hardware threads it may use (a container's cpuset included) and keeps
 about two tests in flight per hardware thread: one job at a time per four threads, each with up to eight concurrent collections, so
 16 threads run four jobs at once and a 4-thread CI runner runs one. A 2-thread runner runs one job with four collections. `--slots`
@@ -85,8 +85,8 @@ number for each job. The admin pool allows eight connections. Test database conn
 size their pools from `Database:MaxConnections`; idle connections close after one second. Fixture hosts use the process's pooled
 product data source, as a deployment does. Tests that count the physical sessions an operation holds opt in with `observeSessions`
 on the forge, serving and search fixtures, which opens the Gateway's product sessions unpooled (`ForgeSessionObservation`).
-Dedicated non-parallel admission collections name the process-wide claim resource; individual race and fencing tests keep explicit
-concurrency.
+Admission limits belong to their host (a singleton service), not to static state, so tests of separate hosts run in parallel;
+individual race and fencing tests keep explicit concurrency.
 
 ## Time and other shared state
 

@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Corfedo.Features.Tests.Repositories;
 
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class CatalogueRevisionTests
 {

@@ -16,19 +16,17 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = ["Features", "Host", "Runtime", "Channel.Web", "Ai", "Channel.Api", "Channel.Mcp", "Data", "Intelligence",
             "Identity", "Channel.Integrations", "Tools"]
 FILTERS = {"Channel.Web": "Category!=Browser&Category!=Smoke"}
-# Collections with DisableParallelization run after every parallel collection of their process. A second process overlaps
-# them with the rest of the project; it has its own process-wide state and PostgreSQL container.
-SERIAL_COLLECTIONS = {"Features": "Indexing admission"}
 # Classes dominated by real-time waits start at once in their own process instead of queuing behind the rest of the project.
 LONG_CLASSES = {"Features": ["FleetProcessTests", "CompletionProcessTests", "CompletionRecoveryTests"]}
 # Namespaces that run as a job of their own beside the rest of their project, so that CI shards stay balanced. A named collection must not
 # span the namespace and the rest: collections serialize only within one process.
-NAMESPACE_JOBS = {"Features": {"Features.search": "Corfedo.Features.Tests.Search."}}
+NAMESPACE_JOBS = {"Features": {"Features.search": "Corfedo.Features.Tests.Search.",
+                                "Features.indexing": "Corfedo.Features.Tests.Indexing."}}
 # Job durations in seconds from one run with one process of eight collections on four hardware threads. CI shards pack the jobs longest
 # first by them; a job without a record counts as DEFAULT_SECONDS.
-JOB_SECONDS = {"Features": 162, "Features.search": 138, "Features.serial": 290, "Features.long": 62, "Ai": 256, "Intelligence": 92,
-               "Host": 161, "Channel.Integrations": 96, "Identity": 84, "Channel.Web": 80, "Channel.Api": 63, "Channel.Mcp": 29,
-               "Runtime": 20, "Data": 15, "Tools": 1}
+JOB_SECONDS = {"Features": 147, "Features.search": 136, "Features.indexing": 124, "Features.long": 62, "Ai": 109, "Intelligence": 96,
+               "Host": 160, "Channel.Integrations": 96, "Identity": 84, "Channel.Web": 79, "Channel.Api": 64, "Channel.Mcp": 29,
+               "Runtime": 22, "Data": 16, "Tools": 1}
 DEFAULT_SECONDS = 60
 # Code that every test host runs: a change to one of these projects selects every test project.
 SHARED_SOURCES = {"Contracts", "Data", "Runtime", "Client", "Generators", "Host"}
@@ -93,14 +91,6 @@ def classes(project, selected):
     return names
 
 
-def collection_classes(project, collection):
-    found = classes(project, lambda name, text: re.search(
-        rf'\[Collection\("{re.escape(collection)}"\)\][^{{]*?\bclass\s+{name}\b', text, re.S) is not None)
-    if not found:
-        raise SystemExit(f"No classes found in collection {collection!r} of {project}")
-    return found
-
-
 def long_classes(project, names):
     found = classes(project, lambda name, text: name in names)
     if len(found) != len(names):
@@ -114,8 +104,6 @@ def jobs(projects):
         splits = {}
         if project in LONG_CLASSES:
             splits[f"{project}.long"] = long_classes(project, LONG_CLASSES[project])
-        if project in SERIAL_COLLECTIONS:
-            splits[f"{project}.serial"] = collection_classes(project, SERIAL_COLLECTIONS[project])
         split = [name for names in splits.values() for name in names]
         if len(split) != len(set(split)):
             raise SystemExit(f"{project} splits overlap: {splits}")

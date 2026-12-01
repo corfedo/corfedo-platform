@@ -6,7 +6,6 @@ using Corfedo.Contracts.Repositories;
 
 namespace Corfedo.Features.Tests.Indexing;
 
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class CompletionCapacityTests
 {

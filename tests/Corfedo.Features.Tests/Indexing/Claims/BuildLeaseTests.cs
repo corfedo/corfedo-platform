@@ -9,7 +9,6 @@ using Corfedo.Features.Indexing.Claims;
 namespace Corfedo.Features.Tests.Indexing.Claims;
 
 /// <summary>The build lease on Corfedo Work: due times, takeover and fencing of an earlier holder, and busy settlement.</summary>
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class BuildLeaseTests
 {

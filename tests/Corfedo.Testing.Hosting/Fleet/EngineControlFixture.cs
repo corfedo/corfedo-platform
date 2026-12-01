@@ -90,7 +90,7 @@ public sealed class EngineControlFixture : IAsyncDisposable
     public Metadata Headers(NodeRole role = NodeRole.Indexer) => EngineNodeIdentities.Headers(role == NodeRole.Indexer ? "dev-indexer" : "dev-search", role);
     /// <summary>The headers that send a call as <paramref name="nodeId"/>.</summary>
     public Metadata Headers(string nodeId, NodeRole role) => EngineNodeIdentities.Headers(nodeId, role);
-    // Fixture setup needs an assignment; a busy process ingress gate is an expected retry response.
+    // Fixture setup needs an assignment; a busy ingress gate is an expected retry response.
     public async Task<ClaimBuildsResponse> ClaimUntilAssignedAsync(ClaimBuildsRequest request)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

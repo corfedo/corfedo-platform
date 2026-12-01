@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Net;
 using System.Reflection;
@@ -160,7 +162,8 @@ public static class ProfileHost
     // read it.
     private static IEnumerable<KeyValuePair<string, string?>> Within(string profile, IReadOnlyDictionary<string, string?> configuration)
     {
-        var sections = DescribeConfigurationCommand.Unconfigured(profile).Select(read => read.Section).ToHashSet(StringComparer.Ordinal);
+        var sections = ProfileSections.GetOrAdd(profile, static profile =>
+            DescribeConfigurationCommand.Unconfigured(profile).Select(read => read.Section).ToFrozenSet(StringComparer.Ordinal));
         if (configuration is ProfileValues { Requested: var requested } && requested.FirstOrDefault(key => !Within(sections, key)) is { } unread)
             throw new InvalidOperationException($"Profile {profile} reads no section that holds the test's configuration key {unread}.");
         return configuration.Where(value => Within(sections, value.Key));
@@ -169,8 +172,19 @@ public static class ProfileHost
     private static bool Within(IReadOnlySet<string> sections, string key) =>
         sections.Any(section => key == section || key.StartsWith(section + ":", StringComparison.Ordinal));
 
+    // A composition without configuration costs a few hundred milliseconds. Its sections depend only on the profile and, for a slice that is
+    // one static method, on that method, so those are computed once. A static slice method composes from its argument alone; a lambda or
+    // closure slice can select components from captured values and is composed each time.
+    private static readonly ConcurrentDictionary<string, FrozenSet<string>> ProfileSections = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Profile, MethodInfo Slice), FrozenSet<string>> SlicesSections = new();
+
     // The sections a slice reads and the Kestrel endpoints it requests, from its composition without configuration.
-    private static HashSet<string> SliceSections(string profile, Action<IRoleBuilder> root)
+    private static FrozenSet<string> SliceSections(string profile, Action<IRoleBuilder> root) =>
+        root.Target is null && root.Method.IsStatic && root.GetInvocationList().Length == 1
+            ? SlicesSections.GetOrAdd((profile, root.Method), _ => ComposeSliceSections(profile, root))
+            : ComposeSliceSections(profile, root);
+
+    private static FrozenSet<string> ComposeSliceSections(string profile, Action<IRoleBuilder> root)
     {
         var builder = WebApplication.CreateBuilder([]);
         builder.Logging.ClearProviders();
@@ -179,7 +193,7 @@ public static class ProfileHost
         try { manifest = builder.ComposeForTest<PlatformComposition>(root, Owner, withinProfile: profile); }
         catch (CompositionException failure) when (failure.Manifest is { } failed) { manifest = failed; }
         var endpoints = builder.AspNetComposition()?.KestrelEndpoints.Select(endpoint => "Kestrel:Endpoints:" + endpoint.Name) ?? [];
-        return [.. manifest.Configuration.Select(read => read.Section), .. endpoints];
+        return manifest.Configuration.Select(read => read.Section).Concat(endpoints).ToFrozenSet(StringComparer.Ordinal);
     }
 
     /// <summary>

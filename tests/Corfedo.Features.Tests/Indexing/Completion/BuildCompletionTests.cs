@@ -16,8 +16,6 @@ using Corfedo.Features.Indexing.Completion;
 
 namespace Corfedo.Features.Tests.Indexing.Completion;
 
-// In the indexing admission collection: the retry test's single claims must pass the process-wide claim gate to assert their assignments.
-[Collection("Indexing admission")]
 [Trait("Category", "Integration")]
 public sealed class BuildCompletionTests
 {
