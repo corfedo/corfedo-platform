@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="corfedo-platform-release-", dir=workspa
     if not version or reference is None or reference.get("Version") != "[$(CorfedoEngineRelease)]":
         raise SystemExit("Corfedo.Engine.Protocol must be pinned exactly to CorfedoEngineRelease")
     # Locked mode restores only the packages and content hashes recorded in packages.lock.json.
-    for command in (["python3", "dev/checks/architecture.py"],
+    for command in (["python3", "dev/checks/architecture.py"], ["python3", "dev/checks/test_sources.py"],
                     ["dotnet", "restore", "Corfedo.slnx", "--locked-mode", "--no-cache"]):
         run(command, source, env)
     package = packages / "corfedo.engine.protocol" / version / f"corfedo.engine.protocol.{version}.nupkg"

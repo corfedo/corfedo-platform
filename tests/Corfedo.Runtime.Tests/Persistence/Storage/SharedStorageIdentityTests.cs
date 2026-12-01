@@ -214,17 +214,20 @@ public sealed class SharedStorageIdentityTests : IAsyncLifetime
         }
     }
 
-    // An active claim never writes its marker again; an equal marker is only made durable, which a read-only root allows.
+    // An active claim never writes its marker again; an equal marker is only made durable. Writing the marker, or any entry
+    // of the root, moves the modification time of the marker or the root to now, so times set far in the past show that
+    // nothing was written, for any user.
     [Fact]
-    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public async Task An_active_claim_with_its_marker_writes_nothing()
     {
         var identity = Guid.NewGuid();
         await File.WriteAllTextAsync(Marker, identity.ToString("D"), Ct);
         await using (var db = Db()) await SharedStorageClaims.ActivateAsync(db, Options, identity, Ct);
-        File.SetUnixFileMode(_root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        try { Assert.Equal(identity, await ClaimAsync()); }
-        finally { File.SetUnixFileMode(_root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+        var past = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Marker, past);
+        Directory.SetLastWriteTimeUtc(_root, past);
+        Assert.Equal(identity, await ClaimAsync());
+        Assert.Equal((past, past), (File.GetLastWriteTimeUtc(Marker), Directory.GetLastWriteTimeUtc(_root)));
         Assert.Equal([Marker], Directory.GetFileSystemEntries(_root));
     }
 

@@ -48,8 +48,12 @@ public sealed class EngineSearchNodes
     }
 
     /// <summary>Replaces the identity of stopped node <paramref name="id"/> with <paramref name="certificate"/>, which it loads when it starts.</summary>
-    public void ReplaceIdentity(string id, X509Certificate2 certificate) => TestCertificates.WritePem(certificate,
-        Path.Combine(_containers.Workspace, id, "identity.crt"), Path.Combine(_containers.Workspace, id, "identity.key"));
+    public void ReplaceIdentity(string id, X509Certificate2 certificate)
+    {
+        var config = Path.Combine(_containers.Workspace, id);
+        TestCertificates.WritePem(certificate, Path.Combine(config, "identity.crt"), Path.Combine(config, "identity.key"));
+        ContainerWorkspace.ShareReadOnly(config);
+    }
 
     public async Task<int> StopAsync(string id) => (int)await ContainerWorkspace.StopAsync(_nodes[id]);
 

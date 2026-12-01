@@ -13,7 +13,7 @@ namespace Corfedo.Features.Tests.Faults;
 internal sealed record CapacityControlInput
 {
     public required string Root { get; init; }
-    public string? ContainerHost { get; init; }
+    public required string ContainerHost { get; init; }
     public required string AuthenticationConnection { get; init; }
     public required ForgeProcessConfiguration Forge { get; init; }
     public required EngineArtifactSettings Storage { get; init; }
@@ -43,13 +43,13 @@ internal static class IndexerCapacityControl
     /// Writes the identity files of worker <paramref name="node"/> into <paramref name="directory"/> of <paramref name="root"/> and its
     /// variables beside it, for the process that starts the container: Control at <paramref name="address"/> belongs to the writing process.
     /// </summary>
-    internal static async Task WriteWorkerAsync(string root, string directory, string node, Uri address, string certificate, string? containerHost = null)
+    internal static async Task WriteWorkerAsync(string root, string directory, string node, Uri address, string certificate, string containerHost)
     {
         var config = Path.Combine(root, directory); Directory.CreateDirectory(config);
-        await File.WriteAllTextAsync(Path.Combine(config, "ca.crt"), await File.ReadAllTextAsync(containerHost is null ? "/etc/ssl/certs/ca-certificates.crt" : Path.Combine(root, "system-roots.crt")) + "\n" + certificate);
+        await File.WriteAllTextAsync(Path.Combine(config, "ca.crt"), await File.ReadAllTextAsync(Path.Combine(root, "system-roots.crt")) + "\n" + certificate);
         using (var certificates = new Corfedo.Testing.Transport.TestCertificates())
             await EngineNodeFiles.WriteAsync(config, certificates, "indexer", node, certificate);
-        var endpoint = containerHost is null ? address : new UriBuilder(address) { Host = containerHost }.Uri;
+        var endpoint = new UriBuilder(address) { Host = containerHost }.Uri;
         await File.WriteAllLinesAsync(VariablesFile(root, directory), EngineNodeFiles.IndexerVariables(endpoint, maxPendingResults: 8).Select(x => x.Key + "=" + x.Value));
     }
 

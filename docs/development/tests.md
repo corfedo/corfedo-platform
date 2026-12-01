@@ -98,3 +98,21 @@ Corfedo Work takes the times of leases and reconciliation records from the datab
 Tests read a record's Work fields with `LeaseOperations.ReadAsync` or `ReconcileOperations.ReadAsync`, compare its times with the
 record's `ReadAt`, and move them with `Corfedo.Work.Testing.RecordAgeing`: by the remaining lease to expire it, by the delay to make
 it due, or negatively to postpone it. A state that needs a claim or a failed run comes from a real one.
+
+## Tests that pass for every user and machine
+
+A test passes, and proves the same thing, as root or another user, in a container or on Linux or macOS, under any umask. A check
+that needs a particular environment is an Explicit check ([explicit-checks.md](explicit-checks.md)), which fails when its inputs
+are missing; no test skips itself at run time or depends on the user. `dev/checks/test_sources.py` rejects file mode changes and
+reads of the process user outside `ContainerWorkspace`, and attribute changes, chmod, chown and skipped tests anywhere.
+
+- Don't use file permissions to cause a failure or to show that nothing was written: root ignores them. Inject the failure at a
+  seam instead, such as a delegating `IStorageDriver` passed to `EngineArtifactStorage` or a local server that answers 403. Such a
+  wrapper is placed like any other fixture (see Support libraries and fixtures), in the matching `Corfedo.Testing` library once
+  several projects use it.
+- Driver tests use what every user meets: missing paths, symbolic links, hard links, a file where a directory is expected, and
+  modification times set in the past, which any write moves to now.
+- Containers run as users other than the test's, so files and directories they read get `ContainerWorkspace.ShareReadOnly` and
+  directories they write get `ContainerWorkspace.ShareWritable`, whatever the host's umask. Asserting the mode product code gives a
+  file is fine.
+- Files a container needs from the operating system come from its image (`ContainerWorkspace.ReadImageFileAsync`), not the host.

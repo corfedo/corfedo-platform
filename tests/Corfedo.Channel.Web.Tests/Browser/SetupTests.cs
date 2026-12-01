@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Corfedo.Testing.Containers;
 using Corfedo.Testing.Hosting.EndToEnd;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -46,6 +47,7 @@ public sealed class SetupBrowserEnvironment : IBrowserInstallation, IAsyncLifeti
         await Platform.StartRoleAsync("gateway", 1);
         await Platform.StartRoleAsync("ai-api", 1);
         await File.WriteAllTextAsync(Platform.Local(PlatformEnvironment.BundledClientSecret), ClientSecret);
+        ContainerWorkspace.ShareReadOnly(Platform.Local(PlatformEnvironment.BundledClientSecret));
         await Platform.StartRoleAsync("web", 1, new Dictionary<string, string>
         {
             ["CORFEDO_Access__Setup__BundledProvider__Issuer"] = Issuer, ["CORFEDO_Access__Setup__BundledProvider__ClientId"] = "corfedo-web",

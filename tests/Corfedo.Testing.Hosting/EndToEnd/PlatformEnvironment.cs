@@ -64,7 +64,7 @@ public sealed class PlatformEnvironment : IAsyncDisposable
             await environment.Network.CreateAsync();
             await environment.WriteCertificatesAsync();
             await File.WriteAllTextAsync(environment.Local("setup-secret"), environment.SetupSecret);
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(environment.Local("setup-secret"), (UnixFileMode)420);
+            ContainerWorkspace.ShareReadOnly(environment.Local("setup-secret"));
             await environment.StartDatabaseAsync();
             return environment;
         }
@@ -210,11 +210,12 @@ public sealed class PlatformEnvironment : IAsyncDisposable
         await File.WriteAllTextAsync(Path.Combine(directory, "ca.crt"), Root.ExportCertificatePem());
         foreach (var role in Roles) _workloads[role] = await WriteCertificateAsync(_certificates.IssueProfile(role, dnsNames: role), role);
         await File.WriteAllTextAsync(Local("oauth-keys.json"), IssuerKeys());
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Local("oauth-keys.json"), (UnixFileMode)420);
+        ContainerWorkspace.ShareReadOnly(Local("oauth-keys.json"));
         var keys = Local("keys"); Directory.CreateDirectory(keys);
         await File.WriteAllBytesAsync(Path.Combine(keys, "test-v1.key"), RandomNumberGenerator.GetBytes(32));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Path.Combine(keys, "test-v1.key"), (UnixFileMode)420);
         await File.WriteAllTextAsync(Path.Combine(keys, "active-key"), "test-v1\n");
+        ContainerWorkspace.ShareReadOnly(directory);
+        ContainerWorkspace.ShareReadOnly(keys);
     }
 
     /// <summary>The issuer's JWK Set: a P-256 signing key and a 256-bit symmetric encryption key.</summary>
@@ -240,8 +241,8 @@ public sealed class PlatformEnvironment : IAsyncDisposable
     private async Task<X509Certificate2> WriteCertificateAsync(X509Certificate2 certificate, string name)
     {
         TestCertificates.WritePem(certificate, Local($"certs/{name}.crt"), Local($"certs/{name}.key"));
-        // Container users differ from the test user; the workspace is private to the test.
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Local($"certs/{name}.key"), (UnixFileMode)420);
+        ContainerWorkspace.ShareReadOnly(Local($"certs/{name}.crt"));
+        ContainerWorkspace.ShareReadOnly(Local($"certs/{name}.key"));
         return certificate;
     }
 

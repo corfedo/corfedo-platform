@@ -174,6 +174,7 @@ public sealed class BrowserEnvironment : IBrowserInstallation, IAsyncLifetime
                 lastName = user.LastName, credentials = new[] { new { type = "password", temporary = false, value = user.Password } },
             }),
         }));
+        ContainerWorkspace.ShareReadOnly(platform.Local("keycloak"));
         await platform.Containers.StartAsync("keycloak", ContainerWorkspace.Container(TestImages.Keycloak, 1024L << 20)
             .WithNetwork(platform.Network).WithNetworkAliases(KeycloakHost).WithPortBinding(port, port).WithPortBinding(9000, true)
             .WithBindMount(platform.Local("certs/keycloak.crt"), "/certs/keycloak.crt", AccessMode.ReadOnly)
@@ -312,6 +313,7 @@ public sealed class BrowserEnvironment : IBrowserInstallation, IAsyncLifetime
                 }
             }
             """);
+        ContainerWorkspace.ShareReadOnly(platform.Local("nginx.conf"));
         return await platform.Containers.StartAsync("front", ContainerWorkspace.Container(TestImages.Nginx, 64L << 20, user: "101:101")
             .WithNetwork(platform.Network).WithPortBinding(port, 8081)
             .WithBindMount(platform.Local("nginx.conf"), "/etc/nginx/nginx.conf", AccessMode.ReadOnly)

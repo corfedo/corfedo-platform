@@ -82,7 +82,7 @@ internal static class IndexerCapacityScenario
             foreach (var node in Nodes)
             {
                 var runtime = Path.Combine(root, "runtime", node); Directory.CreateDirectory(runtime);
-                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(runtime, (UnixFileMode)511);
+                ContainerWorkspace.ShareWritable(runtime);
                 var directory = node == Nodes[0] ? "config" : "config-2";
                 workers[node] = await containers.StartAsync(node, ContainerWorkspace.Container(inputs.Image, 2048L << 20)
                     .WithEnvironment("GIT_SSL_CAINFO", "/etc/corfedo/ca.crt")

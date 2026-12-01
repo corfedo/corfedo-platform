@@ -27,8 +27,33 @@ public sealed class ContainerWorkspace : IAsyncDisposable
         foreach (var path in new[] { Workspace, Path.Combine(Workspace, "config"), Path.Combine(Workspace, "artifacts") })
         {
             Directory.CreateDirectory(path);
-            File.SetUnixFileMode(path, (UnixFileMode)511);
+            ShareWritable(path);
         }
+    }
+
+    // Containers run as other users than the test, so what the test shares with them gets explicit modes; the host's umask
+    // does not decide what a container can read or write.
+    private const UnixFileMode ReadableFile = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+    private const UnixFileMode ReadableDirectory = ReadableFile | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+    private const UnixFileMode WritableDirectory = ReadableDirectory | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite;
+
+    /// <summary>
+    /// Makes a file the test wrote readable by every container user, or a directory together with everything under it. The only
+    /// place tests set file modes; nothing on Windows, where no container test runs.
+    /// </summary>
+    public static void ShareReadOnly(string path)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        if (!Directory.Exists(path)) { File.SetUnixFileMode(path, ReadableFile); return; }
+        File.SetUnixFileMode(path, ReadableDirectory);
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories))
+            File.SetUnixFileMode(entry, Directory.Exists(entry) ? ReadableDirectory : ReadableFile);
+    }
+
+    /// <summary>Makes a directory writable by every container user.</summary>
+    public static void ShareWritable(string directory)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, WritableDirectory);
     }
 
     /// <summary>

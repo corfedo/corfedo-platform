@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: '**/packages.lock.json'
       - name: Check architecture boundaries
         run: python3 dev/checks/architecture.py
+      - name: Check test sources
+        run: python3 dev/checks/test_sources.py
       - name: Restore pinned dependencies
         run: dotnet restore Corfedo.slnx --locked-mode
       - name: Build

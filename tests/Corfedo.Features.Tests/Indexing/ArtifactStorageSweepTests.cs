@@ -280,16 +280,15 @@ public sealed class ArtifactStorageSweepTests
         IndexBuildAttempt attempt;
         await using (var db = forge.Identity.TenantDb()) attempt = await db.IndexBuildAttempts.SingleAsync(Ct);
         var prefix = Prefix(control, attempt);
-        File.SetUnixFileMode(prefix, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        try
+        var failing = new EngineArtifactStorage(control.Artifacts.Options, new FailingPrefixDeletes(control.Artifacts.Storage.Driver));
+        await Sweeper(control, failing, NullLogger<ArtifactStorageSweeper>.Instance).SweepAsync(Ct);
+        Assert.True(Directory.Exists(prefix));
+        await using (var db = forge.Identity.TenantDb())
         {
-            await SweepAsync(control);
-            await using var db = forge.Identity.TenantDb();
             attempt = await db.IndexBuildAttempts.SingleAsync(Ct);
             Assert.Equal((AttemptStorageState.Reclaiming, control.Artifacts.Options.MaximumBuildBytes), (attempt.StorageState, attempt.StorageChargeBytes));
             Assert.Equal(control.Artifacts.Options.MaximumBuildBytes, (await db.CompletionCapacities.SingleAsync(Ct)).ChargeBytes);
         }
-        finally { File.SetUnixFileMode(prefix, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
         await SweepAsync(control);
         await using (var db = forge.Identity.TenantDb())
         {
@@ -325,6 +324,23 @@ public sealed class ArtifactStorageSweepTests
         await sweeper.SweepAsync(Ct);
         await sweeper.SweepAsync(Ct);
         Assert.Equal([LogLevel.Warning, LogLevel.Information], logger.Entries.Select(x => x.Level));
+    }
+
+    // The test's driver, except that deleting a prefix fails as a permission error on disk does.
+    private sealed class FailingPrefixDeletes(IStorageDriver driver) : IStorageDriver
+    {
+        public Task VerifyAsync(CancellationToken cancellationToken) => driver.VerifyAsync(cancellationToken);
+        public StorageVolume? Volume() => driver.Volume();
+        public Task PutAsync(string key, Stream content, ReadOnlyMemory<byte> sha256, CancellationToken cancellationToken) =>
+            driver.PutAsync(key, content, sha256, cancellationToken);
+        public Task<StoredObject?> HeadAsync(string key, CancellationToken cancellationToken) => driver.HeadAsync(key, cancellationToken);
+        public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) => driver.OpenReadAsync(key, cancellationToken);
+        public IAsyncEnumerable<StoredObject> ListAsync(string prefix, CancellationToken cancellationToken) => driver.ListAsync(prefix, cancellationToken);
+        public Task DeleteAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken) => driver.DeleteAsync(keys, cancellationToken);
+        public Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken) =>
+            throw new UnauthorizedAccessException($"Access to the path '{prefix}' is denied.");
+        // The test's driver belongs to the fixture.
+        public void Dispose() { }
     }
 
     private sealed class SweepLogger : ILogger<ArtifactStorageSweeper>

@@ -62,7 +62,7 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
         {
             // Faults observe the real durable outbox through a bind that survives worker restarts.
             Directory.CreateDirectory(RuntimeDirectory);
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(RuntimeDirectory, (UnixFileMode)511);
+            ContainerWorkspace.ShareWritable(RuntimeDirectory);
             container = container.WithBindMount(RuntimeDirectory, "/var/lib/corfedo");
         }
         else container = container.WithVolumeMount(await Containers.CreateVolumeAsync("runtime"), "/var/lib/corfedo");

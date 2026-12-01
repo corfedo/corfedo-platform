@@ -1,6 +1,7 @@
 using Corfedo.Contracts.Execution;
 using Corfedo.Host.Composition;
 using Corfedo.Runtime.Security;
+using Corfedo.Testing.Containers;
 using Corfedo.Testing.Transport;
 
 namespace Corfedo.Testing.Hosting.EndToEnd;
@@ -14,12 +15,16 @@ public static class EngineNodeFiles
 {
     public const string Certificate = "/etc/corfedo/identity.crt", Key = "/etc/corfedo/identity.key", Trust = "/etc/corfedo/trust.crt";
 
-    /// <summary>Writes the files of <paramref name="nodeId"/> with <paramref name="role"/> (<c>search</c> or <c>indexer</c>) into <paramref name="directory"/>.</summary>
+    /// <summary>
+    /// Writes the files of <paramref name="nodeId"/> with <paramref name="role"/> (<c>search</c> or <c>indexer</c>) into
+    /// <paramref name="directory"/> and shares the directory with the container, files written there before included.
+    /// </summary>
     public static async Task WriteAsync(string directory, TestCertificates certificates, string role, string nodeId, string trustBundle)
     {
         using var certificate = certificates.IssueEngine(role, nodeId);
         TestCertificates.WritePem(certificate, Path.Combine(directory, "identity.crt"), Path.Combine(directory, "identity.key"));
         await File.WriteAllTextAsync(Path.Combine(directory, "trust.crt"), trustBundle);
+        ContainerWorkspace.ShareReadOnly(directory);
     }
 
     /// <summary>

@@ -109,7 +109,6 @@ public sealed class EngineFleetFixture : IAsyncDisposable
         var keys = Path.Combine(Workspace, "keys"); Directory.CreateDirectory(keys);
         await File.WriteAllTextAsync(Path.Combine(keys, "active-key"), "forge-test");
         await File.WriteAllBytesAsync(Path.Combine(keys, "forge-test.key"), Convert.FromBase64String(Forge.ProcessConfiguration.EncryptionKey));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Path.Combine(keys, "forge-test.key"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
         var path = Path.Combine(Workspace, "fleet-admin.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(configuration));
         var environment = new Dictionary<string, string> { ["CORFEDO_ConnectionStrings__Migration"] = Forge.Identity.Database.ConnectionString,
