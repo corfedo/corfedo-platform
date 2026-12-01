@@ -60,7 +60,7 @@ curl -fsSL https://get.corfedo.ai | sh
 
 It installs Corfedo on one Docker host. Check the
 [requirements](https://docs.corfedo.ai/operate/single-host/#requirements) first. Open the address the installer prints
-and enter the setup secret to create the workspace and add repositories.
+and enter the setup secret to create the workspace and set up sign-in, then add repositories.
 [Set up Corfedo](https://docs.corfedo.ai/get-started/) walks through it, and [Install on Kubernetes](https://docs.corfedo.ai/operate/kubernetes/) covers the Helm chart. The installer and the
 chart are in [corfedo-install](https://github.com/corfedo/corfedo-install).
 
@@ -77,7 +77,7 @@ chart are in [corfedo-install](https://github.com/corfedo/corfedo-install).
 
 Corfedo AI over MCP and the API stays off until an administrator allows it.
 
-## Work on the platform
+## Develop Corfedo Platform
 
 This repository holds `Corfedo.Host`, one .NET 10 executable composed from [Corfedo Troupe](https://github.com/corfedo/corfedo-troupe)
 roles: web, sign-in, public API, MCP, Corfedo AI, background work and the Slack and Teams endpoints. A deployment runs
