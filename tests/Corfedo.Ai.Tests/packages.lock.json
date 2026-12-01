@@ -1068,7 +1068,7 @@
         "type": "CentralTransitive",
         "requested": "[0.0.1, 0.0.1]",
         "resolved": "0.0.1",
-        "contentHash": "uyD6j+ch2aCOX9CEy6Ybkqfn6BaZhFf/tUlaJs1zdRPTIQ5Xw9wsd2rK9jrJd4/I2ZgMM7g23pc8aip5TE/2OA==",
+        "contentHash": "Ab0oZ+/Z7JkTew455yqQ1oghL5QBGcFegf4u2DIgEWKcK7CwQa7cQL/PpttE7JdNnZJQkI7wB9VFGv8kzYB6lg==",
         "dependencies": {
           "Google.Protobuf": "3.36.2",
           "Grpc.Core.Api": "2.83.0"
