@@ -64,6 +64,13 @@ public sealed class ContainerWorkspace : IAsyncDisposable
     public static string? EngineUser => OperatingSystem.IsLinux() ? $"10001:{getgid()}" : null;
 
     /// <summary>
+    /// The test process's user and group on Linux, where bind-mounted files keep their host owner. A container that writes into the
+    /// test's directories runs as it, as Control and the engine share one user in a deployment, so the test can move and delete
+    /// what the container wrote. Docker Desktop and Colima map bind-mount ownership, so the image's own user applies there.
+    /// </summary>
+    public static string? TestUser => OperatingSystem.IsLinux() ? $"{getuid()}:{getgid()}" : null;
+
+    /// <summary>
     /// A container of one CPU and the given memory that `docker stop` gives 25 seconds to exit gracefully. It reaches the
     /// test host as `host.docker.internal` on any Docker host.
     /// </summary>
@@ -143,6 +150,9 @@ public sealed class ContainerWorkspace : IAsyncDisposable
         }
         if (failures.Count != 0) throw new AggregateException("Container test cleanup failed. Workspace: " + Workspace, failures);
     }
+
+    [DllImport("libc")]
+    private static extern uint getuid();
 
     [DllImport("libc")]
     private static extern uint getgid();

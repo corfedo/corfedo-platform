@@ -84,7 +84,7 @@ internal static class IndexerCapacityScenario
                 var runtime = Path.Combine(root, "runtime", node); Directory.CreateDirectory(runtime);
                 ContainerWorkspace.ShareWritable(runtime);
                 var directory = node == Nodes[0] ? "config" : "config-2";
-                workers[node] = await containers.StartAsync(node, ContainerWorkspace.Container(inputs.Image, 2048L << 20)
+                workers[node] = await containers.StartAsync(node, ContainerWorkspace.Container(inputs.Image, 2048L << 20, ContainerWorkspace.TestUser)
                     .WithEnvironment("GIT_SSL_CAINFO", "/etc/corfedo/ca.crt")
                     .WithEnvironment(await IndexerCapacityControl.ReadWorkerVariablesAsync(root, directory))
                     .WithBindMount(Path.Combine(root, directory), "/etc/corfedo", AccessMode.ReadOnly)

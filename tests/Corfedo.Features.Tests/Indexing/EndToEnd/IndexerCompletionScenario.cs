@@ -32,7 +32,7 @@ internal static class IndexerCompletionScenario
                 .Configure<Grpc.AspNetCore.Server.GrpcServiceOptions>(options => options.Interceptors.Add<CompletionLeaseFault>())));
         fault.Control = engine.Control; fault.Time = TimeProvider.System;
         fault.WorkerOutbox = Path.Combine(engine.RuntimeDirectory, "indexer", "outbox"); fault.RunRoot = engine.Workspace;
-        await engine.StartWorkerAsync(observableRuntime: true);
+        await engine.StartWorkerAsync();
         var finished = fault.Finished.Task.WaitAsync(TimeSpan.FromMinutes(4), cancellationToken);
         if (scenario == "worker-removed")
         {

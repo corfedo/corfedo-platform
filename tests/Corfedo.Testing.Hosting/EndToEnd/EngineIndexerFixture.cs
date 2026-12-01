@@ -43,7 +43,11 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
         catch { await fixture.DisposeAsync(); throw; }
     }
 
-    public async Task StartWorkerAsync(bool observableRuntime = false)
+    /// <summary>
+    /// Starts the indexer as the test's user (<see cref="ContainerWorkspace.TestUser"/>), with its runtime directory bound from
+    /// <see cref="RuntimeDirectory"/>, so faults can observe its durable outbox and the test can move and delete what it writes.
+    /// </summary>
+    public async Task StartWorkerAsync()
     {
         var config = Path.Combine(Workspace, "config");
         var roots = await Containers.ReadImageFileAsync(_inputs.Image, "/etc/ssl/certs/ca-certificates.crt");
@@ -52,21 +56,15 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
         using (var certificates = new Corfedo.Testing.Transport.TestCertificates())
             await EngineNodeFiles.WriteAsync(config, certificates, "indexer", "dev-indexer", Control.RootCertificate);
         var endpoint = new UriBuilder(Control.Address) { Host = _inputs.ContainerHost }.Uri;
-        var container = ContainerWorkspace.Container(_inputs.Image, 2048L << 20)
+        Directory.CreateDirectory(RuntimeDirectory);
+        ContainerWorkspace.ShareWritable(RuntimeDirectory);
+        Worker = await Containers.StartAsync("worker", ContainerWorkspace.Container(_inputs.Image, 2048L << 20, ContainerWorkspace.TestUser)
             .WithEnvironment("GIT_SSL_CAINFO", "/etc/corfedo/ca.crt")
             .WithEnvironment(EngineNodeFiles.IndexerVariables(endpoint, maxPendingResults: 100))
             .WithBindMount(config, "/etc/corfedo", AccessMode.ReadOnly)
             .WithBindMount(Control.Artifacts.Root, "/artifacts")
-            .WithCommand("indexer");
-        if (observableRuntime)
-        {
-            // Faults observe the real durable outbox through a bind that survives worker restarts.
-            Directory.CreateDirectory(RuntimeDirectory);
-            ContainerWorkspace.ShareWritable(RuntimeDirectory);
-            container = container.WithBindMount(RuntimeDirectory, "/var/lib/corfedo");
-        }
-        else container = container.WithVolumeMount(await Containers.CreateVolumeAsync("runtime"), "/var/lib/corfedo");
-        Worker = await Containers.StartAsync("worker", container);
+            .WithBindMount(RuntimeDirectory, "/var/lib/corfedo")
+            .WithCommand("indexer"));
     }
 
     public async Task<int> StopWorkerAsync() => (int)await ContainerWorkspace.StopAsync(Worker);
@@ -74,9 +72,7 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
     public async Task KillWorkerAndRemoveRuntimeAsync()
     {
         await ContainerWorkspace.KillAsync(Worker);
-        var remove = await Containers.StartAsync("remove-runtime", ContainerWorkspace.Container(_inputs.Image, 64L << 20, user: "10001:10001")
-            .WithBindMount(RuntimeDirectory, "/runtime").WithEntrypoint("rm").WithCommand("-rf", "/runtime/indexer"));
-        if (await remove.GetExitCodeAsync() != 0) throw new InvalidOperationException("Removing the worker runtime directory failed.");
+        Directory.Delete(Path.Combine(RuntimeDirectory, "indexer"), recursive: true);
     }
 
     public async Task<int> WorkerExitCodeAsync() => (int)await Worker.GetExitCodeAsync();

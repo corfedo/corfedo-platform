@@ -115,4 +115,7 @@ reads of the process user outside `ContainerWorkspace`, and attribute changes, c
 - Containers run as users other than the test's, so files and directories they read get `ContainerWorkspace.ShareReadOnly` and
   directories they write get `ContainerWorkspace.ShareWritable`, whatever the host's umask. Asserting the mode product code gives a
   file is fine.
+- A container that writes into the test's directories runs as `ContainerWorkspace.TestUser`, as Control and the engine share one
+  user in a deployment. On Linux, bind mounts keep the writer as owner, and the test could not move or delete files a container
+  user wrote.
 - Files a container needs from the operating system come from its image (`ContainerWorkspace.ReadImageFileAsync`), not the host.
