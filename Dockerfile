@@ -44,7 +44,9 @@ COPY src/Corfedo.Tools/*.csproj src/Corfedo.Tools/packages.lock.json src/Corfedo
 COPY src/Corfedo.Channel.Integrations/*.csproj src/Corfedo.Channel.Integrations/packages.lock.json src/Corfedo.Channel.Integrations/
 COPY src/Corfedo.Identity/*.csproj src/Corfedo.Identity/packages.lock.json src/Corfedo.Identity/
 COPY src/Corfedo.Host/*.csproj src/Corfedo.Host/packages.lock.json src/Corfedo.Host/
-RUN --mount=type=cache,id=corfedo-nuget,target=/root/.nuget/packages \
+# Packages restore into this layer, so a restore layer taken from a build cache brings its packages; only NuGet's download
+# cache, which restore alone reads, is a cache mount.
+RUN --mount=type=cache,id=corfedo-nuget-http,target=/root/.local/share/NuGet/http-cache \
     --mount=type=bind,from=engine-protocol,target=/engine-protocol \
     --mount=type=bind,from=nuget-config,target=/nuget-config \
     if [ -f /nuget-config/NuGet.Config ]; then cp /nuget-config/NuGet.Config NuGet.Config; fi \
@@ -67,9 +69,9 @@ EOF
 # The host is published twice so that client changes do not invalidate compilation: the first publish, without the client,
 # compiles and ReadyToRun-compiles the server code; the second is incremental and adds the client build as static web assets.
 COPY --exclude=Corfedo.Channel.Web/client src/ src/
-RUN --mount=type=cache,id=corfedo-nuget,target=/root/.nuget/packages publish-host
+RUN publish-host
 COPY --from=frontend /wwwroot src/Corfedo.Channel.Web/wwwroot
-RUN --mount=type=cache,id=corfedo-nuget,target=/root/.nuget/packages publish-host
+RUN publish-host
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:bfd912c83295ce66d4b706ebb8541b9f14259b0e76fbb88b2751f58ce2399d2e AS runtime
 LABEL org.opencontainers.image.licenses="FSL-1.1-ALv2"
 # tini runs as PID 1: the kernel ignores SIGABRT sent by PID 1 to itself, so .NET as PID 1 cannot end after an unhandled exception.
