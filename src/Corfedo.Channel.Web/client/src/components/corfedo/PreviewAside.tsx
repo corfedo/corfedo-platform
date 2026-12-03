@@ -216,7 +216,7 @@ export function PreviewAside({
       className={cn(
         'h-full shrink-0 overflow-hidden bg-card transition-[width] ease-out motion-reduce:transition-none',
         fullscreen ? 'fixed inset-0 z-40' : 'relative',
-        token ? 'border-l duration-200' : 'duration-150',
+        token ? 'border-l border-frame-border duration-200' : 'duration-150',
       )}
       onTransitionEnd={() => {
         if (!token) setShown(undefined);

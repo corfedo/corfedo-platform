@@ -367,8 +367,9 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-inset"
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",
-        // The inset panel: 8 px from the window edges and flush with the sidebar frame.
-        "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-lg md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-panel-edge md:peer-data-[variant=inset]:shadow-[0_1px_3px_rgb(0_0_0/0.06)]",
+        // The inset panel: 16 px from the top and right window edges, 8 px from the bottom edge and the sidebar frame, so
+        // content that scrolls under the panel's bottom edge stays close to the window edge.
+        "md:peer-data-[variant=inset]:m-4 md:peer-data-[variant=inset]:mb-2 md:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:rounded-lg md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-panel-edge md:peer-data-[variant=inset]:shadow-[0_1px_3px_rgb(0_0_0/0.06)]",
         className
       )}
       {...props}

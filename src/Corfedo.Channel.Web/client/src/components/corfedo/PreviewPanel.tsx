@@ -66,7 +66,7 @@ export function PreviewPanel({
         else onClose();
       }}
     >
-      <header className="grid shrink-0 gap-0.5 border-b py-2 pr-2 pl-2">
+      <header className="grid shrink-0 gap-0.5 border-b bg-muted py-2 pr-2 pl-2">
         <div className="flex min-w-0 items-center gap-1">
           {onBack && (
             <PreviewAction label="Back" onClick={onBack}>

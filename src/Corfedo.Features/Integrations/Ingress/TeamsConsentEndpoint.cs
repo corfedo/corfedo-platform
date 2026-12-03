@@ -63,7 +63,7 @@ internal static class TeamsConsentEndpoint
     private static IResult Page(string text, int status) => Results.Content($$"""
         <!doctype html>
         <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Corfedo</title>
-        <style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#F7F7F2;color:#1E1A1D}
+        <style>body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#FFFFFF;color:#111013}
         main{max-width:28rem;padding:2rem;text-align:center}svg{width:48px;height:48px}p{font-size:1.05rem;line-height:1.5}</style></head>
         <body><main><svg viewBox="0 0 64 64" aria-label="Corfedo" role="img"><rect width="64" height="64" rx="12" fill="#783B56"/><path fill="#F7F7F2" d="M50 14H24C14.1 14 6 22.1 6 32s8.1 18 18 18h26v-8H24c-5.5 0-10-4.5-10-10s4.5-10 10-10h18l8-8Z" transform="translate(-1.090909 -5.818182) scale(1.181818)"/></svg>
         <p>{{WebUtility.HtmlEncode(text)}}</p></main></body></html>

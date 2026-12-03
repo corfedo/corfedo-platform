@@ -109,7 +109,7 @@ export function Symbols({
                       'flex h-8 w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left transition-colors duration-150 ease-out hover:bg-accent',
                       'focus-visible:-outline-offset-2 pointer-coarse:h-10',
                       active &&
-                        'relative bg-selected before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-selected',
+                        'relative bg-selected before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary-accent hover:bg-selected',
                     )}
                   >
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

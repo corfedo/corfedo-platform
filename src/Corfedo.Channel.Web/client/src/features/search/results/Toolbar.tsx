@@ -375,7 +375,7 @@ export function ResultTabs({ symbols, onSelect }: { symbols: boolean; onSelect: 
       onClick={() => !active && onSelect(next)}
       className={cn(
         '-mb-px flex h-10 items-center border-b-2 px-0.5 text-sm transition-colors duration-150 ease-out',
-        active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+        active ? 'border-primary-accent font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
       )}
     >
       {label}

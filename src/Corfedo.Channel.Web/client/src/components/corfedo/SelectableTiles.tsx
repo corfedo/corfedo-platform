@@ -39,7 +39,7 @@ export function SelectableTiles<T extends string>({
           aria-describedby={`${id}-${option.value}-line`}
           className="grid min-h-16 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-2 gap-y-1 rounded-lg border bg-card p-3 text-left
         transition-colors duration-150 ease-out hover:bg-accent focus-visible:-outline-offset-2
-        data-[state=checked]:border-primary data-[state=checked]:bg-selected data-[state=checked]:hover:bg-selected"
+        data-[state=checked]:border-primary-accent data-[state=checked]:bg-selected data-[state=checked]:hover:bg-selected"
         >
           <span aria-hidden="true" className="flex [&_svg]:size-4">
             {option.icon}
@@ -98,7 +98,7 @@ export function CheckboxTiles<T extends string>({
               className={cn(
                 'grid min-h-14 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-lg border bg-card px-3 py-2',
                 'transition-colors duration-150 ease-out hover:bg-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring',
-                checked && 'border-primary bg-selected hover:bg-selected',
+                checked && 'border-primary-accent bg-selected hover:bg-selected',
               )}
             >
               <Checkbox

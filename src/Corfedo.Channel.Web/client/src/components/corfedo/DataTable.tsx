@@ -177,7 +177,7 @@ export function DataTable<T>({
                       : onSelect
                         ? 'cursor-pointer hover:bg-accent active:bg-foreground/10'
                         : 'has-[a[data-row-link]]:hover:bg-accent has-[a[data-row-link]]:active:bg-foreground/10',
-                    active && 'bg-selected shadow-[inset_2px_0_0_var(--primary)] hover:bg-selected',
+                    active && 'bg-selected shadow-[inset_2px_0_0_var(--primary-accent)] hover:bg-selected',
                   )}
                 >
                   {columns.map((column) => (
@@ -242,7 +242,7 @@ function TableFrame<T>({
         className={cn('w-full border-collapse max-md:block', widths.length && 'md:table-fixed md:min-w-(--table-min)')}
       >
         {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="sticky top-0 z-[2] bg-card shadow-[inset_0_-1px_0_var(--border)] max-md:sr-only">
+        <thead className="sticky top-0 z-[2] bg-muted shadow-[inset_0_-1px_0_var(--border)] max-md:sr-only">
           <tr>
             {columns.map((column) => (
               <th

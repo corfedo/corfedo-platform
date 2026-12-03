@@ -64,7 +64,7 @@ export function OverviewPage() {
                       aria-current={heading.anchor === current ? 'location' : undefined}
                       className={cn(
                         '-ml-px block border-l-2 border-transparent pl-3 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground',
-                        heading.anchor === current && 'border-primary font-medium text-foreground',
+                        heading.anchor === current && 'border-primary-accent font-medium text-foreground',
                       )}
                     >
                       {heading.text}

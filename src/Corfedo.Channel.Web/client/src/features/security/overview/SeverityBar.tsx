@@ -13,7 +13,7 @@ export const severityFill: Record<Severity, string> = {
   Medium: 'bg-warning',
   Low: 'bg-info',
   None: 'bg-[color-mix(in_oklab,var(--muted-foreground)_45%,var(--card))]',
-  Unknown: 'bg-border',
+  Unknown: 'bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--card))]',
 };
 
 const count = (value: number | string) => Number(value).toLocaleString('en-US');

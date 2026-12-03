@@ -132,7 +132,10 @@ function FileGroup({ result, actions }: { result: FileResult; actions: ResultAct
     <article
       aria-label={`${result.repository} ${result.path}`}
       data-selected={selected || undefined}
-      className={cn('group/file @container min-w-0 overflow-hidden rounded-lg border bg-card', selected && 'border-primary/50')}
+      className={cn(
+        'group/file @container min-w-0 overflow-hidden rounded-lg border border-frame-border bg-card',
+        selected && 'border-primary-accent/50',
+      )}
     >
       <header className={cn('flex h-8 min-w-0 items-center gap-1.5 bg-muted pr-1 pl-2 pointer-coarse:h-10', body && 'border-b')}>
         <span
@@ -286,7 +289,7 @@ function ChunkButton({
       title={`Line ${first}`}
       className={cn(
         'block w-full min-w-max py-1 text-left font-mono text-code transition-colors duration-150 ease-out hover:bg-accent focus-visible:-outline-offset-2',
-        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary)] hover:bg-selected',
+        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary-accent)] hover:bg-selected',
       )}
     >
       {lines.map((line, index) => (
@@ -340,7 +343,7 @@ function SymbolRow({ result, actions }: { result: SymbolResult; actions: ResultA
       onClick={() => actions.open(target)}
       className={cn(
         'grid w-full gap-0.5 px-3 py-2 text-left transition-colors duration-150 ease-out hover:bg-accent focus-visible:-outline-offset-2',
-        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary)] hover:bg-selected',
+        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary-accent)] hover:bg-selected',
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -380,7 +383,7 @@ function RepositoryRow({ result, actions }: { result: RepositoryResult; actions:
     <div
       className={cn(
         'flex min-w-0 items-center gap-2 pr-3 transition-colors duration-150 ease-out hover:bg-accent',
-        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary)] hover:bg-selected',
+        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary-accent)] hover:bg-selected',
       )}
     >
       <button

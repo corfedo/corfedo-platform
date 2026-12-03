@@ -23,9 +23,11 @@
  * the accent marks only controls and chosen items. `primary` is the fill of
  * filled controls and `primary-accent` the accent for text, icons, the focus ring and the gradient start; they differ only
  * in dark. `frame-border` is the stronger edge of the working surfaces (code frames, diagram frames, the composer).
- * Groups (row lists, setting groups, figure strips) are one `group` surface with `hairline` dividers inside; the content
- * panel sits in the `sidebar` frame with a `panel-edge`. The accent gradient marks only the focused composer and the
- * selected diagram node; its end colour is a theme value, not a brand token.
+ * The content panel is an island in the `sidebar` frame, with a `panel-edge`. The frame is tinted with garnet and carries
+ * a glow at its right edge (`frame-glow`): the interaction accent's end colour in the top corner and a rose band in the
+ * upper half, placed the same in both themes; the sidebar stays flat. Inside the panel, groups (row lists, setting groups,
+ * figure strips) are one `group` surface with an edge and `hairline` dividers inside, without shadows. The accent
+ * gradient marks the focused composer and the selected diagram node; its end colour is a theme value, not a brand token.
  */
 :root {
   --background: var(--corfedo-background);
@@ -52,18 +54,18 @@
   --evidence-line: color-mix(in oklab, var(--corfedo-secondary) 20%, transparent);
   --evidence-bar: var(--corfedo-secondary);
   --definition-line: color-mix(in oklab, var(--corfedo-on-surface) 12%, transparent);
-  --border: #e2dee0;
-  --frame-border: #d3cdd0;
-  --frame-shadow: 0 1px 2px color-mix(in oklab, var(--corfedo-on-surface) 5%, transparent);
+  --border: var(--corfedo-outline-variant);
+  --frame-border: #d6d1ca;
+  --frame-shadow: none;
   --input: var(--corfedo-outline);
   --switch-off: color-mix(in oklab, var(--corfedo-on-surface) 46%, var(--corfedo-background));
   --ring: var(--corfedo-primary-accent);
-  --group: var(--corfedo-surface);
-  --group-border: #e6e2e4;
-  --group-shadow: 0 1px 2px color-mix(in oklab, var(--corfedo-on-surface) 4%, transparent);
+  --group: #faf9f7;
+  --group-border: var(--corfedo-outline-variant);
+  --group-shadow: none;
   --group-strong: color-mix(in oklab, var(--corfedo-on-surface) 6%, var(--corfedo-background));
   --hairline: color-mix(in oklab, var(--corfedo-on-surface) 7%, transparent);
-  --panel-edge: #e2dfda;
+  --panel-edge: #e6dfe3;
   --composer: var(--corfedo-surface);
   --composer-shadow:
     0 1px 2px color-mix(in oklab, var(--corfedo-on-surface) 6%, transparent),
@@ -75,64 +77,72 @@
   --accent-ring-width: 3px;
   --selected-node-fill: 10%;
 
-  --sidebar: #eceae5;
+  --sidebar: #f4eff2;
   --sidebar-foreground: var(--corfedo-on-surface);
   --sidebar-primary: var(--corfedo-primary);
   --sidebar-primary-foreground: var(--corfedo-on-primary);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--corfedo-on-surface);
-  --sidebar-border: #cfc8cc;
+  --sidebar-border: #e3dae0;
   --sidebar-ring: var(--corfedo-primary-accent);
+  --frame-glow-top: color-mix(in oklab, var(--accent-end) 24%, transparent);
+  --frame-glow-band: color-mix(in oklab, var(--corfedo-brand-rose) 70%, transparent);
+  --frame-glow:
+    radial-gradient(40rem 26rem at 100% 0%, var(--frame-glow-top), transparent 70%),
+    radial-gradient(34rem 44rem at 100% 42%, var(--frame-glow-band), transparent 70%);
 
   color-scheme: light;
 }
 
 /*
- * Dark surfaces: the sidebar frame is darker than the panel and the composer one step above the cards, so both separate
- * from the canvas by tone. Groups are raised by a foreground tint with an edge and a top highlight instead of a white
- * surface. The selection tint is stronger on the dark canvas, and the evidence line tint lighter so that syntax colors
- * keep their contrast.
+ * Dark surfaces: the frame is the darkest surface, the content panel one step above it, and the composer one step above
+ * the cards. Groups sit one step above the panel with an edge. The selection tint is stronger on the dark canvas, and the
+ * cited-line tint comes from the evidence container, so it stays green and syntax colors keep their contrast.
  */
 :root[data-corfedo-theme="dark"] {
   --selected: color-mix(in oklab, var(--corfedo-on-surface) 9%, transparent);
-  --evidence-line: color-mix(in oklab, var(--corfedo-secondary) 12%, transparent);
+  --evidence-line: color-mix(in oklab, var(--corfedo-secondary-container) 75%, transparent);
   --definition-line: color-mix(in oklab, var(--corfedo-on-surface) 8%, transparent);
   --border: var(--corfedo-outline-variant);
-  --frame-border: #48434a;
+  --frame-border: #494451;
   --switch-off: color-mix(in oklab, var(--corfedo-on-surface) 42%, var(--corfedo-background));
-  --group: color-mix(in oklab, var(--corfedo-on-surface) 4%, var(--corfedo-background));
-  --group-border: color-mix(in oklab, var(--corfedo-on-surface) 9%, transparent);
-  --group-shadow: inset 0 1px 0 color-mix(in oklab, var(--corfedo-on-surface) 4%, transparent);
-  --group-strong: color-mix(in oklab, var(--corfedo-on-surface) 8%, var(--corfedo-background));
+  --group: #1c1a21;
+  --group-border: #35313d;
+  --group-shadow: none;
+  --group-strong: color-mix(in oklab, var(--corfedo-on-surface) 8%, var(--group));
   --hairline: color-mix(in oklab, var(--corfedo-on-surface) 6%, transparent);
-  --panel-edge: #2c292d;
-  --sidebar: #19171a;
-  --sidebar-border: #2c292d;
+  --panel-edge: #24212a;
+  --sidebar: #0a090c;
+  --sidebar-border: #1e1c24;
   --composer: color-mix(in oklab, var(--corfedo-surface) 50%, var(--corfedo-surface-container));
   --composer-shadow: inset 0 1px 0 color-mix(in oklab, var(--corfedo-on-surface) 8%, transparent), 0 8px 24px -6px rgb(0 0 0 / 0.5);
   --accent-end: #bbaef0;
+  --frame-glow-top: color-mix(in oklab, #5a48b0 45%, transparent);
+  --frame-glow-band: color-mix(in oklab, #c4588a 55%, transparent);
   --accent-ring-width: 2px;
   --selected-node-fill: 18%;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-corfedo-theme="light"]) {
     --selected: color-mix(in oklab, var(--corfedo-on-surface) 9%, transparent);
-    --evidence-line: color-mix(in oklab, var(--corfedo-secondary) 12%, transparent);
+    --evidence-line: color-mix(in oklab, var(--corfedo-secondary-container) 75%, transparent);
     --definition-line: color-mix(in oklab, var(--corfedo-on-surface) 8%, transparent);
     --border: var(--corfedo-outline-variant);
-    --frame-border: #48434a;
+    --frame-border: #494451;
     --switch-off: color-mix(in oklab, var(--corfedo-on-surface) 42%, var(--corfedo-background));
-    --group: color-mix(in oklab, var(--corfedo-on-surface) 4%, var(--corfedo-background));
-    --group-border: color-mix(in oklab, var(--corfedo-on-surface) 9%, transparent);
-    --group-shadow: inset 0 1px 0 color-mix(in oklab, var(--corfedo-on-surface) 4%, transparent);
-    --group-strong: color-mix(in oklab, var(--corfedo-on-surface) 8%, var(--corfedo-background));
+    --group: #1c1a21;
+    --group-border: #35313d;
+    --group-shadow: none;
+    --group-strong: color-mix(in oklab, var(--corfedo-on-surface) 8%, var(--group));
     --hairline: color-mix(in oklab, var(--corfedo-on-surface) 6%, transparent);
-    --panel-edge: #2c292d;
-    --sidebar: #19171a;
-    --sidebar-border: #2c292d;
+    --panel-edge: #24212a;
+    --sidebar: #0a090c;
+    --sidebar-border: #1e1c24;
     --composer: color-mix(in oklab, var(--corfedo-surface) 50%, var(--corfedo-surface-container));
     --composer-shadow: inset 0 1px 0 color-mix(in oklab, var(--corfedo-on-surface) 8%, transparent), 0 8px 24px -6px rgb(0 0 0 / 0.5);
     --accent-end: #bbaef0;
+    --frame-glow-top: color-mix(in oklab, #5a48b0 45%, transparent);
+    --frame-glow-band: color-mix(in oklab, #c4588a 55%, transparent);
     --accent-ring-width: 2px;
     --selected-node-fill: 18%;
   }
@@ -307,6 +317,10 @@
     background: var(--primary-container);
     color: var(--primary-container-foreground);
   }
+  /* A match keeps the colour of the text it marks; the browser's default mark text is black, which dark themes lose. */
+  mark {
+    color: inherit;
+  }
   input,
   textarea {
     caret-color: var(--primary);
@@ -339,7 +353,11 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
-/* A group (row lists, setting groups, figure strips): one raised surface with a soft edge; dividers inside use `hairline`. */
+/* The frame around the content panel: its tint with the glow of the accent colours at its right edge. */
+[data-slot="sidebar-wrapper"]:has([data-variant="inset"]) {
+  background-image: var(--frame-glow);
+}
+/* A group (row lists, setting groups, figure strips): one surface with an edge; dividers inside use `hairline`. */
 @utility surface-group {
   border-radius: var(--radius-lg);
   border: 1px solid var(--group-border);

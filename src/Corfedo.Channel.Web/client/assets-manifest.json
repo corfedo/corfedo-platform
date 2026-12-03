@@ -39,7 +39,7 @@
     {
       "source": "branding/site.webmanifest",
       "path": "src/Corfedo.Channel.Web/client/public/branding/site.webmanifest",
-      "sha256": "de5b98586c7f8fe1e4595e876ef67a8145bc6d48ba79c310c7fa094fe7d40e37"
+      "sha256": "2d778f5ddb6135040ca79f3e8482fefbd50b415bcf050ec36bcadbf4445823eb"
     },
     {
       "source": "branding/icon-192.png",
@@ -64,12 +64,12 @@
     {
       "source": "branding/corfedo-tokens.css",
       "path": "src/Corfedo.Channel.Web/client/src/styles/brand/corfedo-tokens.css",
-      "sha256": "97ca11dec767cdc2a95df4360b7af66583ee3bbc6370cb945ae6033dd179cb0c"
+      "sha256": "30f2609fe66887fa873c2ca5e3f0f0de68d15ebdae14b8eab1691e4c9864296f"
     },
     {
       "source": "branding/corfedo-tokens.json",
       "path": "src/Corfedo.Channel.Web/client/src/styles/brand/corfedo-tokens.json",
-      "sha256": "f2dcd8471e40af1328a1e379b0e01c9bebf27d61ba859cae93c81c282a723ca4"
+      "sha256": "53c8d073227532209ff252e558fa4301dabb49c417e425c174f9d90fdb388156"
     }
   ]
 }

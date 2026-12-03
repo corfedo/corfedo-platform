@@ -255,7 +255,7 @@ export function Section({
 export const routeTab =
   'relative inline-flex h-9 shrink-0 items-center px-1 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground ' +
   'data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:after:absolute ' +
-  'data-[status=active]:after:inset-x-0 data-[status=active]:after:bottom-0 data-[status=active]:after:h-0.5 data-[status=active]:after:bg-primary';
+  'data-[status=active]:after:inset-x-0 data-[status=active]:after:bottom-0 data-[status=active]:after:h-0.5 data-[status=active]:after:bg-primary-accent';
 
 /**
  * The row of route tabs. On a narrow screen the tabs scroll on their own, so they do not widen the page. The divider is an inset shadow and

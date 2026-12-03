@@ -1021,7 +1021,7 @@ function TenantLayout() {
           }}
         />
         {/* The shell owns the window height: the mobile header and the banner are rows above the page, which fills the rest. */}
-        <SidebarInset className="h-dvh min-w-0 overflow-hidden md:h-[calc(100dvh-1rem)]">
+        <SidebarInset className="h-dvh min-w-0 overflow-hidden md:h-[calc(100dvh-1.5rem)]">
           <div className="flex h-12 shrink-0 items-center gap-2 px-3 md:hidden">
             <SidebarTrigger />
             <Brand className="h-6 w-auto" />
