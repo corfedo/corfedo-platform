@@ -674,11 +674,11 @@
       "corfedo.features": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Contracts": "[0.0.1, )",
-          "Corfedo.Data": "[0.0.1, )",
-          "Corfedo.Engine.Protocol": "[0.0.1, 0.0.1]",
-          "Corfedo.Identity": "[0.0.1, )",
-          "Corfedo.Runtime": "[0.0.1, )",
+          "Corfedo.Contracts": "[0.0.2, )",
+          "Corfedo.Data": "[0.0.2, )",
+          "Corfedo.Engine.Protocol": "[0.0.2, 0.0.2]",
+          "Corfedo.Identity": "[0.0.2, )",
+          "Corfedo.Runtime": "[0.0.2, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Grpc.AspNetCore.Server": "[2.84.0, )",
           "Grpc.HealthCheck": "[2.84.0, )",
@@ -692,9 +692,9 @@
       "corfedo.identity": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Contracts": "[0.0.1, )",
-          "Corfedo.Data": "[0.0.1, )",
-          "Corfedo.Runtime": "[0.0.1, )",
+          "Corfedo.Contracts": "[0.0.2, )",
+          "Corfedo.Data": "[0.0.2, )",
+          "Corfedo.Runtime": "[0.0.2, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.15, )",
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.15, )",
@@ -707,8 +707,8 @@
         "dependencies": {
           "AWSSDK.S3": "[4.1.2, )",
           "AWSSDK.SecurityToken": "[4.1.0.2, )",
-          "Corfedo.Contracts": "[0.0.1, )",
-          "Corfedo.Data": "[0.0.1, )",
+          "Corfedo.Contracts": "[0.0.2, )",
+          "Corfedo.Data": "[0.0.2, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Corfedo.Work.PostgreSql": "[0.13.0, 0.13.0]",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.23.0, )"
@@ -734,9 +734,9 @@
       },
       "Corfedo.Engine.Protocol": {
         "type": "CentralTransitive",
-        "requested": "[0.0.1, 0.0.1]",
-        "resolved": "0.0.1",
-        "contentHash": "Ab0oZ+/Z7JkTew455yqQ1oghL5QBGcFegf4u2DIgEWKcK7CwQa7cQL/PpttE7JdNnZJQkI7wB9VFGv8kzYB6lg==",
+        "requested": "[0.0.2, 0.0.2]",
+        "resolved": "0.0.2",
+        "contentHash": "dVSWVvIC/xm7tmjHnHxfihnK09G9/x3tuxumjEnoy64gMam8HlyXz0FfjQ0luGr2ynx006tUv89uZef9XCj9pw==",
         "dependencies": {
           "Google.Protobuf": "3.36.2",
           "Grpc.Core.Api": "2.83.0"

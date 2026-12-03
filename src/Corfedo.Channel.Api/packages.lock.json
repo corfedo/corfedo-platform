@@ -54,7 +54,7 @@
       "corfedo.tools": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Contracts": "[0.0.1, )",
+          "Corfedo.Contracts": "[0.0.2, )",
           "Microsoft.Extensions.AI.Abstractions": "[10.11.0, )"
         }
       },
