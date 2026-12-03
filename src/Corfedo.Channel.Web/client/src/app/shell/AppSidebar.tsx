@@ -38,7 +38,6 @@ import { traceLevelsQuery } from '../../features/runs/queries';
 import { Brand } from '../../components/Primitives';
 import { cn } from '@/lib/utils';
 import { ResizeHandle, usePanelWidth } from '../../components/corfedo/ResizeHandle';
-import { useScrollEdges } from '@/hooks/use-scroll-edges';
 import { CommandPalette } from './palette/CommandPalette';
 import { ShortcutsDialog } from './palette/ShortcutsDialog';
 import { accountIdentity } from './account';
@@ -115,7 +114,6 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
   }, [path, setOpenOverlay]);
   const { width, setWidth, reset } = usePanelWidth('sidebar', sidebarBounds);
   const [palette, setPalette] = useState(false);
-  const list = useScrollEdges<HTMLDivElement>();
   const showPalette = () => {
     if (isMobile) setOpenMobile(false);
     setOpenOverlay(false);
@@ -159,7 +157,7 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
         {inSettings ? (
           <SettingsNavigation sections={groups} heading={heading} path={path} />
         ) : (
-          <SidebarContent ref={list} className="scroll-edges">
+          <SidebarContent>
             <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
@@ -198,7 +196,7 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
             {Section && <Section />}
           </SidebarContent>
         )}
-        <SidebarFooter>
+        <SidebarFooter className="pt-6">
           <SidebarMenu>
             {connectable && !inSettings && (
               <SidebarMenuItem>
@@ -262,7 +260,7 @@ function BackToWorkspace({ workspace, back }: { workspace: string; back: string 
  * actor may manage. With a `heading`, the overview sits under it. The current section scrolls into view when it opens or the sections load.
  */
 function SettingsNavigation({ sections, heading, path }: { sections: ReturnType<typeof settingsGroups>; heading?: string; path: string }) {
-  const content = useScrollEdges<HTMLDivElement>();
+  const content = useRef<HTMLDivElement>(null);
   // The groups are rebuilt on every render; their count changes only when the sections load or the actor's permissions change.
   const count = sections.reduce((total, group) => total + group.sections.length, 0);
   useEffect(() => {
@@ -287,7 +285,7 @@ function SettingsNavigation({ sections, heading, path }: { sections: ReturnType<
     </SidebarMenuItem>
   );
   return (
-    <SidebarContent ref={content} className="scroll-edges">
+    <SidebarContent ref={content}>
       <nav aria-label="Settings" className="contents">
         {!heading && (
           <SidebarGroup>

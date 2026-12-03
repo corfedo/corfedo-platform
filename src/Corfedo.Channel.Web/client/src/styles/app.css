@@ -409,24 +409,6 @@
   scrollbar-width: thin;
 }
 /*
- * A scroll container draws a hairline at an edge while more lies beyond it (useScrollEdges sets the marks). Its content
- * stays at full contrast up to the edge.
- */
-@utility scroll-edges {
-  --scroll-edge: color-mix(in oklab, var(--sidebar-foreground) 18%, transparent);
-  --edge-top: 0 0 transparent;
-  --edge-bottom: 0 0 transparent;
-  box-shadow:
-    inset 0 var(--edge-top),
-    inset 0 var(--edge-bottom);
-  &[data-more-above] {
-    --edge-top: 1px 0 var(--scroll-edge);
-  }
-  &[data-more-below] {
-    --edge-bottom: -1px 0 var(--scroll-edge);
-  }
-}
-/*
  * The accent ring: a gradient border `--accent-ring-gap` outside a positioned element, concentric with its radius (the
  * value, a radius token). The mask cuts out the ring's content box, because an outline cannot carry a gradient.
  */
