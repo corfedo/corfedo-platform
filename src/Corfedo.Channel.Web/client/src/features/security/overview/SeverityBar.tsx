@@ -9,11 +9,11 @@ import { severityTotals } from './model';
 /** Segment fills by severity, matching the severity badges; the labels in the legend carry the meaning. */
 export const severityFill: Record<Severity, string> = {
   Critical: 'bg-danger',
-  High: 'bg-[color-mix(in_oklab,var(--danger)_55%,var(--card))]',
+  High: 'bg-severity-high',
   Medium: 'bg-warning',
   Low: 'bg-info',
-  None: 'bg-[color-mix(in_oklab,var(--muted-foreground)_45%,var(--card))]',
-  Unknown: 'bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--card))]',
+  None: 'bg-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--card))]',
+  Unknown: 'bg-[color-mix(in_oklab,var(--muted-foreground)_62%,var(--card))]',
 };
 
 const count = (value: number | string) => Number(value).toLocaleString('en-US');

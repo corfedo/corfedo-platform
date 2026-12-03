@@ -67,6 +67,8 @@
   --hairline: color-mix(in oklab, var(--corfedo-on-surface) 7%, transparent);
   --panel-edge: #e6dfe3;
   --composer: var(--corfedo-surface);
+  /* The composer's resting edge identifies the field once its placeholder is gone; it clears 3:1 in both themes. */
+  --composer-border: color-mix(in oklab, var(--input) 88%, var(--composer));
   --composer-shadow:
     0 1px 2px color-mix(in oklab, var(--corfedo-on-surface) 6%, transparent),
     0 8px 24px -6px color-mix(in oklab, var(--corfedo-on-surface) 14%, transparent);
@@ -163,6 +165,8 @@
     --success-container: #ddf1e2;
     --info: #2b5c8a;
     --info-container: #e0ecf8;
+    /* High severity and new findings in charts: between danger and the card, 3:1 against chart surfaces. */
+    --severity-high: color-mix(in oklab, var(--danger) 70%, var(--card));
     --syntax-text: var(--corfedo-on-surface);
     --syntax-comment: #6c5c6c;
     --syntax-keyword: #a22c1a;
@@ -185,6 +189,7 @@
     --success-container: #1c3a25;
     --info: #a8cbef;
     --info-container: #1c3046;
+    --severity-high: color-mix(in oklab, var(--danger) 55%, var(--card));
     --syntax-comment: #ad9fad;
     --syntax-keyword: #ed9b8e;
     --syntax-string: #b8d1f3;
@@ -207,6 +212,7 @@
       --success-container: #1c3a25;
       --info: #a8cbef;
       --info-container: #1c3046;
+      --severity-high: color-mix(in oklab, var(--danger) 55%, var(--card));
       --syntax-comment: #ad9fad;
       --syntax-keyword: #ed9b8e;
       --syntax-string: #b8d1f3;
@@ -244,6 +250,7 @@
   --color-selected: var(--selected);
   --color-selected-foreground: var(--selected-foreground);
   --color-composer: var(--composer);
+  --color-composer-border: var(--composer-border);
   --color-evidence: var(--evidence);
   --color-evidence-foreground: var(--evidence-foreground);
   --color-evidence-line: var(--evidence-line);
@@ -269,6 +276,7 @@
   --color-success-container: var(--success-container);
   --color-info: var(--info);
   --color-info-container: var(--info-container);
+  --color-severity-high: var(--severity-high);
   --color-match: var(--match);
   --color-match-underline: var(--match-underline);
 
@@ -364,13 +372,14 @@
   background-color: var(--group);
   box-shadow: var(--group-shadow);
 }
-/* Text links read as text with a quiet underline that turns solid on hover; the accent stays for controls. */
+/* Text links read as text with an underline that identifies them (3:1 on every surface) and turns solid on hover; the
+   accent stays for controls. */
 @utility link {
   color: var(--foreground);
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
-  text-decoration-color: color-mix(in oklab, var(--foreground) 30%, transparent);
+  text-decoration-color: color-mix(in oklab, var(--foreground) 55%, transparent);
   &:hover {
     text-decoration-color: var(--foreground);
   }
@@ -399,16 +408,22 @@
 @utility scrollbar-thin {
   scrollbar-width: thin;
 }
-/* A scroll container fades its content out at an edge while more lies beyond it (useScrollEdges sets the marks). */
-@utility scroll-fade {
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+/*
+ * A scroll container draws a hairline at an edge while more lies beyond it (useScrollEdges sets the marks). Its content
+ * stays at full contrast up to the edge.
+ */
+@utility scroll-edges {
+  --scroll-edge: color-mix(in oklab, var(--sidebar-foreground) 18%, transparent);
+  --edge-top: 0 0 transparent;
+  --edge-bottom: 0 0 transparent;
+  box-shadow:
+    inset 0 var(--edge-top),
+    inset 0 var(--edge-bottom);
   &[data-more-above] {
-    --fade-top: 1.5rem;
+    --edge-top: 1px 0 var(--scroll-edge);
   }
   &[data-more-below] {
-    --fade-bottom: 1.5rem;
+    --edge-bottom: -1px 0 var(--scroll-edge);
   }
 }
 /*

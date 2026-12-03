@@ -123,14 +123,14 @@ function Chart({ weeks }: { weeks: BrowserSecurityTrendWeek[] }) {
   const solid = incomplete ? points.slice(0, -1) : points;
   const label = 'tabular leading-none';
   return (
-    <div className="grid gap-1.5 [--chart-new:color-mix(in_oklab,var(--danger)_55%,var(--card))]">
+    <div className="grid gap-1.5">
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
         <li className="inline-flex items-center gap-1.5">
           <span className="h-0.5 w-3 rounded-full bg-foreground" />
           Open
         </li>
         <li className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[3px] bg-[var(--chart-new)]" />
+          <span className="size-2.5 rounded-[3px] bg-severity-high" />
           New
         </li>
         <li className="inline-flex items-center gap-1.5">
@@ -170,7 +170,7 @@ function Chart({ weeks }: { weeks: BrowserSecurityTrendWeek[] }) {
                   key={week.start}
                   className={cn('transition-opacity duration-150 ease-out', hovered !== undefined && hovered !== index && 'opacity-35')}
                 >
-                  {up > 0 && <rect x={x(index) - bar / 2} y={barsMid - up} width={bar} height={up} className="fill-[var(--chart-new)]" />}
+                  {up > 0 && <rect x={x(index) - bar / 2} y={barsMid - up} width={bar} height={up} className="fill-severity-high" />}
                   {down > 0 && <rect x={x(index) - bar / 2} y={barsMid} width={bar} height={down} className="fill-success" />}
                 </g>
               );
@@ -255,7 +255,7 @@ function WeekPoint({ week, left, top }: { week: BrowserSecurityTrendWeek; left: 
         <span className="grid grid-cols-[auto_1fr_auto] items-center gap-x-1.5 gap-y-0.5 tabular">
           <span className="h-0.5 w-2.5 rounded-full bg-background" />
           Open<span className="text-right font-semibold">{count(week.open)}</span>
-          <span className={cn(swatch, 'bg-[var(--chart-new)]')} />
+          <span className={cn(swatch, 'bg-severity-high')} />
           New<span className="text-right">{count(week.new)}</span>
           <span className={cn(swatch, 'bg-success')} />
           Fixed<span className="text-right">{count(week.resolved)}</span>

@@ -193,7 +193,7 @@ export function PreviewAside({
           style={{ width: fullscreen ? undefined : panel.width }}
           className={cn(
             'pointer-events-auto bg-card transition-transform ease-out motion-reduce:transition-none',
-            fullscreen ? 'fixed inset-0 z-40' : 'absolute inset-y-0 right-0 z-30 border-l shadow-xl',
+            fullscreen ? 'fixed inset-0 z-40' : 'absolute inset-y-0 right-0 z-30 border-l border-frame-border shadow-xl',
             token ? 'translate-x-0 duration-200' : 'translate-x-full shadow-none duration-150',
           )}
           onTransitionEnd={() => {

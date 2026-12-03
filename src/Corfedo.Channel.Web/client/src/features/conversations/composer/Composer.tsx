@@ -363,7 +363,7 @@ export function Composer({
   );
 }
 
-const frame = 'relative rounded-2xl border border-frame-border bg-composer p-2 shadow-composer';
+const frame = 'relative rounded-2xl border border-composer-border bg-composer p-2 shadow-composer';
 const field =
   'max-h-[40dvh] min-h-12 resize-none border-0 bg-transparent px-2 py-1 text-base shadow-none field-sizing-content focus-visible:outline-none';
 

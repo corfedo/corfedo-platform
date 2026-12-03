@@ -159,7 +159,7 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
         {inSettings ? (
           <SettingsNavigation sections={groups} heading={heading} path={path} />
         ) : (
-          <SidebarContent ref={list} className="scroll-fade">
+          <SidebarContent ref={list} className="scroll-edges">
             <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
@@ -269,10 +269,10 @@ function SettingsNavigation({ sections, heading, path }: { sections: ReturnType<
     const list = content.current,
       current = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!list || !current) return;
-    // The item stops clear of the faded edge (scroll-fade, 1.5 rem).
+    // The item stops a little clear of the edge, so the row above or below shows that the list continues.
     const box = list.getBoundingClientRect(),
       item = current.getBoundingClientRect(),
-      clear = 32;
+      clear = 16;
     if (item.top < box.top + clear) list.scrollTop -= box.top + clear - item.top;
     else if (item.bottom > box.bottom - clear) list.scrollTop += item.bottom - (box.bottom - clear);
   }, [path, count]);
@@ -287,7 +287,7 @@ function SettingsNavigation({ sections, heading, path }: { sections: ReturnType<
     </SidebarMenuItem>
   );
   return (
-    <SidebarContent ref={content} className="scroll-fade">
+    <SidebarContent ref={content} className="scroll-edges">
       <nav aria-label="Settings" className="contents">
         {!heading && (
           <SidebarGroup>

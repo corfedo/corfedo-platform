@@ -239,7 +239,7 @@ export function QueryBar({
         onClick={() => toggle(option)}
         className={cn(
           'font-mono text-xs font-medium max-sm:hidden pointer-coarse:size-10',
-          pressed ? 'bg-selected text-foreground' : 'text-muted-foreground',
+          pressed ? 'bg-selected text-primary-accent ring-1 ring-primary-accent ring-inset' : 'text-muted-foreground',
         )}
       >
         <span aria-hidden="true">{mark}</span>

@@ -38,7 +38,7 @@ export function SegmentedControl<T extends string>({
           value={option.value}
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground transition-colors duration-150 ease-out
         hover:bg-accent hover:text-foreground focus-visible:-outline-offset-2 pointer-coarse:h-9
-        data-[state=on]:bg-selected data-[state=on]:font-medium data-[state=on]:text-foreground"
+        data-[state=on]:bg-selected data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:ring-1 data-[state=on]:ring-input data-[state=on]:ring-inset"
         >
           {option.icon}
           {option.label}

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 /**
  * Marks a scroll container with `data-more-above` and `data-more-below` while content lies beyond its top or bottom edge (the
- * `scroll-fade` utility fades that edge). The marks follow scrolling, the container's size and changes to its content.
+ * `scroll-edges` utility draws a hairline at that edge). The marks follow scrolling, the container's size and changes to its content.
  */
 export function useScrollEdges<T extends HTMLElement>() {
   const ref = useRef<T>(null);
