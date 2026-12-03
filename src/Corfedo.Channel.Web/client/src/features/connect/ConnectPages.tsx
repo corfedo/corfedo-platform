@@ -254,7 +254,7 @@ export function CliPage() {
         <h2 id="cli-skill" className="text-base font-semibold">
           Agent skill
         </h2>
-        <NotAvailableYet>The Corfedo skill for coding agents is not published yet.</NotAvailableYet>
+        <NotAvailableYet />
       </section>
       <section aria-labelledby="cli-ci" className="grid gap-3">
         <h2 id="cli-ci" className="text-base font-semibold">
