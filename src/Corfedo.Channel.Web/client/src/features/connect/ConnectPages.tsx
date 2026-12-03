@@ -9,7 +9,7 @@ import { ChannelLink, ChannelList } from '../../components/corfedo/ChannelList';
 import { SelectableTiles } from '../../components/corfedo/SelectableTiles';
 import { SegmentedControl } from '../../components/corfedo/SegmentedControl';
 import { CodeSnippet, CopyButton } from '../../components/corfedo/CodeSnippet';
-import { NotAvailableBadge, NotAvailableYet } from '../../components/corfedo/NotAvailableYet';
+import { NotAvailableYet } from '../../components/corfedo/NotAvailableYet';
 import { SetupStep } from '../../components/corfedo/SetupSteps';
 import { preferenceKey, usePreference } from '../../app/preferences';
 import { admittedClients, mcpConfigurations, resolveMcpClient, type McpClient, type McpConfiguration } from './channels';
@@ -179,7 +179,7 @@ export function ConnectHome() {
                   Ask your client: “{tryPrompt}”<CopyButton text={tryPrompt} />
                 </p>
               </SetupStep>
-              <DocsLink path="mcp">Other clients and troubleshooting →</DocsLink>
+              <DocsLink path="connect/mcp/">Other clients and troubleshooting →</DocsLink>
             </div>
           )}
           <section aria-labelledby="connect-other" className="grid gap-3">
@@ -187,13 +187,7 @@ export function ConnectHome() {
               Other ways to connect
             </h2>
             <ChannelList label="Other ways to connect">
-              <ChannelLink
-                to="/connect/cli"
-                icon={<TerminalIcon />}
-                name="CLI"
-                description="Terminal and CI"
-                badge={<NotAvailableBadge />}
-              />
+              <ChannelLink to="/connect/cli" icon={<TerminalIcon />} name="CLI" description="Terminal and CI" />
               <ChannelLink
                 to="/connect/sdk"
                 icon={<PackageIcon />}
@@ -255,14 +249,12 @@ export function CliPage() {
   const creation = useKeyCreation();
   return (
     <ConnectPage title="CLI" summary="Search and read code from your terminal and scripts.">
-      <NotAvailableYet>
-        Installation, sign-in and a first search will appear here with the first release of the Corfedo CLI.
-      </NotAvailableYet>
+      <DocsLink path="connect/cli/">Install the CLI and sign in →</DocsLink>
       <section aria-labelledby="cli-skill" className="grid gap-3">
         <h2 id="cli-skill" className="text-base font-semibold">
           Agent skill
         </h2>
-        <NotAvailableYet>The Corfedo skill for coding agents will be published with the CLI.</NotAvailableYet>
+        <NotAvailableYet>The Corfedo skill for coding agents is not published yet.</NotAvailableYet>
       </section>
       <section aria-labelledby="cli-ci" className="grid gap-3">
         <h2 id="cli-ci" className="text-base font-semibold">
@@ -280,9 +272,9 @@ export function CliPage() {
 }
 
 const sdks = [
-  { name: '.NET', package: 'Corfedo.Client', guide: 'sdk/dotnet', available: true },
-  { name: 'Python', package: 'corfedo', guide: 'sdk/python', available: false },
-  { name: 'TypeScript', package: '@corfedo/sdk', guide: 'sdk/typescript', available: false },
+  { name: '.NET', package: 'Corfedo.Client', guide: 'connect/sdks/dotnet/' },
+  { name: 'Python', package: 'corfedo', guide: 'connect/sdks/python/' },
+  { name: 'TypeScript', package: '@corfedo/client', guide: 'connect/sdks/typescript/' },
 ];
 
 export function SdkPage() {
@@ -304,16 +296,12 @@ export function SdkPage() {
           <li key={sdk.name} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             <span className="w-24 font-medium">{sdk.name}</span>
             <span className="min-w-0 flex-1 truncate font-mono text-code text-muted-foreground">{sdk.package}</span>
-            {!sdk.available ? (
-              <NotAvailableBadge />
-            ) : (
-              <Button asChild variant="ghost" size="sm">
-                <a href={`${installation.docsUrl}/${sdk.guide}`} target="_blank" rel="noreferrer">
-                  Open guide
-                  <ExternalLinkIcon />
-                </a>
-              </Button>
-            )}
+            <Button asChild variant="ghost" size="sm">
+              <a href={`${installation.docsUrl}/${sdk.guide}`} target="_blank" rel="noreferrer">
+                Open guide
+                <ExternalLinkIcon />
+              </a>
+            </Button>
           </li>
         ))}
       </ul>
@@ -351,7 +339,7 @@ export function ApiPage() {
       </dl>
       <p className="text-muted-foreground">
         Requests use OAuth client credentials with your key file and DPoP-bound tokens. See the{' '}
-        <a className="font-medium link" href={`${installation.docsUrl}/api`} target="_blank" rel="noreferrer">
+        <a className="font-medium link" href={`${installation.docsUrl}/reference/api/`} target="_blank" rel="noreferrer">
           API reference
         </a>
         .

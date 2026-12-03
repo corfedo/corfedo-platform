@@ -34,7 +34,7 @@ public sealed class ConnectTests(BrowserEnvironment environment) : BrowserTest<B
         await Page.GotoAsync("/connect");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Level = 1, Name = "Connect" })).ToBeVisibleAsync();
         var channels = Page.GetByRole(AriaRole.Navigation, new() { Name = "Other ways to connect" });
-        await Expect(channels.GetByRole(AriaRole.Link)).ToHaveTextAsync([new Regex("^CLI.*Not available yet"), new Regex("^SDK"), new Regex("^HTTP API"),
+        await Expect(channels.GetByRole(AriaRole.Link)).ToHaveTextAsync([new Regex("^CLI"), new Regex("^SDK"), new Regex("^HTTP API"),
             new Regex("^Slack and Microsoft Teams.*Ask from chat"), new Regex("^Manage connections")]);
         await Page.ScreenshotAsync(Shot("directory"));
 
@@ -70,7 +70,7 @@ public sealed class ConnectTests(BrowserEnvironment environment) : BrowserTest<B
 
         await Page.GotoAsync("/connect/cli");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Level = 2, Name = "CI and automation" })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Not available yet").First).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Install the CLI and sign in" })).ToHaveAttributeAsync("href", new Regex("/connect/cli/$"));
         Assert.Empty(errors);
     }
 

@@ -57,7 +57,7 @@ export function CredentialMasking({ setting }: { setting: BrowserCredentialMaski
         value={
           <>
             Tokens, private keys and passwords found in code are hidden from search, reads and AI.{' '}
-            <a className="link" href={`${docsUrl}/workspace/credential-masking`} target="_blank" rel="noreferrer">
+            <a className="link" href={`${docsUrl}/workspace/privacy/credential-masking/`} target="_blank" rel="noreferrer">
               Learn more
             </a>
             {setting.forced && <span className="block">Your installation requires this.</span>}
