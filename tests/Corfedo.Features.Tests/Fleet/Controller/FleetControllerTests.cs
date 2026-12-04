@@ -354,17 +354,15 @@ public sealed class FleetControllerTests
         long other;
         await using (var db = f.Forge.Identity.TenantDb()) other = (await db.Repositories.SingleAsync(x => x.ExternalRepositoryId == "43", cancellationToken: TestContext.Current.CancellationToken)).RepositoryId;
         f.Forge.BuildRepository = ForgeTestFixture.Repository(43); var second = await f.AcceptAsync(other);
-        (long Bytes, long Resident, int Shards, long PartitionBytes, long PartitionResident)[] builds;
+        (long Bytes, long Resident, int Shards)[] builds;
         await using (var db = f.Forge.Identity.TenantDb())
             builds = (await db.IndexArtifacts.Where(x => x.Kind == IndexArtifactKind.Shard).GroupBy(x => x.BuildId)
-                .Select(x => new { Bytes = x.Sum(a => a.SizeBytes), Resident = x.Sum(a => a.ResidentBytes), Shards = x.Count(),
-                    PartitionBytes = x.Where(a => a.Ordinal == 0).Max(a => a.SizeBytes), PartitionResident = x.Where(a => a.Ordinal == 0).Max(a => a.ResidentBytes) })
+                .Select(x => new { Bytes = x.Sum(a => a.SizeBytes), Resident = x.Sum(a => a.ResidentBytes), Shards = x.Count() })
                 .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken))
-                .Select(x => (x.Bytes, x.Resident, x.Shards, x.PartitionBytes, x.PartitionResident)).ToArray();
+                .Select(x => (x.Bytes, x.Resident, x.Shards)).ToArray();
         var bytes = (ulong)builds.Max(x => x.Bytes); var shards = (uint)builds.Max(x => x.Shards);
-        // One build's shards, the tenant's base slack and its module index rebuild.
-        var memory = (ulong)(builds.Max(x => x.Resident) + Corfedo.Engine.Protocol.V1.EngineLimits.ModuleIndexBaseBytes
-            + NodeCapacity.RebuildBytes(new() { SizeBytes = builds.Max(x => x.PartitionBytes), ResidentBytes = builds.Max(x => x.PartitionResident) }));
+        // One build's shards and one shard load.
+        var memory = (ulong)(builds.Max(x => x.Resident) + Corfedo.Engine.Protocol.V1.EngineLimits.ShardLoadBytes);
         await (limit switch
         {
             "disk" => f.RegisterSearchAsync(diskBytes: bytes),

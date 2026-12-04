@@ -173,7 +173,7 @@ public sealed class ReconcileRepositoryPlacementsHandler(CorfedoDbContext db, Fl
                                join a in db.AcrossTenants(db.IndexArtifacts)
                                  on new { p.BuildId, p.Kind, p.Ordinal } equals new { a.BuildId, a.Kind, a.Ordinal }
                                where p.Kind == IndexArtifactKind.Shard && p.RepositoryId != run.RepositoryId
-                               select new { p.NodeId, p.TenantId, a.SizeBytes, a.ResidentBytes };
+                               select new { p.NodeId, a.SizeBytes, a.ResidentBytes };
             foreach (var build in plan.Wanted)
             {
                 var shards = artifacts.Where(a => a.BuildId == build.BuildId && a.Kind == IndexArtifactKind.Shard).ToArray();
@@ -197,9 +197,8 @@ public sealed class ReconcileRepositoryPlacementsHandler(CorfedoDbContext db, Fl
                                 && n.MaximumArtifactBytes >= largest && !excluded.Contains(n.NodeId))
                             .Select(n => new { Node = n, Shards = reservations.Count(p => p.NodeId == n.NodeId),
                                 Bytes = reservations.Where(p => p.NodeId == n.NodeId).Sum(p => (decimal?)p.SizeBytes) ?? 0,
-                                Memory = (reservations.Where(p => p.NodeId == n.NodeId).Sum(p => (decimal?)p.ResidentBytes) ?? 0)
-                                    + reservations.Where(p => p.NodeId == n.NodeId).Select(p => p.TenantId).Distinct().Count() * (decimal)EngineLimits.ModuleIndexBaseBytes })
-                            // The plan adds the load and rebuild envelopes and this repository's tenant's base slack; this preselection does not.
+                                Memory = reservations.Where(p => p.NodeId == n.NodeId).Sum(p => (decimal?)p.ResidentBytes) ?? 0 })
+                            // The plan adds the load envelope; this preselection does not.
                             .Where(n => n.Shards + count <= n.Node.MaximumAssignments && n.Bytes + bytes <= n.Node.MaximumDiskBytes
                                 && n.Memory + memory <= n.Node.ManagedMemoryBytes)
                             .Select(n => new { n.Node,

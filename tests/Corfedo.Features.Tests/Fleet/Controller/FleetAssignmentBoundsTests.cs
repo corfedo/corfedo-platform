@@ -9,11 +9,11 @@ namespace Corfedo.Features.Tests.Fleet.Controller;
 public sealed class FleetAssignmentBoundsTests
 {
     // Each preferred node has room for the build's shards in its bytes, shard count and resident memory, so the candidate query admits it,
-    // but not for the tenant's module index rebuild beside them. The planner must refuse it in Fits and reach the spare, including beyond a
-    // complete 100-node candidate page.
+    // but not for a shard load's envelope beside them. The planner must refuse it in Fits and reach the spare, including beyond a complete
+    // 100-node candidate page.
     [Theory]
     [InlineData(1)][InlineData(100)]
-    public async Task Candidates_without_room_for_a_rebuild_do_not_hide_usable_capacity(int fullNodes)
+    public async Task Candidates_without_room_for_a_load_envelope_do_not_hide_usable_capacity(int fullNodes)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var f = await ServingFixture.CreateAsync(TestOperations.Register);
@@ -23,7 +23,7 @@ public sealed class FleetAssignmentBoundsTests
         for (var i = 1; i < fullNodes; i++) await RegisterAsync(f, $"capacity-{i:000}");
         // A declared zone ranks the full nodes before the spare, regardless of the latter's lower normalized load.
         await system.EngineNodes.Where(n => n.NodeId.StartsWith("capacity-"))
-            .ExecuteUpdateAsync(u => u.SetProperty(n => n.ManagedMemoryBytes, EngineLimits.ModuleIndexBuildBytes).SetProperty(n => n.Zone, "preferred"), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(n => n.ManagedMemoryBytes, EngineLimits.ShardLoadBytes).SetProperty(n => n.Zone, "preferred"), ct);
         var spare = await RegisterAsync(f, "capacity-spare");
         await system.EngineNodes.ExecuteUpdateAsync(u => u.SetProperty(n => n.LastHeartbeatAt, DateTimeOffset.UtcNow), ct);
         var before = await f.SnapshotAsync(first);

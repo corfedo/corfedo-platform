@@ -13,8 +13,8 @@ public sealed class IndexArtifact
     public int? PartitionCount { get; set; }
     public byte[] ContentHash { get; set; } = [];
     public long SizeBytes { get; set; }
-    // The memory a search node retains for the loaded artifact, as the indexer declares it: a shard's reader and one-shard
-    // superindex segment, and for a build's partition 0 also twice its module share of the tenant's module index; 0 for other kinds.
+    // The memory a search node retains for the loaded artifact, as the indexer declares it: a shard's reader and its share of the
+    // tenant's superindex, and for a build's partition 0 also its build's module share; 0 for other kinds.
     public long ResidentBytes { get; set; }
     public int FormatVersion { get; set; }
     public string StorageBackend { get; set; } = "";

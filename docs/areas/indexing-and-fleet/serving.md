@@ -55,13 +55,10 @@ nodes. Processes on one host need separate persistent runtime directories and li
 Placement admits a copy against the node's registered capacity with the engine's load charges, so a placement that fits loads once
 the node's other loads finish:
 
-- Memory: the retained bytes plus the largest envelope stay within the node's managed memory. A shard retains its declared resident
-  bytes and loads within the engine's shard load charge more.
-- Module index: a search node builds a module index per tenant from the partition 0 shards it loads. Each tenant placed on a node
-  keeps its index's base slack (`EngineLimits.ModuleIndexBaseBytes`). The node's largest transient charge covers one tenant's
-  rebuild: `ModuleIndexBuildBytes` plus `ModuleIndexBaseBytes`, the largest partition 0 size and one and a half times the largest
-  partition 0 resident bytes among the tenant's shards on the node, each its own maximum. A partition 0 declares twice its module
-  share resident, and a rebuild decodes at most `ModuleIndexDecodedPerShareByte` (3) bytes per share byte.
+- Memory: the declared resident bytes of the node's shards plus one shard load charge (`EngineLimits.ShardLoadBytes`) stay within
+  the node's managed memory. A shard's resident bytes include its share of the tenant's superindex and, for a partition 0, its
+  build's module share. The engine compacts both indexes in an overlap pool outside the managed memory the node registers, so
+  placement reserves nothing per tenant.
 - Disk: artifact sizes stay within the node's disk capacity.
 - Assignments: a node holds at most its reported `max_assignments` shard entries. Assignment sets travel in parts within the
   engine's message limits.

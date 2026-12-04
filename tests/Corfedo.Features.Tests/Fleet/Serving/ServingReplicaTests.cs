@@ -16,10 +16,9 @@ namespace Corfedo.Features.Tests.Fleet.Serving;
 [Trait("Category", "Integration")]
 public sealed class ServingReplicaTests
 {
-    // A node's stored reservation holds per tenant its largest partition 0 size and resident bytes, beside the shards' sums; the repository
-    // a plan reserves itself is left out.
+    // A node's stored reservation holds its shards' count, sizes and resident bytes; the repository a plan reserves itself is left out.
     [Fact]
-    public async Task Stored_reservations_hold_each_tenants_largest_partition_0()
+    public async Task Stored_reservations_hold_the_shards_sums()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var f = await ServingFixture.CreateAsync(TestOperations.Register);
@@ -27,12 +26,9 @@ public sealed class ServingReplicaTests
         await using var db = f.Forge.Identity.SystemDb();
         var shards = await db.IndexArtifacts.IgnoreQueryFilters().Where(a => a.BuildId == build.TargetBuildId && a.Kind == Corfedo.Data.Entities.Indexing.IndexArtifactKind.Shard)
             .ToArrayAsync(ct);
-        var first = shards.Single(a => a.Ordinal == 0);
         var reserved = Assert.Single(await NodeCapacity.ReservedAsync(db, [node.Node.NodeId], null, ct));
         Assert.Equal((node.Node.NodeId, 3, shards.Sum(a => (decimal)a.SizeBytes), shards.Sum(a => (decimal)a.ResidentBytes)),
             (reserved.NodeId, reserved.Shards, reserved.DiskBytes, reserved.ResidentBytes));
-        Assert.Equal(new LargestPartition { SizeBytes = first.SizeBytes, ResidentBytes = first.ResidentBytes }, Assert.Single(reserved.Tenants, x => x.Key == f.Tenant).Value);
-        Assert.Equal(reserved.ResidentBytes + EngineLimits.ModuleIndexBaseBytes, reserved.MemoryBytes);
         Assert.Empty(await NodeCapacity.ReservedAsync(db, [node.Node.NodeId], f.RepositoryId, ct));
     }
 
@@ -209,14 +205,14 @@ public sealed class ServingReplicaTests
     }
 
     // Prospective normalized capacity selects a larger node, then a distinct known zone; new cheaper capacity must not relocate healthy copies.
-    // The small node has no room for the tenant's module index rebuild beside the shards, the other zone's node room for one copy.
+    // The small node has no room for a shard load beside the shards.
     [Fact]
     public async Task Capacity_and_zone_preferences_are_stable_after_assignment()
     {
         await using var f = await ServingFixture.CreateAsync(TestOperations.Register); await ConfigureAsync(f, 2);
-        var small = await RegisterAsync(f, "a-small", "one", EngineLimits.ModuleIndexBuildBytes);
+        var small = await RegisterAsync(f, "a-small", "one", EngineLimits.ShardLoadBytes);
         var large = await RegisterAsync(f, "b-large", "one", 1024 * 1024 * 1024);
-        var otherZone = await RegisterAsync(f, "c-zone", "two", 2 * (ulong)(EngineLimits.ModuleIndexBuildBytes + 2 * EngineLimits.ModuleIndexBaseBytes));
+        var otherZone = await RegisterAsync(f, "c-zone", "two", 2 * (EngineLimits.ShardLoadBytes + 2 * EngineArtifactFixture.ShardResidentBytes));
         var build = await f.AcceptAsync(); await f.ReconcileAsync(build);
         Assert.Empty((await f.SnapshotAsync(small)).Search);
         Assert.Equal(2, (await f.SnapshotAsync(large)).Search.Count); Assert.Equal(2, (await f.SnapshotAsync(otherZone)).Search.Count);
