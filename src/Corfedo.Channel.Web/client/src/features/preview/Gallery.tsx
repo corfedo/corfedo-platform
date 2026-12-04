@@ -8,7 +8,6 @@ import { ChannelLink, ChannelList } from '../../components/corfedo/ChannelList';
 import { SegmentedControl } from '../../components/corfedo/SegmentedControl';
 import { CodeSnippet } from '../../components/corfedo/CodeSnippet';
 import { EvidenceChip, SourcePath } from '../../components/corfedo/Evidence';
-import { NotAvailableBadge, NotAvailableYet } from '../../components/corfedo/NotAvailableYet';
 import { SetupStep } from '../../components/corfedo/SetupSteps';
 import { ApiKeyForm } from '../connect/ApiKeyForm';
 import { mcpClients } from '../connect/channels';
@@ -182,7 +181,6 @@ export function Gallery() {
             Stale
           </Badge>
           <Badge>Revoked</Badge>
-          <NotAvailableBadge />
         </Row>
         <Row label="Loading line">
           <Loading>Loading members…</Loading>
@@ -218,9 +216,6 @@ export function Gallery() {
             error={new Error('The request could not be completed. Please try again.')}
             retry={() => undefined}
           />
-        </Row>
-        <Row label="Not available">
-          <NotAvailableYet>The Python SDK guide will appear here with its first release.</NotAvailableYet>
         </Row>
       </Section>
       <Section title="Code and evidence">

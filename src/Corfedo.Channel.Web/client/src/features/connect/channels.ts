@@ -28,6 +28,8 @@ export type McpSetup = {
   /** How sign-in starts, and a command that starts it. */
   signIn: string;
   signInCommand?: string;
+  /** The client loads the skills that `npx skills add` installs, so the setup offers the Corfedo skill. */
+  skill?: true;
 };
 
 type ClientSetup = Tile<string> & {
@@ -66,6 +68,7 @@ const clients = [
     setups: [
       {
         label: 'Claude Code',
+        skill: true,
         title: 'Terminal',
         where: 'Run in the project where you use Claude Code.',
         language: 'shell',
@@ -114,6 +117,7 @@ const clients = [
     setups: [
       {
         label: 'Cursor',
+        skill: true,
         install: {
           label: 'Add to Cursor',
           href: (url) =>
@@ -128,6 +132,7 @@ const clients = [
       },
       {
         label: 'Cursor CLI',
+        skill: true,
         title: '.cursor/mcp.json',
         where:
           'The CLI reads Cursor’s configuration. Add this to the project or to ~/.cursor/mcp.json. The client ID is Cursor’s published identity, and without it the CLI cannot sign in.',
@@ -148,6 +153,7 @@ const clients = [
     setups: [
       {
         label: 'VS Code',
+        skill: true,
         install: {
           label: 'Add to VS Code',
           href: (url) => `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'corfedo', ...server(url) }))}`,
@@ -170,6 +176,7 @@ const clients = [
     setups: [
       {
         label: 'Codex',
+        skill: true,
         title: '~/.codex/config.toml',
         where: 'Add to your Codex configuration.',
         language: 'toml',
@@ -188,6 +195,7 @@ const clients = [
     setups: [
       {
         label: 'Antigravity',
+        skill: true,
         title: '.agents/mcp_config.json',
         where: 'Add to the project, or to ~/.gemini/config/mcp_config.json for every project.',
         language: 'json',
@@ -207,6 +215,7 @@ const clients = [
     setups: [
       {
         label: 'Copilot CLI',
+        skill: true,
         title: 'Terminal',
         where: 'Run once.',
         language: 'shell',
@@ -239,6 +248,7 @@ const clients = [
       },
       {
         label: 'Kiro CLI',
+        skill: true,
         title: '.kiro/settings/mcp.json',
         where:
           'The CLI reads Kiro’s configuration. Add this to the project or to ~/.kiro/settings/mcp.json. The metadata URL is Corfedo’s identity for Kiro, and without it the CLI cannot sign in.',
@@ -259,6 +269,7 @@ const clients = [
     setups: [
       {
         label: 'Goose',
+        skill: true,
         install: {
           label: 'Add to Goose',
           href: (url) => `goose://extension?${new URLSearchParams({ url, type: 'streamable_http', id: 'corfedo', name: 'Corfedo' })}`,

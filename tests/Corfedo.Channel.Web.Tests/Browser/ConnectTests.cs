@@ -51,7 +51,7 @@ public sealed class ConnectTests(BrowserEnvironment environment) : BrowserTest<B
         await Page.Keyboard.PressAsync("Space");
         await Expect(Page).ToHaveURLAsync(new Regex(@"/connect\?client=cursor$"));
         await Expect(clients.GetByRole(AriaRole.Radio, new() { Name = "Cursor" })).ToBeFocusedAsync();
-        foreach (var heading in new[] { "1. Add Corfedo", "2. Sign in", "3. Try it" })
+        foreach (var heading in new[] { "1. Add Corfedo", "2. Sign in", "3. Try it", "4. Add the Corfedo skill (optional)" })
             await Expect(Page.GetByRole(AriaRole.Heading, new() { Level = 2, Name = heading })).ToBeVisibleAsync();
         await Expect(Page.GetByText("Select Add to Cursor for every project, or add this to the project or to ~/.cursor/mcp.json.", new() { Exact = false })).ToBeVisibleAsync();
         // The install link opens Cursor with the configuration filled in; the CLI setup signs in with its own command.
@@ -71,6 +71,10 @@ public sealed class ConnectTests(BrowserEnvironment environment) : BrowserTest<B
         await Page.GotoAsync("/connect/cli");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Level = 2, Name = "CI and automation" })).ToBeVisibleAsync();
         await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Install the CLI and sign in" })).ToHaveAttributeAsync("href", new Regex("/connect/cli/$"));
+        // The agent skill section gives the command that adds the skill and its guide.
+        await Expect(Page.GetByText("npx skills add corfedo/corfedo-agents --skill corfedo")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Link, new() { Name = "Add the skill without Node.js" })).ToHaveAttributeAsync("href", new Regex("/connect/mcp/skill/$"));
+        await Page.ScreenshotAsync(Shot("cli"));
         Assert.Empty(errors);
     }
 

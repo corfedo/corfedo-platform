@@ -9,7 +9,6 @@ import { ChannelLink, ChannelList } from '../../components/corfedo/ChannelList';
 import { SelectableTiles } from '../../components/corfedo/SelectableTiles';
 import { SegmentedControl } from '../../components/corfedo/SegmentedControl';
 import { CodeSnippet, CopyButton } from '../../components/corfedo/CodeSnippet';
-import { NotAvailableYet } from '../../components/corfedo/NotAvailableYet';
 import { SetupStep } from '../../components/corfedo/SetupSteps';
 import { preferenceKey, usePreference } from '../../app/preferences';
 import { admittedClients, mcpConfigurations, resolveMcpClient, type McpClient, type McpConfiguration } from './channels';
@@ -75,6 +74,19 @@ const apiOffText = 'SDK and HTTP API access is not available to you in this work
 function ApiKeyAction({ creation }: { creation: KeyCreation }) {
   const access = useQuery(clientAccessQuery(useSecurityScope()));
   return access.data?.apiEnabled === false ? <Callout tone="warning">{apiOffText}</Callout> : <CreateApiKeyAction creation={creation} />;
+}
+
+const skillCommand = 'npx skills add corfedo/corfedo-agents --skill corfedo';
+const skillRun = 'Run the command in your project, then start a new session of your agent.';
+
+/** The command that adds the corfedo skill to the reader's coding agent, with the guide for agents without Node.js. */
+function SkillSetup() {
+  return (
+    <>
+      <CodeSnippet title="Terminal" code={skillCommand} language="shell" />
+      <DocsLink path="connect/mcp/skill/">Add the skill without Node.js →</DocsLink>
+    </>
+  );
 }
 
 const tryPrompt = 'Use Corfedo to find where DiscountPolicy.Evaluate is called.';
@@ -179,6 +191,15 @@ export function ConnectHome() {
                   Ask your client: “{tryPrompt}”<CopyButton text={tryPrompt} />
                 </p>
               </SetupStep>
+              {configuration.skill && (
+                <SetupStep
+                  number={4}
+                  title="Add the Corfedo skill (optional)"
+                  description={`The skill teaches your coding agent when to use Corfedo and how to search with it. ${skillRun}`}
+                >
+                  <SkillSetup />
+                </SetupStep>
+              )}
               <DocsLink path="connect/mcp/">Other clients and troubleshooting →</DocsLink>
             </div>
           )}
@@ -252,9 +273,12 @@ export function CliPage() {
       <DocsLink path="connect/cli/">Install the CLI and sign in →</DocsLink>
       <section aria-labelledby="cli-skill" className="grid gap-3">
         <h2 id="cli-skill" className="text-base font-semibold">
-          Agent skill
+          Add the Corfedo skill
         </h2>
-        <NotAvailableYet />
+        <p className="max-w-[75ch] text-muted-foreground">
+          With the CLI signed in, the skill teaches your coding agent when to use Corfedo and how to search with it. {skillRun}
+        </p>
+        <SkillSetup />
       </section>
       <section aria-labelledby="cli-ci" className="grid gap-3">
         <h2 id="cli-ci" className="text-base font-semibold">
