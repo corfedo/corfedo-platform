@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- The platform's version: assemblies carry it, and a release tag must be v<Version>. -->
-    <Version>0.0.2</Version>
+    <Version>0.0.3</Version>
     <TargetFramework>net10.0</TargetFramework>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
     <Nullable>enable</Nullable>

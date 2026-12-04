@@ -20,13 +20,13 @@ public static partial class EngineCompatibility
     /// The output revision of the pinned engine release (<c>CorfedoEngineRelease</c>), which builds target unless
     /// <c>Indexing:Builds:OutputRevision</c> selects another. It changes with the pin when the release's output changes.
     /// </summary>
-    public const int OutputRevision = 1;
+    public const int OutputRevision = 2;
     /// <summary>
     /// The oldest output revision the pinned engine release's search nodes read. Builds of an older revision are not served: they are
     /// neither placed nor routed until their repositories are rebuilt. It changes with the pin when the release stops reading older
     /// output. Search nodes report the oldest revision they read at registration, and Control rejects a node that reports a newer one.
     /// </summary>
-    public const int MinimumOutputRevision = 1;
+    public const int MinimumOutputRevision = 2;
     /// <summary>
     /// Validates a registration. Registration is the only place a node states its capabilities; placement and build claims admit work
     /// against the values stored from it.
