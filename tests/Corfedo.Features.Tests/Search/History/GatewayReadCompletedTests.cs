@@ -4,6 +4,7 @@ using Corfedo.Testing.Processes;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Corfedo.Contracts.Authorization;
 using Corfedo.Contracts.Search;
 using Corfedo.Client.Transport;
 using Corfedo.Runtime.Security;
@@ -28,7 +29,7 @@ public sealed class GatewayReadCompletedTests
         var input = new SearchHistoryInput { Query = "needle", Scope = new()
         { RepositoryIds = Enumerable.Range(1, 10000).Select(x => (long)x).ToArray(), ExcludedRepositoryIds = Enumerable.Range(10001, 10000).Select(x => (long)x).ToArray() } };
         var authority = f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } };
-        var bytes = GatewayReadCompletedPublisher.EstimateBytes(authority, input);
+        var bytes = GatewayReadCompletedPublisher.EstimateBytes(authority, input); var stamp = await SearchHistoryTests.StampAsync(f, authority);
         await using var transport = await Start(f, gate, commands, bytes);
         var publisher = transport.Services.GetRequiredService<GatewayReadCompletedPublisher>();
         var observed = new System.Collections.Concurrent.ConcurrentBag<long>();
@@ -37,10 +38,10 @@ public sealed class GatewayReadCompletedTests
         meter.SetMeasurementEventCallback<long>((_, value, _, _) => observed.Add(value)); meter.Start();
         try
         {
-            Publish(transport, authority, input); await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Publish(transport, authority, stamp, input); await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             ((long[])input.Scope.RepositoryIds!)[0] = 999999;
             Assert.Equal(bytes, publisher.ReservedBytes); meter.RecordObservableInstruments(); Assert.Contains(bytes, observed);
-            var count = commands.Commands.Count; var watch = Stopwatch.StartNew(); Publish(transport, authority, input);
+            var count = commands.Commands.Count; var watch = Stopwatch.StartNew(); Publish(transport, authority, stamp, input);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1)); Assert.Equal(1, publisher.DroppedEvents);
             Assert.Equal(count, commands.Commands.Count); Assert.Equal(bytes, publisher.ReservedBytes);
         }
@@ -56,16 +57,16 @@ public sealed class GatewayReadCompletedTests
     {
         await using var f = await IdentityFixture.CreateAsync(); var fault = new BatchFault { FailWrites = true }; var commands = new DatabaseCommandCapture();
         await using var transport = await Start(f, fault, commands);
-        var publisher = transport.Services.GetRequiredService<GatewayReadCompletedPublisher>();
+        var publisher = transport.Services.GetRequiredService<GatewayReadCompletedPublisher>(); var stamp = await SearchHistoryTests.StampAsync(f, f.Authority);
         for (var i = 0; i < 3; i++)
         {
-            Publish(transport, f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } }, new() { Query = "failure" });
+            Publish(transport, f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } }, stamp, new() { Query = "failure" });
             await Drained(publisher); Assert.Equal(i + 1, publisher.FailedBatches);
         }
         Assert.Equal(3, fault.Failures); Assert.Equal(3, commands.TransactionStarts);
         await using (var db = f.TenantDb()) Assert.Empty(await db.SearchHistoryEntries.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
         fault.FailWrites = false;
-        Publish(transport, f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } }, new() { Query = "recovered" });
+        Publish(transport, f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } }, stamp, new() { Query = "recovered" });
         await Drained(publisher); Assert.Equal(3, publisher.FailedBatches);
         await using var check = f.TenantDb(); Assert.Equal("recovered", (await check.SearchHistoryEntries.SingleAsync(cancellationToken: TestContext.Current.CancellationToken)).Query);
     }
@@ -76,26 +77,27 @@ public sealed class GatewayReadCompletedTests
     {
         await using var f = await IdentityFixture.CreateAsync(); await using var transport = await AccessTransport.StartAsync(f, TestOperations.Register);
         var publisher = transport.Services.GetRequiredService<GatewayReadCompletedPublisher>(); var browser = f.Authority with { Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } };
-        Publish(transport, browser, new() { Query = "eligible" }); Publish(transport, browser, new() { Query = "eligible" });
+        var stamp = await SearchHistoryTests.StampAsync(f, browser);
+        Publish(transport, browser, stamp, new() { Query = "eligible" }); Publish(transport, browser, stamp, new() { Query = "eligible" });
         foreach (var channel in new[] { InvocationChannel.Api, InvocationChannel.Mcp })
-            Publish(transport, browser with { Provenance = browser.Provenance with { Channel = channel, Origin = channel } }, new() { Query = "other-channel" });
+            Publish(transport, browser with { Provenance = browser.Provenance with { Channel = channel, Origin = channel } }, stamp, new() { Query = "other-channel" });
         // A partial first page is recorded like a complete one (SearchHistoryRecordingTests); the other outcomes are not.
         foreach (var outcome in Enum.GetValues<GatewayReadCompletedOutcome>().Where(x => x is not (GatewayReadCompletedOutcome.Success or GatewayReadCompletedOutcome.Partial)))
-            Publish(transport, browser, new() { Query = "failed" }, outcome: outcome);
-        Publish(transport, browser, new() { Query = "" }, outcome: GatewayReadCompletedOutcome.Invalid);
-        Publish(transport, browser, new() { Query = "(" }, outcome: GatewayReadCompletedOutcome.Invalid);
-        Publish(transport, browser, new() { Query = "continuation" }, firstPage: false);
-        Publish(transport, browser, new() { Query = "preview" }, preview: true);
+            Publish(transport, browser, stamp, new() { Query = "failed" }, outcome: outcome);
+        Publish(transport, browser, stamp, new() { Query = "" }, outcome: GatewayReadCompletedOutcome.Invalid);
+        Publish(transport, browser, stamp, new() { Query = "(" }, outcome: GatewayReadCompletedOutcome.Invalid);
+        Publish(transport, browser, stamp, new() { Query = "continuation" }, firstPage: false);
+        Publish(transport, browser, stamp, new() { Query = "preview" }, preview: true);
         foreach (var kind in new[] { GatewayReadCompletedKind.File, GatewayReadCompletedKind.FileSymbols, GatewayReadCompletedKind.DirectoryTree, GatewayReadCompletedKind.SourceChunks })
-            publisher.Publish(transport.Services.GetRequiredService<GatewayReadCompletedQueue>(), kind, browser, null, true, false,
+            publisher.Publish(transport.Services.GetRequiredService<GatewayReadCompletedQueue>(), kind, browser, stamp, null, true, false,
                     SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 1, TimeSpan.Zero, repositoryId: 1);
-        Publish(transport, browser, new() { Query = "disabled" }, history: SearchHistoryRecording.Disabled);
-        Publish(transport, browser with { Provenance = browser.Provenance with { RunId = Guid.NewGuid(), ToolInvocationId = Guid.NewGuid(), Channel = InvocationChannel.Ai } }, new() { Query = "run" });
+        Publish(transport, browser, stamp, new() { Query = "disabled" }, history: SearchHistoryRecording.Disabled);
+        Publish(transport, browser with { Provenance = browser.Provenance with { RunId = Guid.NewGuid(), ToolInvocationId = Guid.NewGuid(), Channel = InvocationChannel.Ai } }, stamp, new() { Query = "run" });
         await Drained(publisher); Assert.Equal(0, publisher.FailedBatches);
         Assert.Equal(0, publisher.DroppedEvents);
         var first = Assert.Single((await transport.LocalCatalog.InvokeAsync(new ListSearchHistoryRequest(), f.Authority, TestContext.Current.CancellationToken)).Entries);
         Assert.Equal("eligible", first.Query);
-        Publish(transport, browser, new() { Query = "eligible" }); await Drained(publisher);
+        Publish(transport, browser, stamp, new() { Query = "eligible" }); await Drained(publisher);
         var repeated = Assert.Single((await transport.RemoteCatalog.InvokeAsync(new ListSearchHistoryRequest(), f.Authority, TestContext.Current.CancellationToken)).Entries);
         Assert.Equal(first.EntryId, repeated.EntryId); Assert.True(repeated.LastSubmittedAt > first.LastSubmittedAt);
     }
@@ -108,9 +110,10 @@ public sealed class GatewayReadCompletedTests
         await using var f = await IdentityFixture.CreateAsync(); var gate = new BatchFault { Hold = true };
         await using var transport = await Start(f, gate, new()); var publisher = transport.Services.GetRequiredService<GatewayReadCompletedPublisher>();
         var authority = f.Authority with { TenantId = transition == "membership" ? f.OtherTenant : f.Tenant, Provenance = f.Authority.Provenance with { Channel = InvocationChannel.Browser } };
+        var stamp = await SearchHistoryTests.StampAsync(f, authority);
         try
         {
-            Publish(transport, authority, new() { Query = "queued" });
+            Publish(transport, authority, stamp, new() { Query = "queued" });
             await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             if (transition == "membership")
             {
@@ -137,13 +140,13 @@ public sealed class GatewayReadCompletedTests
         var input = new SearchHistoryInput { Query = "needle" };
         using var publisher = new GatewayReadCompletedPublisher(new(), NullLogger<GatewayReadCompletedPublisher>.Instance);
         var queue = new GatewayReadCompletedQueue();
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(0, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(1, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(2, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(2, publisher.DroppedEvents);
     }
 
@@ -156,11 +159,11 @@ public sealed class GatewayReadCompletedTests
         var input = new SearchHistoryInput { Query = "needle" }; var bytes = GatewayReadCompletedPublisher.EstimateBytes(authority, input);
         using var publisher = new GatewayReadCompletedPublisher(new() { MaximumRetainedBytes = bytes * 2 }, NullLogger<GatewayReadCompletedPublisher>.Instance);
         var closed = new GatewayReadCompletedQueue(); closed.Complete();
-        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(0, publisher.ReservedBytes); Assert.Equal(1, publisher.DroppedEvents);
         var queue = new GatewayReadCompletedQueue();
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
-            publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero))));
+            publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero))));
         Assert.Equal(bytes * 2, publisher.ReservedBytes); Assert.Equal(7, publisher.DroppedEvents);
         var queued = 0; while (queue.Reader.TryRead(out _)) queued++; Assert.Equal(2, queued);
     }
@@ -184,11 +187,11 @@ public sealed class GatewayReadCompletedTests
         });
         meter.Start();
         var closed = new GatewayReadCompletedQueue(); closed.Complete(); var queue = new GatewayReadCompletedQueue();
-        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
         Assert.Equal(0, publisher.ReservedBytes);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, input with { Query = new string('x', 16385) }, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Invalid, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input with { Query = new string('x', 16385) }, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Invalid, 0, TimeSpan.Zero);
         Assert.Equal(3, publisher.DroppedEvents); Assert.Equal(3, measurements.Count);
         foreach (var reason in new[] { "budget", "invalid", "publish_failed" }) Assert.Equal(1, measurements[reason]);
     }
@@ -218,12 +221,12 @@ public sealed class GatewayReadCompletedTests
         Assert.Equal(16L * 1024 * 1024, new GatewayReadCompletedOptions().MaximumRetainedBytes);
     }
 
-    private static void Publish(AccessTransport transport, InvocationAuthority authority, SearchHistoryInput input,
+    private static void Publish(AccessTransport transport, InvocationAuthority authority, AccessStamp access, SearchHistoryInput input,
         bool firstPage = true, bool preview = false, SearchHistoryRecording history = SearchHistoryRecording.ExplicitSubmission,
         GatewayReadCompletedOutcome outcome = GatewayReadCompletedOutcome.Success, GatewayReadCompletedKind kind = GatewayReadCompletedKind.Search)
     {
         transport.Services.GetRequiredService<GatewayReadCompletedPublisher>().Publish(transport.Services.GetRequiredService<GatewayReadCompletedQueue>(),
-            kind, authority, input, firstPage, preview, history, outcome, 1, TimeSpan.FromMilliseconds(1));
+            kind, authority, access, input, firstPage, preview, history, outcome, 1, TimeSpan.FromMilliseconds(1));
     }
     private static Task Drained(GatewayReadCompletedPublisher publisher) => Eventual.UntilAsync(() => Task.FromResult(publisher.ReservedBytes == 0), "activity reservation release");
     private static async Task<AccessTransport> Start(IdentityFixture f, BatchFault fault, DatabaseCommandCapture commands, long bytes = 16L * 1024 * 1024)

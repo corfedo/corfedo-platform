@@ -1,3 +1,4 @@
+using Corfedo.Contracts.Authorization;
 using Corfedo.Contracts.Configuration;
 using Corfedo.Contracts.Search;
 using System.Diagnostics.Metrics;
@@ -29,6 +30,8 @@ public sealed record GatewayReadCompleted
     public required GatewayReadCompletedKind Kind { get; init; }
     public required Guid ActorId { get; init; }
     public required Guid TenantId { get; init; }
+    // The actor's access episode at the read's admission; null for a read that was not admitted. Only a current episode records history.
+    public required AccessStamp? Access { get; init; }
     public required InvocationProvenance Provenance { get; init; }
     // The search text and scope a search read records in private history; null for other reads.
     public required SearchHistoryInput? Search { get; init; }
@@ -43,7 +46,8 @@ public sealed record GatewayReadCompleted
     public GatewaySearchScopeFeatures ScopeFeatures { get; init; }
     public required TimeSpan Duration { get; init; }
     internal GatewayReadCompletedPublisher.Reservation? Retention { get; init; }
-    public bool RecordsHistory => Search is not null && Kind == GatewayReadCompletedKind.Search && Provenance.Channel == InvocationChannel.Browser
+    public bool RecordsHistory => Search is not null && Access is { } access && access.TenantId == TenantId && access.ActorId == ActorId
+        && Kind == GatewayReadCompletedKind.Search && Provenance.Channel == InvocationChannel.Browser
         && Provenance.RunId is null && FirstPage && !Preview && History == SearchHistoryRecording.ExplicitSubmission
         && Outcome is GatewayReadCompletedOutcome.Success or GatewayReadCompletedOutcome.Partial;
     public override string ToString() => "GatewayReadCompleted";
@@ -82,7 +86,7 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
         + 8L * ((input?.Scope.RepositoryIds?.Count ?? 0) + (input?.Scope.ExcludedRepositoryIds.Count ?? 0))
         + 16L * (input?.Scope.ContextIds?.Count ?? 0));
 
-    public void Publish(GatewayReadCompletedQueue queue, GatewayReadCompletedKind kind, InvocationAuthority authority, SearchHistoryInput? input,
+    public void Publish(GatewayReadCompletedQueue queue, GatewayReadCompletedKind kind, InvocationAuthority authority, AccessStamp? access, SearchHistoryInput? input,
         bool firstPage, bool preview, SearchHistoryRecording history, GatewayReadCompletedOutcome outcome, long resultCount, TimeSpan duration,
         bool resultCountLowerBound = false, int repositoriesSearched = 0, GatewaySearchScopeFeatures scopeFeatures = GatewaySearchScopeFeatures.None, long? repositoryId = null)
     {
@@ -92,7 +96,8 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
         {
             authority.Validate();
             input?.Validate(recording: false);
-            if (kind == GatewayReadCompletedKind.Search && (input is null || repositoryId is not null)
+            if (access is not null && (access.TenantId != authority.TenantId || access.ActorId != authority.ActorId)
+                || kind == GatewayReadCompletedKind.Search && (input is null || repositoryId is not null)
                 || kind != GatewayReadCompletedKind.Search && input is not null
                 // Addressed reads carry the repository once its name resolved; a read rejected before that has none.
                 || ((kind is GatewayReadCompletedKind.File or GatewayReadCompletedKind.FileSymbols or GatewayReadCompletedKind.DirectoryTree
@@ -128,6 +133,7 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
                 Kind = kind,
                 ActorId = authority.ActorId,
                 TenantId = authority.TenantId,
+                Access = access,
                 Provenance = authority.Provenance with { },
                 Search = input is null ? null : input with { Scope = selection! with
                 {

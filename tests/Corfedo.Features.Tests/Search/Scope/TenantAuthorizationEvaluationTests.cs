@@ -91,7 +91,7 @@ public sealed class TenantAuthorizationEvaluationTests
 
     private static ProductAccess Member(Guid actor, RepositoryPermissions repository) => new()
     {
-        TenantId = Tenant, ActorId = actor, TenantName = "Tenant", AccessRevision = 1, SecurityRevision = 1,
+        TenantId = Tenant, ActorId = actor, TenantName = "Tenant", AccessRevision = 1, SecurityRevision = 1, MemberRevision = 1,
         TenantPermissions = TenantPermissions.None, RepositoryPermissions = repository
     };
 

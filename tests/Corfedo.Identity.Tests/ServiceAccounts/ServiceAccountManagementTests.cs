@@ -228,6 +228,7 @@ public sealed class ServiceAccountManagementTests
         await gateway.InvokeAsync(key with { Label = "Everything", RepositorySelection = ResourceKindSelection.All }, fixture.Authority, Ct);
     }
 
+    // Disabling and reactivating each start a new access episode of the membership, so work admitted before either stops.
     [Fact]
     public async Task Disabling_suspends_membership_revokes_all_keys_and_reactivation_restores_none()
     {
@@ -246,20 +247,27 @@ public sealed class ServiceAccountManagementTests
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/v1/connection", Ct)).StatusCode);
         var listed = Assert.Single((await gateway.InvokeAsync(new ListServiceAccountsRequest(), fixture.Authority, Ct)).ServiceAccounts);
         Assert.Equal(2, listed.KeyCount);
+        async Task<long> EpisodeAsync() { await using var db = fixture.TenantDb(); return (await db.Memberships.SingleAsync(x => x.ActorId == account.ActorId, Ct)).CredentialRevision; }
+        var episode = await EpisodeAsync();
         var disabled = (await gateway.InvokeAsync(Change(account) with { State = ServiceAccountState.Disabled }, fixture.Authority, Ct)).ServiceAccount;
         Assert.Equal(ServiceAccountState.Disabled, disabled.State);
+        Assert.Equal(episode + 1, await EpisodeAsync());
         foreach (var key in keys) { await AssertRevokedAsync(world, key); Assert.NotNull((await OAuthClient.AssertionAsync(tokenClient, key.ClientId, signing.Assertion(key.ClientId), proofKey: proof)).Error); }
         await api.WaitForFeedAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await reader.GetAsync("/api/v1/connection", Ct)).StatusCode);
         Assert.Equal(FailureCode.InvalidArgument, (await Assert.ThrowsAsync<OperationFailure>(() => ApiKeyWorld.CreateAsync(world, "Disabled", fixture.Tenant, signing, account.ActorId))).Code);
         var restored = (await gateway.InvokeAsync(Change(disabled) with { State = ServiceAccountState.Active }, fixture.Authority, Ct)).ServiceAccount;
         Assert.Equal(ServiceAccountState.Active, restored.State);
+        Assert.Equal(episode + 2, await EpisodeAsync());
+        // A change that keeps the state keeps the episode.
+        await gateway.InvokeAsync(Change(restored) with { Name = "Automation renamed" }, fixture.Authority, Ct);
+        Assert.Equal(episode + 2, await EpisodeAsync());
         foreach (var key in keys) { await AssertRevokedAsync(world, key); Assert.NotNull((await OAuthClient.AssertionAsync(tokenClient, key.ClientId, signing.Assertion(key.ClientId), proofKey: proof)).Error); }
         Assert.Equal(HttpStatusCode.Unauthorized, (await reader.GetAsync("/api/v1/connection", Ct)).StatusCode);
         await using var check = fixture.TenantDb();
         Assert.Equal(ActorState.Active, (await check.Actors.IgnoreQueryFilters([CorfedoQueryFilters.IdentityAccess]).SingleAsync(x => x.ActorId == account.ActorId, Ct)).State);
         Assert.Equal(MembershipState.Active, (await check.Memberships.SingleAsync(x => x.ActorId == account.ActorId, Ct)).State);
-        Assert.Equal(2, await check.AuditEvents.CountAsync(x => x.Action == "oauth.service_account.changed", Ct));
+        Assert.Equal(3, await check.AuditEvents.CountAsync(x => x.Action == "oauth.service_account.changed", Ct));
     }
 
     [Fact]

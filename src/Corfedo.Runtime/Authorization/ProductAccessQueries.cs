@@ -57,7 +57,7 @@ public static class ProductAccessQueries
             select new ProductAccess
             {
                 TenantId = actor.TenantId, ActorId = actor.ActorId, TenantName = actor.TenantName,
-                AccessRevision = actor.AccessRevision, SecurityRevision = actor.SecurityRevision,
+                AccessRevision = actor.AccessRevision, SecurityRevision = actor.SecurityRevision, MemberRevision = membership.CredentialRevision,
                 TenantPermissions = (TenantPermissions)(
                     (admin ? (long)administrator.Tenant : membership.Role == MembershipRole.Member ? (long)member.Tenant : 0L)
                     | ((long?)role.Tenant ?? 0L)),
@@ -309,7 +309,7 @@ public static class ProductAccessQueries
             select new ProductAccess
             {
                 TenantId = tenant.TenantId, ActorId = actor.ActorId, TenantName = tenant.Name,
-                AccessRevision = tenantAccess.Revision, SecurityRevision = actor.SecurityRevision,
+                AccessRevision = tenantAccess.Revision, SecurityRevision = actor.SecurityRevision, MemberRevision = membership.CredentialRevision,
                 TenantPermissions = (TenantPermissions)(
                     (admin ? (long)AdministratorRole.Tenant : membership.Role == MembershipRole.Member ? (long)MemberRole.Tenant : 0L)
                     | ((long?)role.Tenant ?? 0L)),
@@ -418,8 +418,13 @@ public sealed record ProductAccess
     public required string TenantName { get; init; }
     public required long AccessRevision { get; init; }
     public required long SecurityRevision { get; init; }
+    /// <summary>The membership's credential revision: the member's access episode (<see cref="AccessStamp"/>).</summary>
+    public required long MemberRevision { get; init; }
     public required TenantPermissions TenantPermissions { get; init; }
     public required RepositoryPermissions RepositoryPermissions { get; init; }
+
+    /// <summary>The access episode this access was evaluated in, for work that takes effect later.</summary>
+    public AccessStamp Stamp() => new() { TenantId = TenantId, ActorId = ActorId, MemberRevision = MemberRevision, SecurityRevision = SecurityRevision };
 }
 
 /// <summary>The conditions that withhold a membership's access; see <see cref="ProductAccessQueries.Conditions"/>.</summary>

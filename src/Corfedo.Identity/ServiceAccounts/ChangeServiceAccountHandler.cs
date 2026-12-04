@@ -67,6 +67,8 @@ public sealed class ChangeServiceAccountHandler(CorfedoDbContext db, IApplicatio
         profile.Description = request.Description;
         member.DisplayName = request.Name;
         profile.Revision = checked(profile.Revision + 1);
+        // Suspension and its lift each start a new access episode of the member: credentials and work admitted before them stop.
+        if (member.State != state) member.AdvanceCredentialRevision();
         member.State = state;
         if (member.State == MembershipState.Suspended)
             await ApiKeyProvisioning.RevokeActorKeysAsync(db, applications, revocation, caller.TenantId, profile.ActorId, source,

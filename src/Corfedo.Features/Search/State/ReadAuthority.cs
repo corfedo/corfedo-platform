@@ -12,6 +12,12 @@ public sealed class ReadAuthority(SnapshotStore<Guid, TenantAuthorization> autho
     RoutingStore routing, NodeStore nodes, ChangeFeedClock clock,
     Corfedo.Runtime.Execution.InvocationContext invocation, Corfedo.Runtime.Execution.OperationAccess operation)
 {
+    /// <summary>
+    /// The caller's access episode at the operation's first admission; null before it. Later admissions of the same operation, such as a
+    /// read's confirmation, keep it, so work the operation completes later is bound to the episode that admitted it.
+    /// </summary>
+    internal AccessStamp? Admitted { get; private set; }
+
     internal async Task<(ReadAuthorityView Authority, RepositoryEntitlements Permissions)> ReadPermittedAsync(
         CancellationToken ct, RepositoryPermissions required = RepositoryPermissions.CodeRead)
     {
@@ -21,6 +27,7 @@ public sealed class ReadAuthority(SnapshotStore<Guid, TenantAuthorization> autho
         var authorization = (await authorizations.GetAsync(caller.TenantId, ct))!;
         clock.RequireFresh();
         var (product, permitted) = authorization.Evaluate(caller, required);
+        Admitted ??= product.Stamp();
         operation.RecordRepositories(required);
         var routes = routing.Capture(product.TenantId);
         var now = clock.DatabaseNow;
@@ -49,6 +56,7 @@ public sealed class ReadAuthority(SnapshotStore<Guid, TenantAuthorization> autho
         var authorization = (await authorizations.GetAsync(caller.TenantId, ct))!;
         clock.RequireFresh();
         var (product, repositories) = authorization.List(caller, required, afterRepositoryId);
+        Admitted ??= product.Stamp();
         operation.RecordRepositories(required);
         // A listing shows the repositories present on their forge; one gone from it is still addressed by its ID.
         return (repositories.Where(x => !x.Repository.Gone).Take(count).ToArray(), routing.Capture(product.TenantId));
