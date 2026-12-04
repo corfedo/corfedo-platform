@@ -1014,6 +1014,7 @@
           "Corfedo.Runtime": "[0.0.2, )",
           "Corfedo.Troupe.Testing": "[0.4.0, 0.4.0]",
           "Grpc.AspNetCore.Server": "[2.84.0, )",
+          "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "Npgsql": "[10.0.3, )",
           "Testcontainers.PostgreSql": "[4.16.0, )"
         }
@@ -1239,6 +1240,12 @@
           "Microsoft.Extensions.AI.Abstractions": "10.11.0",
           "OpenAI": "2.14.0"
         }
+      },
+      "Microsoft.Extensions.TimeProvider.Testing": {
+        "type": "CentralTransitive",
+        "requested": "[10.11.1, )",
+        "resolved": "10.11.1",
+        "contentHash": "+ao8Sj5oSSANi3rM1JN0u/76bTE61Afxb2idMhlLjB84Z/bFArnUQeRrXOqzqaqj8bxqPQQUKXwv3jai+IN+GA=="
       },
       "Microsoft.Identity.Client": {
         "type": "CentralTransitive",

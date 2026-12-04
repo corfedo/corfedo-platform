@@ -8,6 +8,7 @@ using Corfedo.Runtime.Snapshots;
 using Corfedo.Testing.Changes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Corfedo.Runtime.Tests.Snapshots;
 
@@ -478,7 +479,7 @@ public sealed class SnapshotStoreTests
     [Fact]
     public async Task A_stale_feed_fails_before_and_after_a_load()
     {
-        var time = new ManualTime();
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var feed = new ChangeFeedOptions();
         var clock = FeedClocks.Fresh(feed, time);
         var source = new TestSource();
@@ -617,14 +618,6 @@ public sealed class SnapshotStoreTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             _entries.Enqueue((logLevel, state is IEnumerable<KeyValuePair<string, object?>> values
                 ? values.ToDictionary(x => x.Key, x => x.Value) : new Dictionary<string, object?>()));
-    }
-
-    private sealed class ManualTime : TimeProvider
-    {
-        private long _timestamp = 1;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
-        public void Advance(TimeSpan by) => Interlocked.Add(ref _timestamp, by.Ticks);
     }
 
     private sealed class MetricCapture : IDisposable

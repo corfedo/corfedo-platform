@@ -1,5 +1,5 @@
 using Corfedo.Features.Indexing.Artifacts;
-using Corfedo.Testing.Time;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Corfedo.Features.Tests.Indexing.Artifacts;
 
@@ -10,7 +10,7 @@ public sealed class ArtifactProgressTests
     [Fact]
     public async Task Sixty_second_stall_budget_cancels_while_byte_progress_can_exceed_total_duration()
     {
-        var time = new ManualTimers();
+        var time = new FakeTimeProvider();
         using var stalled = new ArtifactProgressBudget(CancellationToken.None, time);
         using var progressing = new ArtifactProgressBudget(CancellationToken.None, time);
         using var stallStream = new ArtifactProgressStream(new StorageStream(stall: true), stalled);
@@ -38,7 +38,7 @@ public sealed class ArtifactProgressTests
     public void Outer_cancellation_cancels_the_budget()
     {
         using var outer = new CancellationTokenSource();
-        using var budget = new ArtifactProgressBudget(outer.Token, new ManualTimers());
+        using var budget = new ArtifactProgressBudget(outer.Token, new FakeTimeProvider());
         outer.Cancel();
         Assert.True(budget.Token.IsCancellationRequested);
     }

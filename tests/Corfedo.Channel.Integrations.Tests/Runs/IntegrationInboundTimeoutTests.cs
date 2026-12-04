@@ -3,10 +3,10 @@ using Corfedo.Channel.Integrations.Slack.Inbound;
 using Corfedo.Channel.Integrations.Providers;
 using Corfedo.Testing.Processes;
 using Corfedo.Testing.Slack;
-using Corfedo.Testing.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using static Corfedo.Channel.Integrations.Tests.Runs.IntegrationInboundTests;
 
 namespace Corfedo.Channel.Integrations.Tests.Runs;
@@ -59,7 +59,7 @@ public sealed class IntegrationInboundTimeoutTests
         {
             var calls = slack.CallsTo("users.info").Count;
             slack.Inject("users.info", SlackFault.Delay(TimeSpan.FromMinutes(1)));
-            var timers = new ManualTimers();
+            var timers = new FakeTimeProvider(DateTimeOffset.UtcNow);
             var handler = ActivatorUtilities.CreateInstance<InboundRequestHandler>(host.Services, processLifetime, timers);
             var running = handler.AttemptAsync(request, lease, attempt, TimeSpan.FromMilliseconds(500), Ct);
             // The timeout expires only once the attempt waits for Slack, however long its work before the call takes.

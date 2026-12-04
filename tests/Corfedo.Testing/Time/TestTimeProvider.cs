@@ -1,6 +1,7 @@
 namespace Corfedo.Testing.Time;
 
-/// <summary>Controls business time per fixture. Monotonic time and timers still synchronize real network/background work.</summary>
+/// <summary>Controls business time per fixture. Monotonic time and timers still synchronize real network/background work.
+/// Unit tests that control timers and elapsed time as well use <c>FakeTimeProvider</c>.</summary>
 public sealed class TestTimeProvider : TimeProvider
 {
     private long _utcTicks;

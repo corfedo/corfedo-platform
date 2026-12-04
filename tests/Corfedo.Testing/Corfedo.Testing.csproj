@@ -4,5 +4,5 @@
     <ProjectReference Include="../../src/Corfedo.Runtime/Corfedo.Runtime.csproj" />
     <ProjectReference Include="../../src/Corfedo.Identity/Corfedo.Identity.csproj" />
   </ItemGroup>
-  <ItemGroup><PackageReference Include="Corfedo.Troupe.Testing" /><PackageReference Include="Grpc.AspNetCore.Server" /><PackageReference Include="Npgsql" /><PackageReference Include="Testcontainers.PostgreSql" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Corfedo.Troupe.Testing" /><PackageReference Include="Grpc.AspNetCore.Server" /><PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" /><PackageReference Include="Npgsql" /><PackageReference Include="Testcontainers.PostgreSql" /></ItemGroup>
 </Project>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Corfedo.Ai.Providers;
 using Corfedo.Ai.Providers.Connectivity;
 using Corfedo.Data.Entities.Ai;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Corfedo.Ai.Tests.Providers.Connectivity;
 
@@ -45,7 +46,7 @@ public sealed class AwsSignatureV4Tests
     [Fact]
     public async Task Provider_requests_are_signed_over_their_sent_path_and_buffered_body()
     {
-        var time = new FixedTime(new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero));
+        var time = new FakeTimeProvider(new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero));
         var key = new AiProviderAwsAccessKey { AccessKeyId = "AKIDEXAMPLE", SecretAccessKey = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" };
         var authenticator = ProviderAuthentication.ForModelCalls(new BedrockProviderSettings { Region = "eu-central-1" },
             AiProviderProtocolKind.OpenAiResponses, new() { Id = Guid.NewGuid(), Credential = key }, new EntraTokens(new ProviderHttp(new HttpClientHandler()), new ProviderEgress()),
@@ -91,10 +92,5 @@ public sealed class AwsSignatureV4Tests
             }
         }
         return (method, target, headers, string.Join('\n', lines.Skip(index + 1)));
-    }
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

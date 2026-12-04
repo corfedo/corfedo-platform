@@ -1,6 +1,7 @@
 using Corfedo.Contracts.Execution;
 using Grpc.Core;
 using Corfedo.Features.Search.Engine;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Corfedo.Features.Tests.Search.Engine;
 
@@ -39,11 +40,11 @@ public sealed class ReplicaSelectorTests
     [Fact]
     public void Suppression_and_half_open_probe_are_bounded_and_exclusive()
     {
-        var clock = new Clock(); var selector = new ReplicaSelector(clock); var node = Node("failed");
+        var clock = new FakeTimeProvider(); var selector = new ReplicaSelector(clock); var node = Node("failed");
         Fail(selector, node); Assert.Equal(0, selector.Load(node)); Fail(selector, node); Assert.Equal(0, selector.Load(node)); Fail(selector, node);
         Assert.Null(selector.Load(node)); Assert.Null(selector.Acquire([node]));
-        clock.Elapsed = ReplicaSelector.Suppression - TimeSpan.FromTicks(1); Assert.Null(selector.Acquire([node]));
-        clock.Elapsed = ReplicaSelector.Suppression;
+        clock.Advance(ReplicaSelector.Suppression - TimeSpan.FromTicks(1)); Assert.Null(selector.Acquire([node]));
+        clock.Advance(TimeSpan.FromTicks(1));
         using var probe = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node]));
         Assert.Null(selector.Load(node)); Assert.Null(selector.Acquire([node]));
         probe.Succeeded(true); Assert.Equal(0, selector.Load(node));
@@ -54,10 +55,10 @@ public sealed class ReplicaSelectorTests
     [Fact]
     public void Probe_failure_and_cancellation_preserve_transport_evidence()
     {
-        var clock = new Clock(); var selector = new ReplicaSelector(clock); var node = Node("probe"); Suppress(selector, node);
-        clock.Elapsed = ReplicaSelector.Suppression;
+        var clock = new FakeTimeProvider(); var selector = new ReplicaSelector(clock); var node = Node("probe"); Suppress(selector, node);
+        clock.Advance(ReplicaSelector.Suppression);
         using (var probe = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node]))) probe.Failed(TransportFailure());
-        Assert.Null(selector.Acquire([node])); clock.Elapsed += ReplicaSelector.Suppression;
+        Assert.Null(selector.Acquire([node])); clock.Advance(ReplicaSelector.Suppression);
         using (var cancelled = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node]))) cancelled.Dispose();
         using var next = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node]));
         Assert.Null(selector.Acquire([node])); next.Succeeded(false);
@@ -122,8 +123,8 @@ public sealed class ReplicaSelectorTests
     [Fact]
     public async Task Concurrent_half_open_admission_grants_one_probe()
     {
-        var clock = new Clock(); var selector = new ReplicaSelector(clock); var node = Node("concurrent"); Suppress(selector, node);
-        clock.Elapsed = ReplicaSelector.Suppression;
+        var clock = new FakeTimeProvider(); var selector = new ReplicaSelector(clock); var node = Node("concurrent"); Suppress(selector, node);
+        clock.Advance(ReplicaSelector.Suppression);
         var leases = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => selector.Acquire([node]))));
         var probe = Assert.Single(leases, x => x is not null); probe!.Dispose();
         using var next = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node])); Assert.Null(selector.Acquire([node]));
@@ -149,10 +150,4 @@ public sealed class ReplicaSelectorTests
     { using var call = Assert.IsType<ReplicaSelector.Lease>(selector.Acquire([node])); call.Failed(TransportFailure()); }
     private static void Suppress(ReplicaSelector selector, EngineReadNode node)
     { for (var i = 0; i < ReplicaSelector.FailureThreshold; i++) Fail(selector, node); }
-    private sealed class Clock : TimeProvider
-    {
-        public TimeSpan Elapsed { get; set; }
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Elapsed.Ticks;
-    }
 }

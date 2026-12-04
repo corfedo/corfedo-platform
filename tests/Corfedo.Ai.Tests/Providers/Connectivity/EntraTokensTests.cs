@@ -3,6 +3,7 @@ using System.Text;
 using Corfedo.Ai.Providers;
 using Corfedo.Ai.Providers.Connectivity;
 using Corfedo.Data.Entities.Ai;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Corfedo.Ai.Tests.Providers.Connectivity;
 
@@ -20,14 +21,14 @@ public sealed class EntraTokensTests
     {
         var issued = 0;
         var tokens = Tokens(new TokenEndpoint(() => $$"""{"token_type":"Bearer","expires_in":3600,"access_token":"token-{{++issued}}"}"""));
-        var time = new MovableTime(new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero));
+        var time = new FakeTimeProvider(new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero));
         var credential = Guid.NewGuid();
         const string scope = "https://ai.azure.com/.default";
 
         Assert.Equal("token-1", await tokens.GetAsync(credential, Principal, scope, time, Ct));
-        time.Now += TimeSpan.FromMinutes(54);
+        time.Advance(TimeSpan.FromMinutes(54));
         Assert.Equal("token-1", await tokens.GetAsync(credential, Principal, scope, time, Ct));
-        time.Now += TimeSpan.FromMinutes(2);
+        time.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal("token-2", await tokens.GetAsync(credential, Principal, scope, time, Ct));
         Assert.Equal("token-3", await tokens.GetAsync(Guid.NewGuid(), Principal, scope, time, Ct));
     }
@@ -70,11 +71,5 @@ public sealed class EntraTokensTests
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") }
                 : new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("""{"error":"invalid_client"}""", Encoding.UTF8, "application/json") });
         }
-    }
-
-    private sealed class MovableTime(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 }
