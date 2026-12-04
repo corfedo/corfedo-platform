@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 const trail = (
   <Link to="/settings/integrations" className="hover:underline">
@@ -63,15 +64,17 @@ export function TeamsAppPage({ appId }: { appId: string }) {
   const scope = useSecurityScope();
   const query = useQuery(teamsAppQuery(scope, appId));
   if (query.isPending) return loading;
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound title="Teams app not found" action={<Link to="/settings/integrations">All integrations</Link>}>
+        It doesn’t exist in this workspace.
+      </NotFound>
+    );
   if (query.isError)
     return (
       <>
         <PageTitle title="Teams app" trail={trail} />
-        {query.error instanceof BrowserError && query.error.status === 404 ? (
-          <p className="text-muted-foreground">This Teams app does not exist.</p>
-        ) : (
-          <Failure error={query.error} retry={() => void query.refetch()} />
-        )}
+        <Failure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return <TeamsApp app={query.data} />;

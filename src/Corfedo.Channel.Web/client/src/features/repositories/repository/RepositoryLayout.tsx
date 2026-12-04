@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, Navigate, notFound, Outlet, useMatch, useMatches, useParams, type LinkProps } from '@tanstack/react-router';
+import { Link, Navigate, Outlet, useMatch, useMatches, useParams, type LinkProps } from '@tanstack/react-router';
 import type { BrowserRepositoryName } from '../../../api/generated';
 import { BrowserError } from '../../../api/http';
 import { ChevronLeftIcon, SettingsIcon } from 'lucide-react';
@@ -15,6 +15,7 @@ import { RepositoryContext } from './context';
 import { RepositoryHeader, useRepositoryRead } from './header';
 import { ActionSkeleton, FactsLineSkeleton, OverviewSkeleton, TabsSkeleton } from './skeleton';
 import { RepositoryTabs } from './tabs';
+import { NotFound } from '../../../components/corfedo/NotFound';
 
 /**
  * The shared repository page: the repository header and route tabs. Only built tabs
@@ -54,7 +55,12 @@ export function RepositoryLayout() {
   const access = !!useMatch({ from: '/workspace/repositories/$repository/access', shouldThrow: false });
   const settingsTab = !!useMatch({ from: '/workspace/repositories/$repository/settings', shouldThrow: false });
   const frame = cn('w-full px-6 py-6 max-sm:px-4', !code && 'mx-auto max-w-7xl');
-  if (lookup.error instanceof BrowserError && lookup.error.status === 404) throw notFound();
+  if (missing(lookup.error) || missing(result.error))
+    return (
+      <NotFound title="Repository not found" action={<Link to="/repositories">All repositories</Link>}>
+        It doesn’t exist in this workspace, or you don’t have access to it.
+      </NotFound>
+    );
   if (lookup.data && !lookup.data.repository) {
     const candidates = lookup.data.candidates;
     // A canonical name that repeats opens its repository by ID.
@@ -134,6 +140,8 @@ export function RepositoryLayout() {
     </div>
   );
 }
+
+const missing = (error: unknown) => error instanceof BrowserError && error.status === 404;
 
 // The open tab, its params and search with another `repository` param.
 function useAddress() {

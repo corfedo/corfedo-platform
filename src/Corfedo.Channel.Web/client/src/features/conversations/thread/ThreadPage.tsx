@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { ArrowDownIcon, EllipsisIcon, FilesIcon } from 'lucide-react';
 import type { BrowserConversation, BrowserConversationMessage } from '../../../api/generated';
 import { BrowserError } from '../../../api/http';
 import { useSecurityScope } from '../../../app/context';
 import { useHandoff, type SentHandoff } from '../../../app/handoff';
-import { Failure, Loading, PageTitle } from '../../../components/Primitives';
+import { Failure, Loading } from '../../../components/Primitives';
 import { ContextChip, sentReference, type ContextReference } from '../../../components/corfedo/Context';
 import { useAskHandler } from '../../../components/corfedo/AskCorfedo';
 import { PreviewHost, usePreview } from '../../../components/corfedo/PreviewHost';
@@ -39,6 +39,7 @@ import { fileOf, sourcesRunOf, sourcesToken } from '../url';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { NotFound } from '../../../components/corfedo/NotFound';
 
 /** The space kept above a sent message scrolled to the top, and below the column's last item. */
 const sentMessageMargin = 16,
@@ -65,14 +66,16 @@ export function ThreadPage({ options = {} }: { options?: ThreadOptions }) {
   const sent = handed?.conversationId === threadId ? handed : undefined;
   const reveal = useReveal(thread.isPending && !sent, threadId);
   if (thread.isPending) return sent ? <SentThread key={threadId} sent={sent} /> : <LoadingThread />;
+  if (thread.error instanceof BrowserError && thread.error.status === 404)
+    return (
+      <NotFound title="Conversation not found" action={<Link to="/">New conversation</Link>}>
+        It was deleted, or it belongs to someone else.
+      </NotFound>
+    );
   if (thread.isError)
     return (
       <div className="mx-auto grid w-full max-w-3xl gap-4 px-6 py-12">
-        {thread.error instanceof BrowserError && thread.error.status === 404 ? (
-          <PageTitle title="Conversation not found">It was deleted, or it belongs to someone else.</PageTitle>
-        ) : (
-          <Failure error={thread.error} retry={() => void thread.refetch()} />
-        )}
+        <Failure error={thread.error} retry={() => void thread.refetch()} />
       </div>
     );
   return (

@@ -68,6 +68,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { repositoryParam } from '../repositories/address';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 const trail = (
   <Link to="/settings/integrations" className="hover:underline">
@@ -94,15 +95,17 @@ export function IntegrationPage({ integrationId }: { integrationId: string }) {
         <Loading>Loading integration…</Loading>
       </>
     );
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound title="Integration not found" action={<Link to="/settings/integrations">All integrations</Link>}>
+        It doesn’t exist in this workspace.
+      </NotFound>
+    );
   if (query.isError)
     return (
       <>
         <PageTitle title="Integration" trail={trail} />
-        {query.error instanceof BrowserError && query.error.status === 404 ? (
-          <p className="text-muted-foreground">This integration does not exist.</p>
-        ) : (
-          <Failure error={query.error} retry={() => void query.refetch()} />
-        )}
+        <Failure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return <Integration entry={query.data} />;

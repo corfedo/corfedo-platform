@@ -37,6 +37,7 @@ import { integrationKeys, integrationsQuery, refreshIntegrations, teamsAppQuery,
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 const teamsTrail = (
   <Link to="/settings/integrations" className="hover:underline">
@@ -508,15 +509,17 @@ export function TeamsBindingPage({ requestId }: { requestId: string }) {
         <Loading>Loading approval request…</Loading>
       </>
     );
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound title="Approval request not found" action={<Link to="/settings/integrations">All integrations</Link>}>
+        It doesn’t exist in this workspace.
+      </NotFound>
+    );
   if (query.isError)
     return (
       <>
         <PageTitle title="Approval request" trail={teamsTrail} />
-        {query.error instanceof BrowserError && query.error.status === 404 ? (
-          <p className="text-muted-foreground">This approval request does not exist.</p>
-        ) : (
-          <Failure error={query.error} retry={() => void query.refetch()} />
-        )}
+        <Failure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return <BindingRequest binding={query.data} finishing={finishing} />;

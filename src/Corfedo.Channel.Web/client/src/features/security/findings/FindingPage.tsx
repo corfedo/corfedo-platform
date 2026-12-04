@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, notFound, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
@@ -66,6 +66,7 @@ import { ReferencePreviewHost } from '../../references/ReferencePreview';
 import { repositoryParam } from '../../repositories/address';
 import { AdvisoryFacts, Facts, References } from '../advisories/AdvisoryFacts';
 import { TriageItems, TriageState, useTriage } from './Triage';
+import { NotFound } from '../../../components/corfedo/NotFound';
 
 function FixText({ finding }: { finding: BrowserSecurityFinding }) {
   const advice = fixAdvice(finding.fixedVersions, finding.advisory.classification);
@@ -278,20 +279,12 @@ function FindingMeta({ detail }: { detail: BrowserSecurityFindingDetail }) {
   );
 }
 
-/** Loads a finding; a missing finding is the not-found page. */
-function useFinding(key: FindingKey) {
-  const scope = useSecurityScope();
-  const query = useQuery(findingQuery(scope, key));
-  if (query.error instanceof BrowserError && query.error.status === 404) throw notFound();
-  return query;
-}
-
 export function FindingPage() {
   const scope = useSecurityScope();
   const key = useParams({ from: '/workspace/security/findings/$repositoryId/$findingId' });
   const search = useSearch({ from: '/workspace/security/findings/$repositoryId/$findingId' }) as DetailSearch;
   const preview = usePreview(search.preview);
-  const query = useFinding(key);
+  const query = useQuery(findingQuery(scope, key));
   const advisory = useQuery({ ...advisoryQuery(scope, query.data?.finding.advisory.advisoryId ?? ''), enabled: !!query.data });
   const triage = useTriage(key, query);
   const trail = (
@@ -299,6 +292,19 @@ export function FindingPage() {
       Findings
     </Link>
   );
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound
+        title="Finding not found"
+        action={
+          <Link to="/security/findings" search={{}}>
+            All findings
+          </Link>
+        }
+      >
+        It doesn’t exist in this workspace, or you don’t have access to it.
+      </NotFound>
+    );
   if (!query.data)
     return (
       <div className={cn(page, 'max-w-5xl')}>

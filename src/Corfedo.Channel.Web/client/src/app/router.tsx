@@ -26,6 +26,7 @@ import { AppSidebar, sidebarBounds } from './shell/AppSidebar';
 import { usePanelWidth } from '../components/corfedo/ResizeHandle';
 import { AskScope } from '../components/corfedo/AskCorfedo';
 import { PageFrame } from '../components/corfedo/PageFrame';
+import { NotFound } from '../components/corfedo/NotFound';
 import { Brand, Failure, Loading, PageTitle } from '../components/Primitives';
 import { RotateCwIcon } from 'lucide-react';
 import { codeSearch as codeBrowserSearch } from '../features/repositories/code/url';
@@ -93,14 +94,7 @@ const pages: AsyncRouteComponent<unknown>[] = [];
 const root = createRootRouteWithContext<RouterContext>()({
   component: Shell,
   errorComponent: ({ error }) => <RootError error={error} />,
-  notFoundComponent: () => (
-    <RootPage>
-      <PageTitle title="Page not found">The page does not exist in this workspace, or you do not have access to it.</PageTitle>
-      <Button asChild variant="outline">
-        <Link to="/">Return home</Link>
-      </Button>
-    </RootPage>
-  ),
+  // The root has no not-found page, so a route that rejects its parameters shows the router's default one in its parent layout.
 });
 // Pages for a signed-in actor without a membership in this host's workspace share a simple layout without the workspace sidebar.
 const standalone = createRoute({ getParentRoute: () => root, id: 'standalone', component: StandaloneLayout });
@@ -195,6 +189,8 @@ const tenant = createRoute({
     </Page>
   ),
 });
+// An address no other workspace route matches is not found inside the workspace layout, which keeps the sidebar.
+const unknownPage = createRoute({ getParentRoute: () => tenant, path: '$', component: PageNotFound });
 // The conversation is the tenant landing.
 const landing = createRoute({
   getParentRoute: () => tenant,
@@ -328,12 +324,9 @@ const setupSignIn = createRoute({
     },
   },
   notFoundComponent: () => (
-    <>
-      <PageTitle title="Page not found">This setup page does not exist.</PageTitle>
-      <Button asChild variant="outline">
-        <Link to="/settings/sign-in/new">Add connection</Link>
-      </Button>
-    </>
+    <NotFound title="Page not found" action={<Link to="/settings/sign-in/new">Add connection</Link>}>
+      This link names a sign-in type that isn’t available.
+    </NotFound>
   ),
   component: lazyPage(signInPages, 'SetupSignIn'),
 });
@@ -412,12 +405,9 @@ const setupAiProvider = createRoute({
     },
   },
   notFoundComponent: () => (
-    <>
-      <PageTitle title="Page not found">This setup page does not exist.</PageTitle>
-      <Button asChild variant="outline">
-        <Link to="/settings/ai/providers/new">Add provider</Link>
-      </Button>
-    </>
+    <NotFound title="Page not found" action={<Link to="/settings/ai/providers/new">Add provider</Link>}>
+      This link names an AI provider that isn’t available.
+    </NotFound>
   ),
   component: lazyPage(aiPages, 'SetupProvider'),
 });
@@ -556,12 +546,9 @@ const setupSource = createRoute({
     },
   },
   notFoundComponent: () => (
-    <>
-      <PageTitle title="Page not found">This setup page does not exist.</PageTitle>
-      <Button asChild variant="outline">
-        <Link to="/settings/sources/new">Add connection</Link>
-      </Button>
-    </>
+    <NotFound title="Page not found" action={<Link to="/settings/sources/new">Add connection</Link>}>
+      This link names a connection type that isn’t available.
+    </NotFound>
   ),
   component: lazyPage(sourcePages, 'Setup'),
 });
@@ -936,7 +923,15 @@ function RootError({ error }: { error: unknown }) {
 function Page({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-5xl px-6 pt-11 pb-6 max-sm:px-4 max-sm:pt-6">{children}</div>;
 }
-/** A page the root renders in place of every layout (not found, errors); it provides the main landmark the layouts otherwise do. */
+/** The not-found page of an address no route matches, or whose route rejects its parameters and has no not-found page of its own. */
+function PageNotFound() {
+  return (
+    <NotFound title="Page not found" action={<Link to="/">Go home</Link>}>
+      This page doesn’t exist in this workspace, or you don’t have access to it.
+    </NotFound>
+  );
+}
+/** A page the root renders in place of every layout (errors); it provides the main landmark the layouts otherwise do. */
 function RootPage({ children }: { children: ReactNode }) {
   return (
     <main id="main" tabIndex={-1} className="outline-none">
@@ -1140,6 +1135,7 @@ const routeTree = root.addChildren([
     agentRuns,
     agentRunTrace,
     ...previewRoutes,
+    unknownPage,
   ]),
 ]);
 export function appRouter(context: RouterContext) {
@@ -1150,6 +1146,7 @@ export function appRouter(context: RouterContext) {
     rewrite: repositoryRewrite,
     defaultPreload: false,
     defaultErrorComponent: PageError,
+    defaultNotFoundComponent: PageNotFound,
     defaultPendingMs: 0,
     defaultPendingMinMs: 0,
     scrollToTopSelectors: ['#main'],

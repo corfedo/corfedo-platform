@@ -43,6 +43,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 type Mode = 'all' | 'owner' | 'list';
 const modeOf = (rule?: BrowserDiscoveryRule): Mode =>
@@ -95,10 +96,16 @@ export function RulePage({ connectionId, ruleId }: { connectionId: string; ruleI
     );
   if (ruleId && !rule)
     return (
-      <>
-        <PageTitle title="Rule not found" trail={trail} />
-        <p className="text-muted-foreground">This rule does not exist or was deleted.</p>
-      </>
+      <NotFound
+        title="Rule not found"
+        action={
+          <Link to="/settings/sources/$connectionId" params={{ connectionId }}>
+            Back to {connection.data.name}
+          </Link>
+        }
+      >
+        It doesn’t exist or was deleted.
+      </NotFound>
     );
   return <Rule key={ruleId ?? 'new'} connection={connection.data} rule={rule} entries={entries.data} title={title} trail={trail} />;
 }

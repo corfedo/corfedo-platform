@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, notFound, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ChevronRightIcon, PackageIcon, ShieldAlertIcon } from 'lucide-react';
 import type {
   BrowserAdvisoryHeading,
@@ -35,6 +35,7 @@ import { ecosystemValues, type PackageSearch, type PackagesSearch } from '../sea
 import { ReferencePreviewHost } from '../../references/ReferencePreview';
 import { affectedVersionsText, affecting, shortVersion, upgradeText, versionEntries, type VersionEntry } from './model';
 import { PackageRepositories } from './PackageRepositories';
+import { NotFound } from '../../../components/corfedo/NotFound';
 
 const page = 'mx-auto w-full max-w-7xl px-6 pt-11 pb-6 max-sm:px-4 max-sm:pt-6';
 const filterKeys = ['ecosystem', 'findings'] as const;
@@ -207,13 +208,23 @@ const directoryColumns: Column<BrowserPackageDirectoryRow>[] = [
  * line says so and the advisory columns and sections are left out.
  */
 export function PackagePage() {
+  const { packageId } = useParams({ from: '/workspace/security/packages/$packageId' });
+  const key = parsePackageToken(packageId);
+  return key ? (
+    <Package packageKey={key} />
+  ) : (
+    <NotFound title="Package not found" action={<Link to="/security/packages">All packages</Link>}>
+      This link doesn’t point to a package.
+    </NotFound>
+  );
+}
+
+function Package({ packageKey: key }: { packageKey: PackageKey }) {
   const scope = useSecurityScope();
   const navigate = useNavigate({ from: '/security/packages/$packageId' });
   const { packageId } = useParams({ from: '/workspace/security/packages/$packageId' });
   const search = useSearch({ from: '/workspace/security/packages/$packageId' }) as PackageSearch;
   const preview = usePreview(search.preview);
-  const key = parsePackageToken(packageId);
-  if (!key) throw notFound();
   const usage = useQuery(usageQuery(scope, key));
   const findings = useQuery(packageFindingsQuery(scope, key));
   const trail = (

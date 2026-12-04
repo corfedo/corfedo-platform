@@ -30,6 +30,7 @@ import { slack } from './providers/slack';
 import { integrationKeys, refreshIntegrations, slackAppQuery } from './queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 const trail = (
   <Link to="/settings/integrations" className="hover:underline">
@@ -65,15 +66,17 @@ export function SlackAppPage({ appId }: { appId: string }) {
     return () => clearTimeout(timer);
   }, [checking]);
   if (query.isPending) return loading;
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound title="Slack app not found" action={<Link to="/settings/integrations">All integrations</Link>}>
+        It doesn’t exist in this workspace.
+      </NotFound>
+    );
   if (query.isError)
     return (
       <>
         <PageTitle title="Slack app" trail={trail} />
-        {query.error instanceof BrowserError && query.error.status === 404 ? (
-          <p className="text-muted-foreground">This Slack app does not exist.</p>
-        ) : (
-          <Failure error={query.error} retry={() => void query.refetch()} />
-        )}
+        <Failure error={query.error} retry={() => void query.refetch()} />
       </>
     );
   return (

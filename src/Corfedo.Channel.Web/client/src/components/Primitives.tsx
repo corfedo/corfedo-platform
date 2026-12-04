@@ -116,6 +116,14 @@ export function IconTile({ children }: PropsWithChildren) {
   );
 }
 
+/** Sets the document title to `<page> · <tenant> · Corfedo`. */
+export function useDocumentTitle(page: string) {
+  const tenant = useContext(ScopeContext)?.tenant?.name;
+  useEffect(() => {
+    document.title = [page, tenant, 'Corfedo'].filter(Boolean).join(' · ');
+  }, [page, tenant]);
+}
+
 /**
  * The page header: an optional breadcrumb link to the parent, the `h1`, at most one sentence of description and the
  * page actions aligned right. The document title is `<page> · <tenant> · Corfedo`, where `page` defaults to the heading.
@@ -131,10 +139,7 @@ export function PageTitle({
   badges,
   children,
 }: PropsWithChildren<{ title: string; page?: string; trail?: ReactNode; actions?: ReactNode; icon?: ReactNode; badges?: ReactNode }>) {
-  const tenant = useContext(ScopeContext)?.tenant?.name;
-  useEffect(() => {
-    document.title = [page ?? title, tenant, 'Corfedo'].filter(Boolean).join(' · ');
-  }, [page, title, tenant]);
+  useDocumentTitle(page ?? title);
   const heading = (
     <h1 tabIndex={-1} className="text-2xl font-semibold tracking-[-0.01em] text-balance">
       {title}

@@ -58,6 +58,7 @@ import { useNow } from './useNow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { NotFound } from '../../components/corfedo/NotFound';
 
 /** A running trace refetches its structure at this interval until the run ends. */
 const refreshMs = 2_000;
@@ -111,19 +112,22 @@ function Trace({
   const scroller = useRef<HTMLDivElement>(null);
 
   const page = 'w-full px-6 pt-11 pb-12 max-sm:px-4 max-sm:pt-6';
-  if (!trace.data || !tree) {
-    const missing = trace.error instanceof BrowserError && trace.error.status === 404;
+  if (trace.error instanceof BrowserError && trace.error.status === 404)
+    return (
+      <NotFound
+        title="Trace not found"
+        action={list === 'mine' ? <Link to="/traces">AI traces</Link> : <Link to="/settings/traces">AI traces</Link>}
+      >
+        It doesn’t exist, or you don’t have access to it.
+      </NotFound>
+    );
+  if (!trace.data || !tree)
     return (
       <div className={cn(page, 'mx-auto max-w-7xl')}>
-        <PageTitle title={missing ? 'Trace not found' : 'Trace'} trail={<RunsLink runId={runId} list={list} />} />
-        {missing ? (
-          <p className="text-muted-foreground">This trace does not exist, or you do not have access to it.</p>
-        ) : (
-          <QueryState query={trace} loading="Loading trace…" />
-        )}
+        <PageTitle title="Trace" trail={<RunsLink runId={runId} list={list} />} />
+        <QueryState query={trace} loading="Loading trace…" />
       </div>
     );
-  }
   const run = trace.data.run;
   const start = Date.parse(run.createdAt);
   const end = run.completedAt ? Date.parse(run.completedAt) : now;

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, notFound, useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { ArrowUpRightIcon, ChevronRightIcon, ExternalLinkIcon, PackageIcon, ShieldAlertIcon } from 'lucide-react';
 import type { BrowserAdvisory } from '../../../api/generated';
 import { BrowserError } from '../../../api/http';
@@ -37,6 +37,7 @@ import {
   rowList,
 } from '../parts';
 import { AdvisoryFacts, References } from './AdvisoryFacts';
+import { NotFound } from '../../../components/corfedo/NotFound';
 
 /** The advisory's first publication and latest modification over its members. */
 function advisoryDates(advisory: BrowserAdvisory) {
@@ -215,7 +216,19 @@ export function AdvisoryPreview({ id, onBack, onClose }: { id: string } & PanelC
 export function AdvisoryPage() {
   const { advisoryId } = useParams({ from: '/workspace/security/advisories/$advisoryId' });
   const query = useAdvisory(advisoryId);
-  if (query.error instanceof BrowserError && query.error.status === 404) throw notFound();
+  if (query.error instanceof BrowserError && query.error.status === 404)
+    return (
+      <NotFound
+        title="Advisory not found"
+        action={
+          <Link to="/security/advisories" search={{}}>
+            All advisories
+          </Link>
+        }
+      >
+        There’s no advisory with this ID.
+      </NotFound>
+    );
   const trail = (
     <Link to="/security/advisories" search={{}} className="hover:underline">
       Advisories
