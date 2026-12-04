@@ -14,9 +14,11 @@ public static class AccessStamps
 {
     /// <summary>
     /// The current stamps among <paramref name="stamps"/>. Call inside the transaction of the effect after locking the
-    /// <c>identity.tenant_access</c> row of every stamped workspace <c>FOR SHARE</c>, and keep the transaction until the effect commits:
-    /// the writers that restrict, lift, remove or restore a member's access hold that row <c>FOR UPDATE</c>, so each one either commits
-    /// before this read or waits for the effect. A context bound to no workspace reads each stamp's workspace by explicit predicates.
+    /// <c>identity.tenant_access</c> row of every stamped workspace <c>FOR SHARE</c>, then every stamped actor's
+    /// <c>identity.actors</c> row <c>FOR SHARE</c> or stronger, and keep the transaction until the effect commits. The writers that
+    /// restrict, lift, remove or restore a member's access hold the workspace's row <c>FOR UPDATE</c>, and the writers of the actor's
+    /// security revision update the actor's row, so each one either commits before this read or waits for the effect. A context bound
+    /// to no workspace reads each stamp's workspace by explicit predicates.
     /// </summary>
     public static async Task<IReadOnlySet<AccessStamp>> CurrentAsync(CorfedoDbContext db, IEnumerable<AccessStamp> stamps,
         CancellationToken cancellationToken)

@@ -25,7 +25,7 @@ public sealed class RecordGatewayReadCompletedHandler(CorfedoDbContext db) : IOp
         var actors = recorded.Select(x => x.ActorId).Distinct().Order().ToArray();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // One batch locks all tenant fences first, then all actors, in database identity order. No external work retains these locks.
-        // The tenant fences order the batch against every change of a member's access, which holds its fence FOR UPDATE.
+        // The tenant fences and actor rows order the batch against every change of a member's access episode (AccessStamps.CurrentAsync).
         await db.AcrossTenants(db.TenantAccessStates.FromSqlInterpolated($"""
                 SELECT * FROM identity.tenant_access WHERE "TenantId" = ANY({tenants}) ORDER BY "TenantId" FOR SHARE
                 """))

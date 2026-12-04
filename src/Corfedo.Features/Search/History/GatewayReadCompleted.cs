@@ -96,8 +96,7 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
         {
             authority.Validate();
             input?.Validate(recording: false);
-            if (access is not null && (access.TenantId != authority.TenantId || access.ActorId != authority.ActorId)
-                || kind == GatewayReadCompletedKind.Search && (input is null || repositoryId is not null)
+            if (kind == GatewayReadCompletedKind.Search && (input is null || repositoryId is not null)
                 || kind != GatewayReadCompletedKind.Search && input is not null
                 // Addressed reads carry the repository once its name resolved; a read rejected before that has none.
                 || ((kind is GatewayReadCompletedKind.File or GatewayReadCompletedKind.FileSymbols or GatewayReadCompletedKind.DirectoryTree
