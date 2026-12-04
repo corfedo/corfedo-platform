@@ -188,7 +188,7 @@ export function ConnectHome() {
               </SetupStep>
               <SetupStep number={3} title="Try it">
                 <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-                  Ask your client: “{tryPrompt}”<CopyButton text={tryPrompt} />
+                  Ask your coding agent: “{tryPrompt}”<CopyButton text={tryPrompt} />
                 </p>
               </SetupStep>
               {configuration.skill && (
