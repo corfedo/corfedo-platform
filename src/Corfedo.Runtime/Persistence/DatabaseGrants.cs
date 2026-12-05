@@ -101,11 +101,17 @@ public static partial class DatabaseGrants
     /// </summary>
     public static async Task ApplyAsync(DatabaseLogin login, IEnumerable<(GrantSet Set, string Role)> grants, CancellationToken cancellationToken)
     {
+        await using var dataSource = DatabasePools.Unpooled(login);
+        await ApplyOverAsync(dataSource, grants, cancellationToken);
+    }
+
+    /// <summary>The grants of <see cref="ApplyAsync"/> over connections of <paramref name="dataSource"/>.</summary>
+    internal static async Task ApplyOverAsync(NpgsqlDataSource dataSource, IEnumerable<(GrantSet Set, string Role)> grants, CancellationToken cancellationToken)
+    {
         grants = grants.ToArray();
         var sql = string.Concat(grants.Select(x => x.Role).Distinct(StringComparer.Ordinal).Select(RevokeSql))
             + string.Concat(grants.Select(x => Sql(x.Set, x.Role)));
         if (sql.Length == 0) return;
-        await using (var dataSource = DatabasePools.Unpooled(login))
         await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
         {
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -115,6 +121,6 @@ public static partial class DatabaseGrants
         }
 
         var runtime = grants.Where(x => x.Set == GrantSet.Runtime).Select(x => x.Role).Distinct(StringComparer.Ordinal).ToArray();
-        if (runtime.Length > 0) await SchemaMigration.ApplyWorkAsync(login, runtime, cancellationToken);
+        if (runtime.Length > 0) await SchemaMigration.ApplyWorkAsync(dataSource, runtime, cancellationToken);
     }
 }

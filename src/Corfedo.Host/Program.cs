@@ -1,6 +1,3 @@
-using Corfedo.Data.Context;
-using Corfedo.Data.DesignTime;
-using Corfedo.Data.Execution;
 using Corfedo.Runtime.Persistence;
 using Corfedo.Host.Composition;
 using Corfedo.Host.Commands;
@@ -45,21 +42,26 @@ if (args is ["describe-engine-callers", "--trust-domain", var engineTrustDomain,
     return 0;
 }
 
-if (args is ["migrate"])
+// migrate runs with every platform process stopped; migrate --rolling while the previous release's processes keep running. A refusal
+// changes nothing and exits 3 with one line on standard error.
+if (args is ["migrate"] or ["migrate", "--rolling"])
 {
     var configuration = PlatformConfiguration.FromEnvironment();
     var deployment = configuration.DeploymentLogin("the deployment credential");
     var grants = DatabaseGrants.From(configuration);
     using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-    await SchemaMigration.ApplyAsync(deployment, timeout.Token);
-    await DatabaseGrants.ApplyAsync(deployment, grants, timeout.Token);
-    await using (var dataSource = DatabasePools.Unpooled(deployment, ProductDatabaseOptions.ConnectionString))
-    await using (var product = new CorfedoDbContext(ProductDatabaseOptions.Create(dataSource), new() { Kind = DatabaseAccessKind.Migration }))
+    var migrated = await SchemaMigration.MigrateAsync(deployment, args.Length == 2 ? MigrateMode.Rolling : MigrateMode.Stopped, grants,
+        async (product, cancellationToken) =>
+        {
+            await Corfedo.Features.Repositories.IndexConfigurationValues.RehashAsync(product, cancellationToken);
+            await Corfedo.Features.Access.Setup.InstallationInitialization.EnsureAsync(product, cancellationToken);
+        }, timeout.Token);
+    if (migrated.Outcome == MigrateOutcome.Refused)
     {
-        await Corfedo.Features.Repositories.IndexConfigurationValues.RehashAsync(product, timeout.Token);
-        await Corfedo.Features.Access.Setup.InstallationInitialization.EnsureAsync(product, timeout.Token);
+        Console.Error.WriteLine("corfedo: " + migrated.Message);
+        return 3;
     }
-    Console.WriteLine("Product and work schemas and database role grants are ready.");
+    Console.WriteLine(migrated.Message);
     return 0;
 }
 
@@ -138,7 +140,7 @@ if (args is ["installation-secrets", "generate", "--kubernetes-secrets", "--conf
 
 if (args is not ["serve", "--profile", var profile])
 {
-    Console.Error.WriteLine("Usage: Corfedo.Host describe-api --output FILE | describe-web-api --output FILE | describe-contracts --output FILE | describe-configuration --output FILE | describe-engine-callers --trust-domain TD --output FILE | migrate | artifact-storage configure|status --configuration FILE | serving-policy configure --configuration FILE | serving-status --configuration FILE | failed-events list|rerun|discard --configuration FILE | engine-node revoke|drain|resume|status --configuration FILE | recovery issue [--workspace SLUG] | connections apply --configuration FILE | service-account create --configuration FILE | api-key create|set-keys|revoke|status --configuration FILE | oauth-connection revoke|status --configuration FILE | network-policy status|clear [--workspace SLUG] | installation-secrets generate --output DIR | installation-secrets generate --kubernetes-secrets --configuration FILE | serve --profile " + string.Join('|', CompositionExtensions.DeclaredProfiles<PlatformComposition>().Select(p => p.Name)));
+    Console.Error.WriteLine("Usage: Corfedo.Host describe-api --output FILE | describe-web-api --output FILE | describe-contracts --output FILE | describe-configuration --output FILE | describe-engine-callers --trust-domain TD --output FILE | migrate [--rolling] | artifact-storage configure|status --configuration FILE | serving-policy configure --configuration FILE | serving-status --configuration FILE | failed-events list|rerun|discard --configuration FILE | engine-node revoke|drain|resume|status --configuration FILE | recovery issue [--workspace SLUG] | connections apply --configuration FILE | service-account create --configuration FILE | api-key create|set-keys|revoke|status --configuration FILE | oauth-connection revoke|status --configuration FILE | network-policy status|clear [--workspace SLUG] | installation-secrets generate --output DIR | installation-secrets generate --kubernetes-secrets --configuration FILE | serve --profile " + string.Join('|', CompositionExtensions.DeclaredProfiles<PlatformComposition>().Select(p => p.Name)));
     return 2;
 }
 var builder = WebApplication.CreateBuilder([]);

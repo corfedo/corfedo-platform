@@ -135,8 +135,9 @@ workload, the Integration delivery area, and references Features.
 
 A unit of work gets its database scope only from a Runtime entry point (`InvocationContext`): a Tenant scope for an admitted actor,
 a System scope for system and setup operations, an Identity scope for trusted identity work. A small listed set of read-only
-loaders and credential stores is the exception. Every tenant-owned entity carries the `TenantIsolation` query filter on the bound
-tenant. Code reads across tenants only through `CorfedoDbContext.AcrossTenants`, `CompileAcrossTenants` or `InScope`, and a compiled
+loaders and credential stores is the exception. Migration contexts are built only by the `migrate` command's entry point,
+`SchemaMigration` in Runtime Persistence, the one file outside `Corfedo.Data` that names the Migration access kind. Every
+tenant-owned entity carries the `TenantIsolation` query filter on the bound tenant. Code reads across tenants only through `CorfedoDbContext.AcrossTenants`, `CompileAcrossTenants` or `InScope`, and a compiled
 query uses its context only to read `DbSet` properties. Handlers use the current actor and application access, never the raw
 invocation authority or channel, and only credential management handlers read credential state.
 

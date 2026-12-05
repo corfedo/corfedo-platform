@@ -13,6 +13,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The release and the releases it runs beside, which PlatformRelease reads. -->
+    <AssemblyMetadata Include="CorfedoRelease" Value="$(Version)" />
+    <AssemblyMetadata Include="CorfedoRunsBeside" Value="$(CorfedoRunsBeside)" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Persistence/Grants/*.sql" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,8 @@ GRANT USAGE ON SCHEMA system, identity, catalog, indexing, serving, intelligence
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA system, identity, catalog, indexing, serving, intelligence, weaknesses, audit, ai, channels TO {runtime_role};
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA system, identity, catalog, indexing, serving, intelligence, weaknesses, audit, ai, channels TO {runtime_role};
 REVOKE INSERT, UPDATE, DELETE ON system."__EFMigrationsHistory" FROM {runtime_role};
+-- migrate records the release that migrated the schema and the releases allowed to start; every process reads it at startup.
+REVOKE INSERT, UPDATE, DELETE ON system.schema_release FROM {runtime_role};
 REVOKE ALL ON system.data_protection_keys, system.browser_tickets FROM {runtime_role};
 -- Recovery capabilities are issued with the deployment credential only; the Gateway reads them.
 REVOKE INSERT, UPDATE, DELETE ON system.recovery_capabilities FROM {runtime_role};

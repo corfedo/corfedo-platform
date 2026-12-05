@@ -89,15 +89,28 @@ public sealed class DatabasePools : IAsyncDisposable
     /// <summary>
     /// A data source of <paramref name="login"/> for connections outside the pools: the one-shot connections of startup checks, migration and
     /// commands, and a listener's dedicated connection. It never pools, so it keeps no connection once its connections are closed.
-    /// <paramref name="shape"/> adapts the connection string to the use, such as its name. The caller disposes the data source.
+    /// <paramref name="shape"/> adapts the connection string to the use, such as its name, and <paramref name="sessionSetup"/>, when set, is
+    /// the statement every connection runs when it opens, such as a session setting. The caller disposes the data source.
     /// </summary>
-    public static NpgsqlDataSource Unpooled(DatabaseLogin login, Func<string, string>? shape = null) => Create(login,
-        configured => new NpgsqlConnectionStringBuilder(shape is null ? configured : shape(configured)) { Pooling = false }.ConnectionString);
+    public static NpgsqlDataSource Unpooled(DatabaseLogin login, Func<string, string>? shape = null, string? sessionSetup = null) => Create(login,
+        configured => new NpgsqlConnectionStringBuilder(shape is null ? configured : shape(configured)) { Pooling = false }.ConnectionString, sessionSetup);
 
-    private static NpgsqlDataSource Create(DatabaseLogin login, Func<string, string> shape)
+    private static NpgsqlDataSource Create(DatabaseLogin login, Func<string, string> shape, string? sessionSetup = null)
     {
         var builder = new NpgsqlDataSourceBuilder(shape(login.ConnectionString));
         login.UsePasswordFile(builder);
+        if (sessionSetup is not null)
+            builder.UsePhysicalConnectionInitializer(
+                connection =>
+                {
+                    using var setup = new NpgsqlCommand(sessionSetup, connection);
+                    setup.ExecuteNonQuery();
+                },
+                async connection =>
+                {
+                    await using var setup = new NpgsqlCommand(sessionSetup, connection);
+                    await setup.ExecuteNonQueryAsync();
+                });
         return builder.Build();
     }
 

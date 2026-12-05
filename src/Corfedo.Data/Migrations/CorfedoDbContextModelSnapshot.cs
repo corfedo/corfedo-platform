@@ -9896,6 +9896,31 @@ namespace Corfedo.Data.Migrations
                         .HasAnnotation("Corfedo:Classification", PersistenceClassification.InstallationOperational);
                 });
 
+            modelBuilder.Entity("Corfedo.Data.Entities.System.SchemaRelease", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Release")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Starts")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("schema_release", "system", t =>
+                        {
+                            t.HasCheckConstraint("schema_release_row", "\"Id\" = 1 AND octet_length(\"Release\") BETWEEN 1 AND 64 AND cardinality(\"Starts\") <= 32 AND array_position(\"Starts\", NULL) IS NULL\nAND octet_length(array_to_string(\"Starts\", ',')) <= 2048");
+                        });
+
+                    b
+                        .HasAnnotation("Corfedo:AppendOnly", false)
+                        .HasAnnotation("Corfedo:Classification", PersistenceClassification.InstallationOperational);
+                });
+
             modelBuilder.Entity("Corfedo.Data.Entities.System.SetupSession", b =>
                 {
                     b.Property<Guid>("SessionId")

@@ -270,11 +270,13 @@ for path, source in sources(ROOT / 'src'):
             errors.append(f'{path}: a writer of repository connection links derives GoneSince with RepositoryForgePresence.UpdateAsync')
 
 # A unit of work gets its database scope only from a Runtime entry point (the Execution context rule). Every file that
-# names a scope kind, builds a scope or a context, or uses the read context factory is listed by its category; read-only loaders write
-# nothing. Corfedo.Data defines the scopes and is not a caller.
+# names a scope kind, builds a scope or a context, or uses the read context factory is listed by its category: the entry points, the
+# migration entry point, read-only loaders, which write nothing, and credential stores. Only the migration entry point names the
+# migration access kind. Corfedo.Data defines the scopes and is not a caller.
 SCOPE_USE = re.compile(r'\bDatabaseAccessKind\.\w|\bnew\s+DatabaseAccessScope\b|\bnew\s+CorfedoDbContext\s*\(|\bIDbContextFactory\s*<\s*CorfedoDbContext\s*>'
                        r'|\bReadContextFactory\b')
 SCOPE_ENTRY_POINTS = {'src/Corfedo.Runtime/Execution/InvocationContext.cs'}
+SCOPE_MIGRATION = {'src/Corfedo.Runtime/Persistence/SchemaMigration.cs'}
 SCOPE_READ_ONLY = {
     'src/Corfedo.Channel.Integrations/Installations/IntegrationCredentials.cs', 'src/Corfedo.Features/Integrations/Slack/SlackVerificationApps.cs',
     'src/Corfedo.Features/Integrations/Teams/TeamsVerificationApps.cs', 'src/Corfedo.Channel.Integrations/Teams/Credentials/TeamsAppCredentialSource.cs',
@@ -286,14 +288,14 @@ SCOPE_READ_ONLY = {
     'src/Corfedo.Identity/OAuth/Validation/ClientConnectionSource.cs', 'src/Corfedo.Identity/Sessions/BrowserSessionSource.cs',
     'src/Corfedo.Identity/Sessions/BrowserTicketSource.cs', 'src/Corfedo.Identity/SignIn/SignInConnectionTrustSource.cs',
     'src/Corfedo.Identity/SignIn/TenantSignInPolicySource.cs', 'src/Corfedo.Runtime/Hosting/WorkspaceHosts.cs',
-    'src/Corfedo.Runtime/Persistence/SchemaMigration.cs', 'src/Corfedo.Runtime/Persistence/Storage/SharedStorageBinding.cs', 'src/Corfedo.Host/Program.cs', 'src/Corfedo.Host/Commands/ContractSnapshotCommand.cs'}
+    'src/Corfedo.Runtime/Persistence/Storage/SharedStorageBinding.cs', 'src/Corfedo.Host/Commands/ContractSnapshotCommand.cs'}
 SCOPE_CREDENTIAL_STORES = {
     'src/Corfedo.Identity/Sessions/AuthenticationSessions.cs', 'src/Corfedo.Identity/Setup/SetupSessionStore.cs',
     'src/Corfedo.Identity/Sessions/PostgresBrowserTickets.cs', 'src/Corfedo.Identity/Sessions/SharedDataProtection.cs'}
 IDENTITY_SCOPE_CALLERS = {
     'src/Corfedo.Identity/Admission/ChannelAdmissionMiddleware.cs', 'src/Corfedo.Identity/OAuth/OAuthServices.cs',
     'src/Corfedo.Identity/OAuth/Issuer/OAuthMaintenance.cs'}
-scope_listed = SCOPE_ENTRY_POINTS | SCOPE_READ_ONLY | SCOPE_CREDENTIAL_STORES
+scope_listed = SCOPE_ENTRY_POINTS | SCOPE_MIGRATION | SCOPE_READ_ONLY | SCOPE_CREDENTIAL_STORES
 # A read snapshot is a repeatable-read transaction; any other transaction or write statement is a write.
 scope_writes = re.compile(r'\bSaveChanges(?:Async)?\b|\bExecuteSql\w*\b|\bExecute(?:Update|Delete)(?:Async)?\b'
                           r'|\bBeginTransaction(?:Async)?\s*\((?![^;]*IsolationLevel\.RepeatableRead)')
@@ -306,6 +308,8 @@ for path, source in sources(ROOT / 'src'):
         errors.append(f'{path}: database scope comes from a Runtime entry point; this file is in no Execution context category')
     if relative in SCOPE_READ_ONLY and scope_writes.search(code):
         errors.append(f'{path}: a read-only loader writes nothing')
+    if re.search(r'\bDatabaseAccessKind\.Migration\b', code) and relative not in SCOPE_MIGRATION:
+        errors.append(f'{path}: only the migration entry point names DatabaseAccessKind.Migration')
     if re.search(r'\bIdentityOperationScope\.Begin\b', code) and relative not in IDENTITY_SCOPE_CALLERS:
         errors.append(f'{path}: IdentityOperationScope is begun only by admission, the OAuth pipeline and OAuth maintenance')
 # A listed file that no longer names a scope or begins an Identity scope leaves its list.

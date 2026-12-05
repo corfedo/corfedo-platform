@@ -41,4 +41,5 @@ public partial class CorfedoDbContext
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<ChangeFeedEntry> ChangeFeed => Set<ChangeFeedEntry>();
     public DbSet<SharedStorageClaim> SharedStorageClaims => Set<SharedStorageClaim>();
+    public DbSet<SchemaRelease> SchemaReleases => Set<SchemaRelease>();
 }

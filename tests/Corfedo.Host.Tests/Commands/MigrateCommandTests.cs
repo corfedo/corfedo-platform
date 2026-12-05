@@ -1,4 +1,5 @@
 using Corfedo.Host.Commands;
+using Corfedo.Runtime.Persistence;
 using Corfedo.Testing.Postgres;
 using Corfedo.Testing.Processes;
 using Npgsql;
@@ -8,8 +9,8 @@ namespace Corfedo.Host.Tests.Commands;
 [Trait("Category", "Integration")]
 public sealed class MigrateCommandTests
 {
-    private static Task<TestProcessResult> MigrateAsync(string connection, Dictionary<string, string> grants) =>
-        TestProcess.RunAsync("dotnet", [typeof(OAuthAdministrationCommand).Assembly.Location, "migrate"],
+    private static Task<TestProcessResult> MigrateAsync(string connection, Dictionary<string, string> grants, params string[] options) =>
+        TestProcess.RunAsync("dotnet", [typeof(OAuthAdministrationCommand).Assembly.Location, "migrate", .. options],
             new Dictionary<string, string>(grants) { ["CORFEDO_ConnectionStrings__Migration"] = connection }, "", TimeSpan.FromMinutes(3));
 
     [Fact]
@@ -77,5 +78,53 @@ public sealed class MigrateCommandTests
             Assert.True(migrated.ExitCode == 0, migrated.Output);
         }
         finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Rolling_migrate_migrates_a_new_database_and_a_refusal_exits_3_with_one_line_and_changes_nothing()
+    {
+        await using var database = await PostgresDatabase.CreateEmptyAsync();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var grants = new Dictionary<string, string>
+        {
+            ["CORFEDO_Database__Grants__Runtime"] = new NpgsqlConnectionStringBuilder(await database.CreateConnectionAsync()).Username!
+        };
+
+        var rolled = await MigrateAsync(database.ConnectionString, grants, "--rolling");
+        Assert.True(rolled.ExitCode == 0, rolled.Output);
+        Assert.Equal($"Release {PlatformRelease.Current.Release} migrated the database; the product and work schemas and the database role grants are ready.",
+            rolled.StandardOutput.TrimEnd('\n'));
+
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await SchemaMigration.WriteReleaseAsync(connection, new("0.0.0-other", []), cancellationToken);
+        async Task<string> StateAsync()
+        {
+            await using var command = new NpgsqlCommand("""
+                SELECT (SELECT "Release" || ' ' || array_to_string("Starts", ',') FROM system.schema_release) || E'\n'
+                    || (SELECT string_agg("MigrationId", ',' ORDER BY "MigrationId") FROM system."__EFMigrationsHistory")
+                """, connection);
+            return (string)(await command.ExecuteScalarAsync(cancellationToken))!;
+        }
+        var before = await StateAsync();
+
+        var refused = await MigrateAsync(database.ConnectionString, grants, "--rolling");
+        Assert.True(refused.ExitCode == 3, refused.Output);
+        Assert.Equal("", refused.StandardOutput);
+        Assert.Equal($"corfedo: The database was migrated by release 0.0.0-other, which release {PlatformRelease.Current.Release} does not run beside; "
+            + $"release {PlatformRelease.Current.Release} cannot migrate it while Corfedo processes run. This update is a stopped update: stop every "
+            + "Corfedo process, then run migrate without --rolling.", Assert.Single(refused.StandardError.TrimEnd('\n').Split('\n')));
+        Assert.Equal(before, await StateAsync());
+
+        await using (var newer = new NpgsqlCommand("""
+            INSERT INTO system."__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('99991231000000_Newer', '10.0.15')
+            """, connection))
+            await newer.ExecuteNonQueryAsync(cancellationToken);
+        before = await StateAsync();
+        var unknown = await MigrateAsync(database.ConnectionString, grants);
+        Assert.True(unknown.ExitCode == 3, unknown.Output);
+        Assert.Equal($"corfedo: The database was migrated by release 0.0.0-other, and it holds migrations release {PlatformRelease.Current.Release} does "
+            + $"not have; release {PlatformRelease.Current.Release} cannot migrate this database.", Assert.Single(unknown.StandardError.TrimEnd('\n').Split('\n')));
+        Assert.Equal(before, await StateAsync());
     }
 }

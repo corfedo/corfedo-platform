@@ -7,5 +7,7 @@ GRANT SELECT ON oauth.applications, oauth.tokens, oauth.authorizations, oauth.cl
 GRANT SELECT ON identity.actors, identity.tenants, identity.tenant_slugs, identity.memberships, identity.tenant_access, identity.tenant_sign_in_connections, identity.sign_in_connections,
     identity.tenant_network_policies, identity.group_members TO {runtime_role};
 GRANT SELECT ON system.installation, system."__EFMigrationsHistory" TO {runtime_role};
+-- The startup check reads the releases allowed to start, which migrate records.
+GRANT SELECT ON system.schema_release TO {runtime_role};
 -- The change-feed listener reads committed change rows and search node qualification on every tick.
 GRANT SELECT ON system.change_feed, serving.engine_nodes, serving.node_manifests, serving.engine_incarnations TO {runtime_role};

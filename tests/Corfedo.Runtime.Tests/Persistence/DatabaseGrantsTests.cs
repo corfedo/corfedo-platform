@@ -28,6 +28,50 @@ public sealed class DatabaseGrantsTests
         Assert.Contains("schema public USAGE", reconciled);
     }
 
+    [Fact]
+    public async Task Runtime_logins_read_the_recorded_release_and_only_the_deployment_credential_writes_it()
+    {
+        await using var database = await PostgresDatabase.CreateAsync();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var runtime = new NpgsqlConnection(await database.CreateRuntimeConnectionAsync());
+        await runtime.OpenAsync(cancellationToken);
+        Assert.Equal(PlatformRelease.Current.Release, (await SchemaMigration.ReadReleaseAsync(runtime, cancellationToken))?.Release);
+        foreach (var write in new[]
+                 {
+                     """INSERT INTO system.schema_release ("Id", "Release", "Starts") VALUES (1, '0.0.0', '{}') ON CONFLICT DO NOTHING""",
+                     """UPDATE system.schema_release SET "Starts" = '{}'""", "DELETE FROM system.schema_release"
+                 })
+        {
+            await using var command = new NpgsqlCommand(write, runtime);
+            var denied = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(cancellationToken));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+        }
+
+        await using var deployment = new NpgsqlConnection(database.ConnectionString);
+        await deployment.OpenAsync(cancellationToken);
+        var other = new PlatformRelease("99.0.0", [PlatformRelease.Current.Release]);
+        await SchemaMigration.WriteReleaseAsync(deployment, other, cancellationToken);
+        var recorded = await SchemaMigration.ReadReleaseAsync(runtime, cancellationToken);
+        Assert.Equal("99.0.0", recorded?.Release);
+        Assert.Equal(other.Starts, recorded?.Starts);
+    }
+
+    [Theory]
+    [InlineData(GrantSet.Authentication)]
+    [InlineData(GrantSet.Authentication, GrantSet.OAuthIssuer)]
+    [InlineData(GrantSet.OAuthValidation)]
+    [InlineData(GrantSet.Webhooks)]
+    public async Task Narrower_grant_sets_read_the_recorded_release_and_pass_the_startup_check(params GrantSet[] sets)
+    {
+        await using var database = await PostgresDatabase.CreateAsync();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var login = await database.CreateConnectionAsync(sets);
+        await SchemaMigration.AssertCompatibleAsync(new(login), cancellationToken);
+        await using var connection = new NpgsqlConnection(login);
+        await connection.OpenAsync(cancellationToken);
+        Assert.Equal(PlatformRelease.Current.Starts, (await SchemaMigration.ReadReleaseAsync(connection, cancellationToken))?.Starts);
+    }
+
     private static string Role(string connection) => new NpgsqlConnectionStringBuilder(connection).Username!;
 
     private static async Task ExecuteAsync(PostgresDatabase database, string sql, CancellationToken cancellationToken)

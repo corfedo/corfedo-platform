@@ -1,5 +1,7 @@
 GRANT USAGE ON SCHEMA system, identity, secrets, audit TO {runtime_role};
 GRANT SELECT ON system.installation, system."__EFMigrationsHistory", identity.tenants, identity.tenant_slugs, identity.memberships TO {runtime_role};
+-- The startup check reads the releases allowed to start, which migrate records.
+GRANT SELECT ON system.schema_release TO {runtime_role};
 -- Sign-in loads connection trust and the workspace's allowed set; the Gateway writes them.
 GRANT SELECT ON identity.sign_in_connections, identity.sign_in_connection_revisions, identity.tenant_sign_in_connections TO {runtime_role};
 -- Sign-in records the groups-claim values the connection's claims groups list; the Gateway writes the groups.
