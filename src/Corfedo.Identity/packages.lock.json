@@ -214,8 +214,8 @@
         "dependencies": {
           "AWSSDK.S3": "[4.1.2, )",
           "AWSSDK.SecurityToken": "[4.1.0.2, )",
-          "Corfedo.Contracts": "[0.0.3, )",
-          "Corfedo.Data": "[0.0.3, )",
+          "Corfedo.Contracts": "[0.0.4, )",
+          "Corfedo.Data": "[0.0.4, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Corfedo.Work.PostgreSql": "[0.13.0, 0.13.0]",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.23.0, )"
