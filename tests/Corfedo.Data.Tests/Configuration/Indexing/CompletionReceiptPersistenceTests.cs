@@ -152,7 +152,7 @@ public sealed class CompletionReceiptPersistenceTests
         await db.SaveChangesAsync();
         var build = new IndexBuild { BuildId = Guid.NewGuid(), TenantId = fixture.Tenant, RepositoryId = repository.RepositoryId,
             Generation = 1, ConfigurationRevision = 1, RequestIdempotencyKey = Guid.NewGuid(), RequestedBy = fixture.Actor,
-            SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1, PinnedCommit = new string('a', 40),
+            SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1, PinnedCommit = new string('a', 40),
             RequestedAt = DateTimeOffset.UtcNow, CurrentAttemptNumber = 1, State = IndexBuildState.Running };
         var attempt = new IndexBuildAttempt { BuildId = build.BuildId, AttemptNumber = 1, TenantId = fixture.Tenant, RepositoryId = repository.RepositoryId,
             WorkerId = incarnation.NodeId, WorkerIncarnation = incarnation.Incarnation,

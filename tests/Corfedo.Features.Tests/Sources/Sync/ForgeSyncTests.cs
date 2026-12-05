@@ -154,6 +154,25 @@ public sealed class ForgeSyncTests
         Assert.Equal(2, (await BuildsAsync(fixture)).Length);
     }
 
+    // A build pending at a newer output revision at the serving commit, requested by a newer release during a rolling update, covers a
+    // change check at that commit: the check neither requests a build nor drops the pending one.
+    [Fact]
+    public async Task Change_checks_leave_a_build_at_a_newer_output_revision_alone()
+    {
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        var request = await fixture.CreateBuildRequestAsync();
+        await fixture.Gateway(false).InvokeAsync(request, fixture.Identity.Authority, Ct);
+        await ServeAsync(fixture, 1);
+        await fixture.Gateway(false).InvokeAsync(request with { IdempotencyKey = Guid.NewGuid() }, fixture.Identity.Authority, Ct);
+        await using (var db = fixture.Identity.TenantDb())
+            await db.IndexBuilds.Where(x => x.Generation == 2)
+                .ExecuteUpdateAsync(x => x.SetProperty(b => b.OutputRevision, Corfedo.Features.Engine.EngineCompatibility.OutputRevision + 1), Ct);
+        var connectionId = (await fixture.Gateway(false).InvokeAsync(new ListForgeConnectionsRequest(), fixture.Identity.Authority, Ct)).Connections.Single().ForgeConnectionId;
+        Assert.Equal(0, (await CheckAsync(fixture, connectionId)).BuildsRequested);
+        Assert.Equal([(1L, A, IndexBuildState.Accepted), (2L, A, IndexBuildState.Pending)],
+            (await BuildsAsync(fixture)).Select(x => (x.Generation, x.PinnedCommit, x.State)));
+    }
+
     // A repository without commits is checked without a failure and without a build, a manual request says it has no commits, and
     // the first check after its first push gives it its first build.
     [Fact]

@@ -76,21 +76,26 @@ public sealed class ScanStaleBuildsHandler(CorfedoDbContext db, RepositoryOption
         var after = request.After ?? await db.Database.SqlQuery<Guid?>($"""
             SELECT "TenantId" AS "Value" FROM indexing.builds WHERE "Origin" = {(int)IndexBuildOrigin.InputsChanged} ORDER BY "RequestedAt" DESC LIMIT 1
             """).SingleOrDefaultAsync(cancellationToken);
-        var rows = await db.Database.SqlQueryRaw<Row>(Scan, Parameters(workspaces, after, room, options.OutputRevision)).ToArrayAsync(cancellationToken);
+        var rows = await db.Database.SqlQueryRaw<Row>(Scan, Parameters(workspaces, after, room, options.OutputRevision, BuildInputs.PolicyRevision))
+            .ToArrayAsync(cancellationToken);
         return [.. rows.Select(x => new InputRebuildCandidate { TenantId = x.TenantId, RepositoryId = x.RepositoryId })];
     }
 
-    /// <summary>Each scanned repository's decision at its intended commit, as <see cref="BuildCommits.Decide"/> makes it, for comparison in tests.</summary>
+    /// <summary>
+    /// Each scanned repository's decision at its intended commit, as <see cref="BuildCommits.Decide"/> makes it for a Control at these output
+    /// and build policy revisions with this release's policy hash, for comparison in tests.
+    /// </summary>
     internal static async Task<Dictionary<long, (bool Restorable, bool Stale)>> DecisionsAsync(CorfedoDbContext db, Dictionary<Guid, WorkspaceBuildInputs> workspaces,
-        int outputRevision, CancellationToken cancellationToken) =>
-        (await db.Database.SqlQueryRaw<Decided>(Decisions, Parameters(workspaces, null, 0, outputRevision))
+        int outputRevision, int policyRevision, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQueryRaw<Decided>(Decisions, Parameters(workspaces, null, 0, outputRevision, policyRevision))
             .ToArrayAsync(cancellationToken)).ToDictionary(x => x.RepositoryId, x => (x.Restorable, x.Stale));
 
-    private static NpgsqlParameter[] Parameters(Dictionary<Guid, WorkspaceBuildInputs> workspaces, Guid? after, int room, int outputRevision) =>
+    private static NpgsqlParameter[] Parameters(Dictionary<Guid, WorkspaceBuildInputs> workspaces, Guid? after, int room, int outputRevision,
+        int policyRevision) =>
     [
         new("tenants", workspaces.Keys.ToArray()), new("hashes", workspaces.Values.Select(x => x.Hash).ToArray()), new("policy", BuildInputs.PolicyHash),
-        new("format", EngineCompatibility.BuildArtifactFormat), new("revision", outputRevision), new("after", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)after ?? DBNull.Value },
-        new("room", Math.Max(room, 0)), new("drops", DropBatch)
+        new("policyRevision", policyRevision), new("format", EngineCompatibility.BuildArtifactFormat), new("revision", outputRevision),
+        new("after", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)after ?? DBNull.Value }, new("room", Math.Max(room, 0)), new("drops", DropBatch)
     ];
 
     private sealed record Row
@@ -112,11 +117,13 @@ public sealed class ScanStaleBuildsHandler(CorfedoDbContext db, RepositoryOption
         WITH workspaces AS (SELECT * FROM unnest(@tenants::uuid[], @hashes::bytea[]) AS w("TenantId", "Hash")),
         builds AS (
             SELECT r."TenantId", r."RepositoryId", d."State",
-                d."SettingsHash" = c."SettingsHash" AND d."WorkspaceInputsHash" = w."Hash" AND d."PolicyHash" = @policy AND d."RepositoryName" = r."CurrentName"
-                    AND d."ArtifactFormat" = @format AND d."OutputRevision" = @revision AS "DesiredMatches",
+                d."SettingsHash" = c."SettingsHash" AND d."WorkspaceInputsHash" = w."Hash"
+                    AND (d."PolicyRevision" > @policyRevision OR d."PolicyRevision" = @policyRevision AND d."PolicyHash" = @policy) AND d."RepositoryName" = r."CurrentName"
+                    AND d."ArtifactFormat" = @format AND d."OutputRevision" >= @revision AS "DesiredMatches",
                 s."BuildId" IS NOT NULL AS "Serving", COALESCE(s."PinnedCommit" = d."PinnedCommit", false) AS "ServingAtCommit",
-                COALESCE(s."SettingsHash" = c."SettingsHash" AND s."WorkspaceInputsHash" = w."Hash" AND s."PolicyHash" = @policy AND s."RepositoryName" = r."CurrentName"
-                    AND s."ArtifactFormat" = @format AND s."OutputRevision" = @revision, false) AS "ServingMatches"
+                COALESCE(s."SettingsHash" = c."SettingsHash" AND s."WorkspaceInputsHash" = w."Hash"
+                    AND (s."PolicyRevision" > @policyRevision OR s."PolicyRevision" = @policyRevision AND s."PolicyHash" = @policy) AND s."RepositoryName" = r."CurrentName"
+                    AND s."ArtifactFormat" = @format AND s."OutputRevision" >= @revision, false) AS "ServingMatches"
             FROM catalog.repositories r
             JOIN workspaces w ON w."TenantId" = r."TenantId"
             JOIN catalog.index_configuration c ON c."TenantId" = r."TenantId" AND c."RepositoryId" = r."RepositoryId"
@@ -229,14 +236,18 @@ internal static class InputRebuildAdmission
     /// read them too, because fleet capacity holds no tenant data.
     /// </summary>
     public static async Task<EngineNode[]> LiveIndexersAsync(CorfedoDbContext db, EngineIndexingOptions options, EngineArtifactStorageOptions artifacts,
+        CancellationToken cancellationToken) =>
+        [.. (await LiveIndexersAtAnyRevisionAsync(db, artifacts, cancellationToken)).Where(x => x.OutputRevision == options.OutputRevision)];
+
+    /// <summary>The live indexers that index at the builds' artifact format and write to the artifact namespace, at any output revision.</summary>
+    public static async Task<EngineNode[]> LiveIndexersAtAnyRevisionAsync(CorfedoDbContext db, EngineArtifactStorageOptions artifacts,
         CancellationToken cancellationToken)
     {
         var now = await BuildCompletions.NowAsync(db, cancellationToken);
         return [.. (await db.EngineNodes.IgnoreQueryFilters([CorfedoQueryFilters.InstallationAccess]).AsNoTracking()
                 .Where(x => x.Role == EngineNodeRole.Indexer && x.State == EngineNodeState.Active && x.LastHeartbeatAt > now.AddSeconds(-30))
                 .ToArrayAsync(cancellationToken))
-            .Where(x => EngineCompatibility.Indexes(x) && x.ArtifactFormat == EngineCompatibility.BuildArtifactFormat
-                && x.OutputRevision == options.OutputRevision && x.StorageBackends.Contains(artifacts.Backend))];
+            .Where(x => EngineCompatibility.Indexes(x) && x.ArtifactFormat == EngineCompatibility.BuildArtifactFormat && x.StorageBackends.Contains(artifacts.Backend))];
     }
 
     public static async Task<int> RoomAsync(CorfedoDbContext db, EngineIndexingOptions options, EngineArtifactStorageOptions artifacts,

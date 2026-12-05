@@ -110,7 +110,7 @@ internal static class BuildCommits
             DiscoveryRuleId = commit.DiscoveryRuleId, ForgeConnectionId = commit.ForgeConnectionId,
             ConfigurationRevision = configuration.Revision, RefSelector = refSelector, CapturedSettings = inputs.Captured,
             SettingsHash = inputs.Hashes.SettingsHash.ToArray(), WorkspaceInputsHash = inputs.Hashes.WorkspaceInputsHash.ToArray(),
-            PolicyHash = inputs.Hashes.PolicyHash.ToArray(), RepositoryName = repository.CurrentName,
+            PolicyHash = inputs.Hashes.PolicyHash.ToArray(), PolicyRevision = inputs.Hashes.PolicyRevision, RepositoryName = repository.CurrentName,
             ArtifactFormat = EngineCompatibility.BuildArtifactFormat, OutputRevision = inputs.Hashes.OutputRevision, PinnedCommit = pinned, RequestedAt = now, DueAt = now };
         db.IndexBuilds.Add(build);
         await events.PublishAsync(db, new IndexBuildRequested { TenantId = build.TenantId, RepositoryId = build.RepositoryId, BuildId = build.BuildId }, cancellationToken);
@@ -176,12 +176,17 @@ internal static class BuildCommits
     /// </summary>
     public static IndexBuild? Intended(IndexBuild? desired, IndexBuild? serving) => desired?.State == IndexBuildState.Unneeded ? serving : desired;
 
-    /// <summary>Whether a build has these inputs in every scope and the repository's name, and targets the platform's artifact format and
-    /// output revision.</summary>
+    /// <summary>
+    /// Whether a build has these settings and workspace inputs and the repository's name, was built under the inputs' build policy or a newer
+    /// one, targets the platform's artifact format, and targets the inputs' output revision or a newer one. The policy matches at a newer
+    /// policy revision, or at the same revision with the same policy hash. A build at a newer policy or output revision was requested by a
+    /// newer release during a rolling update; it counts as matching so this release leaves it alone.
+    /// </summary>
     public static bool Matches(IndexBuild build, BuildInputHashes inputs) =>
         build.SettingsHash.AsSpan().SequenceEqual(inputs.SettingsHash) && build.WorkspaceInputsHash.AsSpan().SequenceEqual(inputs.WorkspaceInputsHash)
-        && build.PolicyHash.AsSpan().SequenceEqual(inputs.PolicyHash) && string.Equals(build.RepositoryName, inputs.RepositoryName, StringComparison.Ordinal)
-        && build.ArtifactFormat == EngineCompatibility.BuildArtifactFormat && build.OutputRevision == inputs.OutputRevision;
+        && (build.PolicyRevision > inputs.PolicyRevision || build.PolicyRevision == inputs.PolicyRevision && build.PolicyHash.AsSpan().SequenceEqual(inputs.PolicyHash))
+        && string.Equals(build.RepositoryName, inputs.RepositoryName, StringComparison.Ordinal)
+        && build.ArtifactFormat == EngineCompatibility.BuildArtifactFormat && build.OutputRevision >= inputs.OutputRevision;
 
     /// <summary>
     /// The single coverage rule, evaluated top to bottom: (1) no desired build requests; (2) a desired build at the commit and inputs that is

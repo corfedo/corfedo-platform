@@ -31,6 +31,6 @@ public sealed class ServingRetentionPersistenceTests
     {
         TenantId = tenant, RepositoryId = repository, BuildId = Guid.NewGuid(), Generation = 1, ConfigurationRevision = 1,
         RequestIdempotencyKey = Guid.NewGuid(), RequestedBy = f.Actor, RequestedAt = DateTimeOffset.UtcNow,
-        SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1, PinnedCommit = new string('a', 40)
+        SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1, PinnedCommit = new string('a', 40)
     };
 }

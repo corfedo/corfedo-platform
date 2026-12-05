@@ -5214,6 +5214,10 @@ namespace Corfedo.Data.Migrations
                         .HasColumnType("bytea")
                         .HasAnnotation("Corfedo:Immutable", true);
 
+                    b.Property<int>("PolicyRevision")
+                        .HasColumnType("integer")
+                        .HasAnnotation("Corfedo:Immutable", true);
+
                     b.Property<string>("RefSelector")
                         .IsRequired()
                         .HasMaxLength(1024)
@@ -5353,7 +5357,7 @@ namespace Corfedo.Data.Migrations
 
                     b.ToTable("builds", "indexing", t =>
                         {
-                            t.HasCheckConstraint("index_build_inputs", "octet_length(\"SettingsHash\") = 32 AND octet_length(\"WorkspaceInputsHash\") = 32 AND octet_length(\"PolicyHash\") = 32 AND \"ArtifactFormat\" > 0 AND \"OutputRevision\" >= 0 AND \"PinnedCommit\" ~ '^([0-9a-f]{40}|[0-9a-f]{64})$' AND (\"AcceptedManifestHash\" IS NULL OR octet_length(\"AcceptedManifestHash\") = 32) AND (\"AcceptedManifestHash\" IS NULL) = (\"CommittedAt\" IS NULL)");
+                            t.HasCheckConstraint("index_build_inputs", "octet_length(\"SettingsHash\") = 32 AND octet_length(\"WorkspaceInputsHash\") = 32 AND octet_length(\"PolicyHash\") = 32 AND \"PolicyRevision\" > 0 AND \"ArtifactFormat\" > 0 AND \"OutputRevision\" >= 0 AND \"PinnedCommit\" ~ '^([0-9a-f]{40}|[0-9a-f]{64})$' AND (\"AcceptedManifestHash\" IS NULL OR octet_length(\"AcceptedManifestHash\") = 32) AND (\"AcceptedManifestHash\" IS NULL) = (\"CommittedAt\" IS NULL)");
 
                             t.HasCheckConstraint("index_build_origin", "\"Origin\" BETWEEN 0 AND 3 AND (\"Origin\" = 0) = (\"RequestedBy\" IS NOT NULL) AND (\"Origin\" = 1) = (\"DiscoveryRuleId\" IS NOT NULL) AND (\"Origin\" = 2) = (\"ForgeConnectionId\" IS NOT NULL)");
 

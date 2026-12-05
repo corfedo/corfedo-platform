@@ -105,7 +105,7 @@ public sealed class GatewayReadyScopeTests
         }
         // The first repository has one complete build and three independently qualified copies on the first three nodes.
         var build = new IndexBuild { TenantId = f.Tenant, RepositoryId = ids[0], BuildId = Guid.NewGuid(), Generation = 1,
-            ConfigurationRevision = 1, SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1,
+            ConfigurationRevision = 1, SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1,
             OutputRevision = Corfedo.Features.Engine.EngineCompatibility.OutputRevision, PinnedCommit = new('a', 40),
             RequestIdempotencyKey = Guid.NewGuid(), RequestedBy = f.Forge.Identity.Actor, RequestedAt = now, CurrentAttemptNumber = 1,
             State = IndexBuildState.Accepted, AcceptedManifestHash = new byte[32], CommittedAt = new DateTimeOffset(2026, 10, 20, 12, 32, 5, TimeSpan.Zero) };

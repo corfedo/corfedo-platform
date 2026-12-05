@@ -16,7 +16,7 @@ public sealed class BuildDecisionTests
     private static BuildInputHashes Inputs(WorkspaceBuildInputs workspace) => BuildInputs.Hashes(BuildInputs.Settings(new Corfedo.Contracts.Repositories.RepositoryIndexSettings()),
         "acme/service", workspace, Corfedo.Features.Engine.EngineCompatibility.OutputRevision);
     private static IndexBuild Build(IndexBuildState state, string commit, BuildInputHashes inputs) => new() { State = state, PinnedCommit = commit,
-        SettingsHash = inputs.SettingsHash, WorkspaceInputsHash = inputs.WorkspaceInputsHash, PolicyHash = inputs.PolicyHash, RepositoryName = inputs.RepositoryName,
+        SettingsHash = inputs.SettingsHash, WorkspaceInputsHash = inputs.WorkspaceInputsHash, PolicyHash = inputs.PolicyHash, PolicyRevision = inputs.PolicyRevision, RepositoryName = inputs.RepositoryName,
         ArtifactFormat = Corfedo.Features.Engine.EngineCompatibility.BuildArtifactFormat, OutputRevision = inputs.OutputRevision };
     private static IndexBuild Serving(string commit, BuildInputHashes inputs) => Build(IndexBuildState.Accepted, commit, inputs);
 
@@ -105,7 +105,8 @@ public sealed class BuildDecisionTests
         Assert.Equal(BuildDecision.Request, BuildCommits.Decide(Build(state, B, On), Serving(B, On), A, On));
     }
 
-    // Each scope and the engine target (artifact format and output revision) take part in the comparison.
+    // Each scope, the build policy revision and the engine target (artifact format and output revision) take part in the comparison; a
+    // policy at the same revision with another hash does not match.
     [Fact]
     public void Every_input_scope_and_the_engine_target_are_compared()
     {
@@ -113,11 +114,79 @@ public sealed class BuildDecisionTests
         Assert.Equal(BuildDecision.Covered, BuildCommits.Decide(build, null, A, On));
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { SettingsHash = new byte[32] }));
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { PolicyHash = new byte[32] }));
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { PolicyRevision = On.PolicyRevision + 1 }));
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { RepositoryName = "acme/renamed" }));
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { RepositoryName = "Acme/Service" }));
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On with { OutputRevision = On.OutputRevision + 1 }));
         build.ArtifactFormat = 99;
         Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(build, null, A, On));
+    }
+
+    // A build at a newer output revision was requested by a newer release during a rolling update: it counts as targeting this release's
+    // revision, so a pending one beside a serving build at this revision is covered, never restorable, and none is stale.
+    [Theory]
+    [InlineData(IndexBuildState.Pending, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Running, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Accepted, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Failed, BuildDecision.FailedAtInputs)]
+    public void A_desired_build_at_a_newer_output_revision_matches(IndexBuildState state, BuildDecision expected)
+    {
+        var newer = On with { OutputRevision = On.OutputRevision + 1 };
+        Assert.Equal(expected, BuildCommits.Decide(Build(state, A, newer), null, A, On));
+        Assert.Equal(expected, BuildCommits.Decide(Build(state, A, newer), Serving(A, On), A, On));
+        Assert.Equal(BuildDecision.Covered, BuildCommits.Decide(Build(IndexBuildState.Unneeded, B, On), Serving(A, newer), A, On));
+    }
+
+    // A build at an older output revision does not target this release's revision: it is stale, or restorable beside a serving build at it.
+    [Theory]
+    [InlineData(IndexBuildState.Pending)] [InlineData(IndexBuildState.Running)] [InlineData(IndexBuildState.Failed)]
+    public void A_desired_build_at_an_older_output_revision_is_stale_or_restorable(IndexBuildState state)
+    {
+        var older = On with { OutputRevision = On.OutputRevision - 1 };
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(state, A, older), null, A, On));
+        Assert.Equal(BuildDecision.Restorable, BuildCommits.Decide(Build(state, A, older), Serving(A, On), A, On));
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(IndexBuildState.Accepted, A, older), Serving(A, On), A, On));
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(IndexBuildState.Unneeded, B, On), Serving(A, older), A, On));
+    }
+
+    // A build at a newer build policy revision was requested by a newer release during a rolling update, under a policy with another hash: it
+    // counts as built under this release's policy, so a pending one beside a serving build at this revision is covered, never restorable, and
+    // none is stale.
+    [Theory]
+    [InlineData(IndexBuildState.Pending, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Running, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Accepted, BuildDecision.Covered)]
+    [InlineData(IndexBuildState.Failed, BuildDecision.FailedAtInputs)]
+    public void A_desired_build_at_a_newer_policy_revision_matches(IndexBuildState state, BuildDecision expected)
+    {
+        var newer = On with { PolicyRevision = On.PolicyRevision + 1, PolicyHash = new byte[32] };
+        Assert.Equal(expected, BuildCommits.Decide(Build(state, A, newer), null, A, On));
+        Assert.Equal(expected, BuildCommits.Decide(Build(state, A, newer), Serving(A, On), A, On));
+        Assert.Equal(BuildDecision.Covered, BuildCommits.Decide(Build(IndexBuildState.Unneeded, B, On), Serving(A, newer), A, On));
+    }
+
+    // A build at an older build policy revision was not built under this release's policy, even with the same hash: it is stale, or
+    // restorable beside a serving build at this revision.
+    [Theory]
+    [InlineData(IndexBuildState.Pending)] [InlineData(IndexBuildState.Running)] [InlineData(IndexBuildState.Failed)]
+    public void A_desired_build_at_an_older_policy_revision_is_stale_or_restorable(IndexBuildState state)
+    {
+        var current = On with { PolicyRevision = On.PolicyRevision + 1 };
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(state, A, On), null, A, current));
+        Assert.Equal(BuildDecision.Restorable, BuildCommits.Decide(Build(state, A, On), Serving(A, current), A, current));
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(IndexBuildState.Accepted, A, On), Serving(A, current), A, current));
+        Assert.Equal(BuildDecision.Stale, BuildCommits.Decide(Build(IndexBuildState.Unneeded, B, current), Serving(A, On), A, current));
+    }
+
+    // Builds record the policy revision beside the policy hash, and Control releases order builds of other policies by the revision alone,
+    // so the revision has to rise whenever the hash changes.
+    [Fact]
+    public void The_build_policy_hash_is_pinned_to_its_revision()
+    {
+        var hash = Convert.ToHexStringLower(BuildInputs.PolicyHash);
+        Assert.True((BuildInputs.PolicyRevision, hash) == (1, "cd613a7fe377a469cf4d993e98f75ad176754c8fdb2667b7d5b0496ae6c5f3e6"),
+            $"BuildInputs has policy revision {BuildInputs.PolicyRevision} and hash {hash}: when the build policy or its hashing changes, raise "
+            + "BuildInputs.PolicyRevision and update the revision and hash expected here.");
     }
 
     // After a rename every build of the old name has other inputs: an accepted one serving the old name is stale like one at other settings,

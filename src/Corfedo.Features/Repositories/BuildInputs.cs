@@ -70,14 +70,15 @@ public sealed record BuildPolicy
 }
 
 /// <summary>
-/// The hash of each build input scope, the repository's current name and the targeted engine output revision, compared by value with a
-/// build's recorded values.
+/// The hash of each build input scope, the build policy revision, the repository's current name and the targeted engine output revision,
+/// compared with a build's recorded values by <c>BuildCommits.Matches</c>.
 /// </summary>
 public sealed record BuildInputHashes
 {
     public required byte[] SettingsHash { get; init; }
     public required byte[] WorkspaceInputsHash { get; init; }
     public required byte[] PolicyHash { get; init; }
+    public required int PolicyRevision { get; init; }
     public required string RepositoryName { get; init; }
     public required int OutputRevision { get; init; }
 }
@@ -93,12 +94,20 @@ public sealed record BuildInputValues
 /// The inputs that shape a build's output for its commit, per scope: the repository's index settings (hashed on the configuration row), the
 /// workspace's effective values and the platform build policy (both computed when needed), the repository's name (the shard's module
 /// records hold it) and the engine output revision builds target (<c>Indexing:Builds:OutputRevision</c>). Builds record each scope's hash,
-/// the name, the revision and the values sent; the ref selector selects commits and is not an input.
+/// the policy revision, the name, the output revision and the values sent; the ref selector selects commits and is not an input.
 /// </summary>
 public static class BuildInputs
 {
     public static BuildPolicy Policy { get; } = new();
     public static byte[] PolicyHash { get; } = HashPolicy(Policy);
+
+    /// <summary>
+    /// The ordered identity of <see cref="Policy"/>: it rises with every change of <see cref="BuildPolicy"/>'s values or of how they are
+    /// hashed. Releases running side by side compare it, since the hash has no order: a build at a newer policy revision than this
+    /// release's was requested by a newer release and counts as matching.
+    /// </summary>
+    public const int PolicyRevision = 1;
+
     public static byte[] HashPolicy(BuildPolicy policy) => Hash(new PolicyFingerprint { Policy = policy });
 
     public static byte[] Settings(RepositoryIndexSettings settings) => Hash(new SettingsFingerprint { Settings = settings.Canonicalize() });
@@ -116,8 +125,8 @@ public static class BuildInputs
     /// <summary>The current inputs of a repository named <paramref name="repositoryName"/> whose configuration has <paramref name="settingsHash"/>,
     /// for builds targeting <paramref name="outputRevision"/>.</summary>
     public static BuildInputHashes Hashes(byte[] settingsHash, string repositoryName, WorkspaceBuildInputs workspace, int outputRevision) =>
-        new() { SettingsHash = settingsHash.ToArray(), WorkspaceInputsHash = workspace.Hash, PolicyHash = PolicyHash, RepositoryName = repositoryName,
-            OutputRevision = outputRevision };
+        new() { SettingsHash = settingsHash.ToArray(), WorkspaceInputsHash = workspace.Hash, PolicyHash = PolicyHash, PolicyRevision = PolicyRevision,
+            RepositoryName = repositoryName, OutputRevision = outputRevision };
 
     /// <summary>The effective workspace inputs of every active workspace: a reviewed cross-tenant read for the rebuild reconciler.</summary>
     public static async Task<Dictionary<Guid, WorkspaceBuildInputs>> ActiveWorkspacesAsync(CorfedoDbContext db, RepositoryOptions options,

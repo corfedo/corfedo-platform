@@ -299,7 +299,7 @@ public sealed class BuildCompletionTests
         {
             setup.IndexBuilds.Add(new() { BuildId = ownedBuild, TenantId = tenant, RepositoryId = repository, Generation = 1,
                 RequestIdempotencyKey = Guid.NewGuid(), RequestedBy = forge.Identity.Actor, ConfigurationRevision = 1,
-                SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1, PinnedCommit = new string('b', 40), RequestedAt = control.Clock.GetUtcNow() });
+                SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1, PinnedCommit = new string('b', 40), RequestedAt = control.Clock.GetUtcNow() });
             await setup.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         foreach (var member in new[] { "artifact", "target", "serving", "desired", "applied" })

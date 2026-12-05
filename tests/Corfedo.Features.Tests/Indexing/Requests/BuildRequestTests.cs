@@ -16,7 +16,8 @@ public sealed class BuildRequestTests
 {
     private static Task<RequestIndexBuildRequest> SeedAsync(ForgeTestFixture fixture) => fixture.CreateBuildRequestAsync();
 
-    // A build captures the workspace's effective masking and the platform policy with their hashes; the claim policy sends the captured values.
+    // A build captures the workspace's effective masking and the platform policy with their hashes and the policy revision; the claim policy
+    // sends the captured values.
     [Fact]
     public async Task Builds_capture_the_workspace_inputs_and_platform_policy()
     {
@@ -29,6 +30,7 @@ public sealed class BuildRequestTests
         var captured = build.CapturedSettings;
         Assert.False(captured.MaskCredentials); Assert.Equal(BuildInputs.Policy.MaxDependencyFileBytes, captured.MaxDependencyFileBytes);
         Assert.Equal(BuildInputs.Workspace(false, new()).Hash, build.WorkspaceInputsHash); Assert.Equal(BuildInputs.PolicyHash, build.PolicyHash);
+        Assert.Equal(BuildInputs.PolicyRevision, build.PolicyRevision);
         Assert.Equal(Corfedo.Features.Engine.EngineCompatibility.BuildArtifactFormat, build.ArtifactFormat); Assert.Equal("corfedo/repo42", build.RepositoryName);
         Assert.Equal((32 * 1024, 20_000, 30, 30), (captured.DenseMinFileBytes, captured.DenseLongLineBytes, captured.DenseLongLinePercent, captured.DenseEncodedPercent));
         Assert.NotEqual(BuildInputs.PolicyHash, BuildInputs.HashPolicy(BuildInputs.Policy with { DenseEncodedPercent = 0 }));
@@ -128,6 +130,21 @@ public sealed class BuildRequestTests
         var newer = (await gateway.InvokeAsync(request with { IdempotencyKey = Guid.NewGuid() }, fixture.Identity.Authority, TestContext.Current.CancellationToken)).Build;
         Assert.Equal((2, fixture.Commit), (newer.Generation, newer.PinnedCommit));
         Assert.Equal(IndexBuildState.Superseded, (await db.IndexBuilds.AsNoTracking().SingleAsync(x => x.BuildId == build.BuildId, TestContext.Current.CancellationToken)).State);
+    }
+
+    // A build pending at a newer output revision, requested by a newer release during a rolling update, answers a request at the same
+    // commit and inputs.
+    [Fact]
+    public async Task A_pending_build_at_a_newer_output_revision_answers_the_request()
+    {
+        await using var fixture = await ForgeTestFixture.CreateAsync(TestOperations.Register); var request = await SeedAsync(fixture); var gateway = fixture.Gateway(false);
+        var build = (await gateway.InvokeAsync(request, fixture.Identity.Authority, TestContext.Current.CancellationToken)).Build;
+        await using var db = fixture.Identity.TenantDb();
+        await db.IndexBuilds.Where(x => x.BuildId == build.BuildId).ExecuteUpdateAsync(x => x.SetProperty(b => b.OutputRevision,
+            Corfedo.Features.Engine.EngineCompatibility.OutputRevision + 1), TestContext.Current.CancellationToken);
+        Assert.Equal(build.BuildId, (await gateway.InvokeAsync(request with { IdempotencyKey = Guid.NewGuid() }, fixture.Identity.Authority,
+            TestContext.Current.CancellationToken)).Build.BuildId);
+        Assert.Equal(1, await db.IndexBuilds.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

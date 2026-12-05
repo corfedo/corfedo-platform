@@ -46,7 +46,7 @@ public sealed class RepositoryDirectoryTests
             IndexBuild Build(string repository, long generation, IndexBuildState state)
             {
                 var build = new IndexBuild { TenantId = identity.Tenant, RepositoryId = byName[repository].RepositoryId, BuildId = Guid.NewGuid(),
-                    Generation = generation, ConfigurationRevision = 1, SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1, PinnedCommit = Commit($"{repository}-{generation}"),
+                    Generation = generation, ConfigurationRevision = 1, SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1, PinnedCommit = Commit($"{repository}-{generation}"),
                     RequestIdempotencyKey = Guid.NewGuid(), RequestedBy = identity.Actor,
                     RequestedAt = DateTimeOffset.UtcNow, RefSelector = "refs/heads/main", State = state, AcceptedManifestHash = state == IndexBuildState.Accepted ? new byte[32] : null,
                     CommittedAt = state == IndexBuildState.Accepted ? Committed(repository, generation) : null };

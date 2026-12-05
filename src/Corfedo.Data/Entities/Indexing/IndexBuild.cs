@@ -25,12 +25,13 @@ public sealed class IndexBuild
     public long ConfigurationRevision { get; set; }
     public string RefSelector { get; set; } = "";
     public CapturedIndexingSettings CapturedSettings { get; set; } = new();
-    // The build inputs per scope, compared by value with the current ones: repository settings, effective workspace values, platform
-    // build policy, and the engine target: the artifact format and output revision the platform targets. Builds made before output
-    // revisions were recorded have revision 0.
+    // The build inputs per scope, compared with the current ones: repository settings, effective workspace values, platform build
+    // policy with its revision, and the engine target: the artifact format and output revision the platform targets. Builds made before
+    // output revisions were recorded have revision 0.
     public byte[] SettingsHash { get; set; } = [];
     public byte[] WorkspaceInputsHash { get; set; } = [];
     public byte[] PolicyHash { get; set; } = [];
+    public int PolicyRevision { get; set; }
     public int ArtifactFormat { get; set; }
     public int OutputRevision { get; set; }
     // The repository's name when the build was requested, sent to the indexer for the shard's module records; compared with the

@@ -193,7 +193,7 @@ public sealed class ListRepositoriesTests
     private static IndexBuild Build(IdentityFixture identity, long repository, string commit, long generation = 1) => new()
     {
         TenantId = identity.Tenant, RepositoryId = repository, BuildId = Guid.NewGuid(), Generation = generation, ConfigurationRevision = 1,
-        SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], ArtifactFormat = 1, PinnedCommit = commit, RequestIdempotencyKey = Guid.NewGuid(),
+        SettingsHash = new byte[32], WorkspaceInputsHash = new byte[32], PolicyHash = new byte[32], PolicyRevision = 1, ArtifactFormat = 1, PinnedCommit = commit, RequestIdempotencyKey = Guid.NewGuid(),
         RequestedBy = identity.Actor, RequestedAt = DateTimeOffset.UtcNow, State = IndexBuildState.Accepted, AcceptedManifestHash = new byte[32], CommittedAt = Committed
     };
     private static readonly DateTimeOffset Committed = new(2026, 10, 20, 12, 32, 5, TimeSpan.Zero);

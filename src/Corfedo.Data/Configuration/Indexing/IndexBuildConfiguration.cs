@@ -16,7 +16,7 @@ public sealed class IndexBuildConfiguration : IEntityTypeConfiguration<IndexBuil
         {
             t.HasCheckConstraint("index_build_state", "\"Generation\" > 0 AND \"ConfigurationRevision\" > 0 AND \"CurrentAttemptNumber\" >= 0 AND \"AttemptsUsed\" BETWEEN 0 AND \"CurrentAttemptNumber\" AND \"State\" BETWEEN 0 AND 5");
             t.HasCheckConstraint("index_build_inputs", "octet_length(\"SettingsHash\") = 32 AND octet_length(\"WorkspaceInputsHash\") = 32 AND octet_length(\"PolicyHash\") = 32 "
-                + "AND \"ArtifactFormat\" > 0 AND \"OutputRevision\" >= 0 AND \"PinnedCommit\" ~ '^([0-9a-f]{40}|[0-9a-f]{64})$' AND (\"AcceptedManifestHash\" IS NULL OR octet_length(\"AcceptedManifestHash\") = 32) "
+                + "AND \"PolicyRevision\" > 0 AND \"ArtifactFormat\" > 0 AND \"OutputRevision\" >= 0 AND \"PinnedCommit\" ~ '^([0-9a-f]{40}|[0-9a-f]{64})$' AND (\"AcceptedManifestHash\" IS NULL OR octet_length(\"AcceptedManifestHash\") = 32) "
                 + "AND (\"AcceptedManifestHash\" IS NULL) = (\"CommittedAt\" IS NULL)");
             t.HasCheckConstraint("index_build_origin", "\"Origin\" BETWEEN 0 AND 3 AND (\"Origin\" = 0) = (\"RequestedBy\" IS NOT NULL) "
                 + "AND (\"Origin\" = 1) = (\"DiscoveryRuleId\" IS NOT NULL) AND (\"Origin\" = 2) = (\"ForgeConnectionId\" IS NOT NULL)");
@@ -54,6 +54,7 @@ public sealed class IndexBuildConfiguration : IEntityTypeConfiguration<IndexBuil
             nameof(IndexBuild.SettingsHash),
             nameof(IndexBuild.WorkspaceInputsHash),
             nameof(IndexBuild.PolicyHash),
+            nameof(IndexBuild.PolicyRevision),
             nameof(IndexBuild.ArtifactFormat),
             nameof(IndexBuild.OutputRevision),
             nameof(IndexBuild.RepositoryName),

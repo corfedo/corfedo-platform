@@ -196,8 +196,73 @@ public sealed class InputRebuildTests
         Assert.Equal([restorable, stale], candidates.Select(x => x.RepositoryId));
     }
 
+    // A build at a newer output revision or build policy revision than this Control's was requested by a newer release during a rolling
+    // update; one at a newer policy revision has another policy hash. Beside a serving build at this Control's revisions it is not
+    // restorable: the scan leaves it alone, a request changes nothing and the build stays pending. A serving build at the newer revision
+    // counts as current.
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Builds_at_a_newer_output_or_policy_revision_are_left_alone(bool policy)
+    {
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        var repository = Assert.Single(await ServingAsync(forge, 1));
+        await using var control = await ControlAsync(forge);
+        await control.Client.RegisterNodeAsync(EngineControlFixture.Registration(), control.Headers(), cancellationToken: Ct);
+        var serving = await DesiredAsync(forge, repository);
+        var pending = (await forge.Gateway(false).InvokeAsync(new RequestIndexBuildRequest { RepositoryId = repository, ExpectedConfigurationRevision = 1,
+            IdempotencyKey = Guid.NewGuid() }, forge.Identity.Authority, Ct)).Build;
+        async Task NewerAsync(Guid build)
+        {
+            await using var db = forge.Identity.TenantDb();
+            await db.IndexBuilds.Where(x => x.BuildId == build).ExecuteUpdateAsync(x =>
+            {
+                if (policy) x.SetProperty(b => b.PolicyRevision, BuildInputs.PolicyRevision + 1).SetProperty(b => b.PolicyHash, SHA256.HashData("newer policy"u8));
+                else x.SetProperty(b => b.OutputRevision, EngineCompatibility.OutputRevision + 1);
+            }, Ct);
+        }
+        await NewerAsync(pending.BuildId);
+
+        Assert.Empty(await control.Destination.InvokeSystemAsync(new ScanStaleBuilds(), cancellationToken: Ct));
+        Assert.Equal(InputRebuildOutcome.Unchanged, await RequestAsync(control, forge.Identity.Tenant, repository));
+        var desired = await DesiredAsync(forge, repository);
+        Assert.Equal((pending.BuildId, IndexBuildState.Pending, serving.PinnedCommit), (desired.BuildId, desired.State, desired.PinnedCommit));
+
+        await NewerAsync(serving.BuildId);
+        Assert.Equal(new GetBuildInputProgressResponse { Current = 1, Paused = 0, Failed = 0, Pending = 0, Total = 1 },
+            await forge.Gateway(false).InvokeAsync(new GetBuildInputProgressRequest(), forge.Identity.Authority, Ct));
+        Assert.Empty(await control.Destination.InvokeSystemAsync(new ScanStaleBuilds(), cancellationToken: Ct));
+    }
+
+    // A desired build at a newer output revision than this Control's is claimed only by indexers at its own revision: while the live
+    // indexers are at this Control's revision its repository counts as paused, as without a live indexer, and as pending once an indexer
+    // at the build's revision is live.
+    [Fact]
+    public async Task Progress_judges_a_build_at_a_newer_output_revision_by_the_indexers_at_its_revision()
+    {
+        await using var forge = await ForgeTestFixture.CreateAsync(TestOperations.Register);
+        var repository = Assert.Single(await ServingAsync(forge, 1));
+        await using var control = await ControlAsync(forge);
+        await control.Client.RegisterNodeAsync(EngineControlFixture.Registration(), control.Headers(), cancellationToken: Ct);
+        ValueTask<GetBuildInputProgressResponse> ProgressAsync() => forge.Gateway(false).InvokeAsync(new GetBuildInputProgressRequest(), forge.Identity.Authority, Ct);
+        var pending = new GetBuildInputProgressResponse { Current = 0, Paused = 0, Failed = 0, Pending = 1, Total = 1 };
+        await MaskAsync(forge.Identity, forge.Identity.Tenant, false);
+        Assert.Equal(InputRebuildOutcome.Requested, await RequestAsync(control, forge.Identity.Tenant, repository));
+        Assert.Equal(pending, await ProgressAsync());
+
+        var newer = EngineCompatibility.OutputRevision + 1;
+        await using (var db = forge.Identity.TenantDb())
+            await db.IndexBuilds.Where(x => x.RepositoryId == repository && x.Origin == IndexBuildOrigin.InputsChanged)
+                .ExecuteUpdateAsync(x => x.SetProperty(b => b.OutputRevision, newer), Ct);
+        Assert.Equal(pending with { Paused = 1, Pending = 0 }, await ProgressAsync());
+
+        var indexer = EngineControlFixture.Registration(); indexer.Indexer.OutputRevision = (uint)newer;
+        await control.Client.RegisterNodeAsync(indexer, control.Headers(), cancellationToken: Ct);
+        Assert.Equal(pending, await ProgressAsync());
+    }
+
     // The scan's SQL decides as BuildCommits.Decide does at the intended commit, for every combination of the desired build's state, commit
-    // and inputs with the serving build's.
+    // and inputs with the serving build's, for a Control at this release's build policy revision and for one at the next revision, to which
+    // builds at this revision are older and builds at the next revision with another policy hash have the same revision.
     [Fact]
     public async Task The_scan_decides_as_Decide_does()
     {
@@ -209,6 +274,10 @@ public sealed class InputRebuildTests
             BuildInputs.Hashes(settings, name, BuildInputs.Workspace(mask, options), revision);
         var settingsHash = BuildInputs.Settings(new RepositoryIndexSettings());
         var otherSettings = BuildInputs.Settings(new RepositoryIndexSettings { MaxFileBytes = 1024 });
+        const int NewerPolicy = BuildInputs.PolicyRevision + 1;
+        // Inputs under the build policy of the next revision, whose hash differs from this release's.
+        BuildInputHashes Newer(BuildInputHashes inputs, bool newer = true) =>
+            newer ? inputs with { PolicyRevision = NewerPolicy, PolicyHash = SHA256.HashData("newer policy"u8) } : inputs;
         string[] commits = [new('a', 40), new('b', 40)];
         var cases = new List<(long Repository, string Name, IndexBuild Desired, IndexBuild? Serving)>();
         await using (var db = identity.TenantDb())
@@ -217,7 +286,7 @@ public sealed class InputRebuildTests
             {
                 BuildId = Guid.NewGuid(), TenantId = identity.Tenant, RepositoryId = repository.RepositoryId, Generation = generation, RequestIdempotencyKey = Guid.NewGuid(),
                 Origin = IndexBuildOrigin.Manual, RequestedBy = identity.Actor, ConfigurationRevision = 1, RefSelector = "HEAD", PinnedCommit = commit, State = state,
-                SettingsHash = inputs.SettingsHash, WorkspaceInputsHash = inputs.WorkspaceInputsHash, PolicyHash = inputs.PolicyHash, RepositoryName = inputs.RepositoryName,
+                SettingsHash = inputs.SettingsHash, WorkspaceInputsHash = inputs.WorkspaceInputsHash, PolicyHash = inputs.PolicyHash, PolicyRevision = inputs.PolicyRevision, RepositoryName = inputs.RepositoryName,
                 ArtifactFormat = 1, OutputRevision = inputs.OutputRevision, AcceptedManifestHash = state == IndexBuildState.Accepted ? new byte[32] : null, CommittedAt = state == IndexBuildState.Accepted ? DateTimeOffset.UtcNow : null,
                 RequestedAt = DateTimeOffset.UtcNow
             };
@@ -225,17 +294,20 @@ public sealed class InputRebuildTests
             foreach (var state in Enum.GetValues<IndexBuildState>())
             foreach (var commit in commits)
             foreach (var desiredInputs in new Func<string, BuildInputHashes>[] { name => Inputs(true, settingsHash, name), name => Inputs(false, settingsHash, name),
-                name => Inputs(true, otherSettings, name), name => Inputs(true, settingsHash, name, 0), _ => Inputs(true, settingsHash, OldName) })
-            foreach (var serving in new (string Commit, bool Mask, int Revision, bool Renamed)?[] { null, (commits[0], true, EngineCompatibility.OutputRevision, false),
-                (commits[0], false, EngineCompatibility.OutputRevision, false), (commits[1], true, EngineCompatibility.OutputRevision, false), (commits[0], true, 0, false),
-                (commits[0], true, EngineCompatibility.OutputRevision, true) })
+                name => Inputs(true, otherSettings, name), name => Inputs(true, settingsHash, name, 0), name => Inputs(true, settingsHash, name, EngineCompatibility.OutputRevision + 1),
+                name => Newer(Inputs(true, settingsHash, name)), _ => Inputs(true, settingsHash, OldName) })
+            foreach (var serving in new (string Commit, bool Mask, int Revision, bool Renamed, bool NewerPolicy)?[] { null,
+                (commits[0], true, EngineCompatibility.OutputRevision, false, false), (commits[0], false, EngineCompatibility.OutputRevision, false, false),
+                (commits[1], true, EngineCompatibility.OutputRevision, false, false), (commits[0], true, 0, false, false),
+                (commits[0], true, EngineCompatibility.OutputRevision + 1, false, false), (commits[0], true, EngineCompatibility.OutputRevision, true, false),
+                (commits[0], true, EngineCompatibility.OutputRevision, false, true) })
             {
                 var repository = CatalogTestData.NewRepository(identity.Tenant, $"decide-{number++}");
                 db.Add(repository); await db.SaveChangesAsync(Ct);
                 db.RepositoryIndexConfigurations.Add(new() { TenantId = identity.Tenant, RepositoryId = repository.RepositoryId,
                     Settings = IndexConfigurationValues.Store(new RepositoryIndexSettings()), SettingsHash = settingsHash });
                 var served = serving is { } s ? Build(repository, 1, IndexBuildState.Accepted, s.Commit,
-                    Inputs(s.Mask, settingsHash, s.Renamed ? OldName : repository.CurrentName, s.Revision)) : null;
+                    Newer(Inputs(s.Mask, settingsHash, s.Renamed ? OldName : repository.CurrentName, s.Revision), s.NewerPolicy)) : null;
                 var desired = Build(repository, 2, state, commit, desiredInputs(repository.CurrentName));
                 if (served is not null)
                 {
@@ -251,14 +323,17 @@ public sealed class InputRebuildTests
         }
         await using var system = identity.SystemDb();
         var workspaces = new Dictionary<Guid, WorkspaceBuildInputs> { [identity.Tenant] = BuildInputs.Workspace(true, options) };
-        var decided = await ScanStaleBuildsHandler.DecisionsAsync(system, workspaces, EngineCompatibility.OutputRevision, Ct);
-        Assert.Equal(cases.Count, decided.Count);
-        foreach (var (repository, name, desired, serving) in cases)
+        foreach (var policy in new[] { BuildInputs.PolicyRevision, NewerPolicy })
         {
-            var current = Inputs(true, settingsHash, name);
-            var decision = BuildCommits.Intended(desired, serving) is { } intended ? BuildCommits.Decide(desired, serving, intended.PinnedCommit, current) : BuildDecision.Request;
-            Assert.True((decision == BuildDecision.Restorable, decision == BuildDecision.Stale) == decided[repository],
-                $"{desired.State} at {desired.PinnedCommit[..1]}, serving {serving?.PinnedCommit[..1]}: Decide {decision}, SQL {decided[repository]}");
+            var decided = await ScanStaleBuildsHandler.DecisionsAsync(system, workspaces, EngineCompatibility.OutputRevision, policy, Ct);
+            Assert.Equal(cases.Count, decided.Count);
+            foreach (var (repository, name, desired, serving) in cases)
+            {
+                var current = Inputs(true, settingsHash, name) with { PolicyRevision = policy };
+                var decision = BuildCommits.Intended(desired, serving) is { } intended ? BuildCommits.Decide(desired, serving, intended.PinnedCommit, current) : BuildDecision.Request;
+                Assert.True((decision == BuildDecision.Restorable, decision == BuildDecision.Stale) == decided[repository],
+                    $"Policy revision {policy}, {desired.State} at {desired.PinnedCommit[..1]}, serving {serving?.PinnedCommit[..1]}: Decide {decision}, SQL {decided[repository]}");
+            }
         }
     }
 
@@ -389,7 +464,7 @@ public sealed class InputRebuildTests
                 var build = new IndexBuild { BuildId = Guid.NewGuid(), TenantId = identity.OtherTenant, RepositoryId = repository.RepositoryId, Generation = 1,
                     RequestIdempotencyKey = Guid.NewGuid(), Origin = IndexBuildOrigin.Manual, RequestedBy = identity.Actor, ConfigurationRevision = 1, RefSelector = "HEAD",
                     PinnedCommit = new('c', 40), State = IndexBuildState.Accepted, SettingsHash = inputs.SettingsHash, WorkspaceInputsHash = inputs.WorkspaceInputsHash,
-                    PolicyHash = inputs.PolicyHash, RepositoryName = inputs.RepositoryName, ArtifactFormat = 1, OutputRevision = inputs.OutputRevision, AcceptedManifestHash = new byte[32], CommittedAt = DateTimeOffset.UtcNow, RequestedAt = DateTimeOffset.UtcNow };
+                    PolicyHash = inputs.PolicyHash, PolicyRevision = inputs.PolicyRevision, RepositoryName = inputs.RepositoryName, ArtifactFormat = 1, OutputRevision = inputs.OutputRevision, AcceptedManifestHash = new byte[32], CommittedAt = DateTimeOffset.UtcNow, RequestedAt = DateTimeOffset.UtcNow };
                 db.IndexBuilds.Add(build); repository.DesiredGeneration = 1;
                 db.RepositoryPublications.Add(new() { TenantId = identity.OtherTenant, RepositoryId = repository.RepositoryId, TargetBuildId = build.BuildId,
                     ServingBuildId = build.BuildId, ServingCommittedAt = build.CommittedAt, PublishedAt = DateTimeOffset.UtcNow, PublishedPolicyRevision = 1,
