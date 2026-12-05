@@ -24,7 +24,7 @@ python3 dev/checks/tests.py --no-build
 | `test:web` | Locked npm install, production build and unit tests of the browser client. |
 | `web-api:generate` | Builds the Host and regenerates the tracked browser schema and client from local OpenAPI input. |
 | `web-api:check` | Compares a temporary regeneration with the tracked files without modifying them. |
-| `contracts:generate`, `contracts:check`, `contracts:release` | The [contract snapshot](contract-snapshot.md). |
+| `contracts:generate`, `contracts:check`, `contracts:release` | The [contract snapshot](contract-snapshot.md); declaring a release is in [release compatibility](release-compatibility.md). |
 | `test:release` | Release verification from a clean clone (below). |
 | `node ARGS`, `npm ARGS` | The project-local Node and npm (below). |
 

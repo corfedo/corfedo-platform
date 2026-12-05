@@ -9,6 +9,8 @@ Step-by-step deployment and administration guides are on [docs.corfedo.ai](https
 - [Tests](development/tests.md): the default backend suite, test projects, fixtures and the test runner.
 - [Explicit checks](development/explicit-checks.md): engine, storage, smoke and browser checks and their inputs.
 - [Contract snapshot](development/contract-snapshot.md): what a rolling update must keep compatible, and how it is checked.
+- [Release compatibility](development/release-compatibility.md): declaring the releases a release runs beside, the rules for
+  changes while one is declared, and the release steps.
 - [Browser client](../src/Corfedo.Channel.Web/client/README.md): the React client's structure and conventions.
 - Test fakes: [Slack](../tests/Corfedo.Testing/Slack/README.md) and [Teams](../tests/Corfedo.Testing/Teams/README.md).
 
@@ -24,6 +26,7 @@ Step-by-step deployment and administration guides are on [docs.corfedo.ai](https
 - [Workload identity](operations/configuration-workload.md): how platform processes authenticate and call each other.
 - [Integrations](operations/configuration-integrations.md): AI provider egress, Slack, Teams, answer delivery and forge connections.
 - [Engine](operations/configuration-engine.md): the engine listener, fleet timing, builds, shared storage and Gateway read limits.
+- [Updates](operations/updates.md): stopped and rolling updates, what `migrate` reports, and going back to the previous release.
 - [Serving](areas/indexing-and-fleet/serving.md): the `engine-node`, `serving-policy configure` and `serving-status` commands and
   what they report.
 

@@ -52,13 +52,17 @@ GSS encryption and attempts to load that library ([Npgsql parameters](https://ww
 `migrate` creates the installation row and the installation's system actor, so a new database is ready for `/setup` without
 further steps. The schema history starts with one baseline migration (`Baseline`), and migrations convert no data. A database whose
 migration history (`system.__EFMigrationsHistory`) holds migrations this release does not contain, such as one created before the
-baseline, cannot be migrated and must be recreated; processes refuse to start on a
-history that differs from the release's. After the schema migrations,
-`migrate` applies the grant templates shipped in the image (`src/Corfedo.Runtime/Persistence/Grants`) in one transaction, so new
-tables receive their grants with the release. Grants are additive: a privilege removed from a template is not revoked from existing
-roles. The `webhooks` login holds hosting, the change feed, app verification state and inbound record inserts, and no secret
-envelope that acts in a provider. A combined host whose issuer and API roles share both connections names both roles for the issuer
-set and the runtime role for the validation set.
+baseline, cannot be migrated and must be recreated. `migrate` records the releases allowed to start on the database
+(`system.schema_release`). A process starts only when its release is allowed to start and the applied migrations are its own or
+begin with its own. `migrate` runs with every Corfedo process stopped, and `migrate --rolling` while the running release's
+processes keep running: [updates](updates.md) covers both, their exit codes and their refusals.
+
+After the schema migrations, `migrate` applies the grant templates shipped in the image (`src/Corfedo.Runtime/Persistence/Grants`)
+in one transaction. Each named role ends up with its templates' privileges on the platform schemas and no others that the
+deployment login granted: new tables get their grants with the release, and a privilege removed from a template is revoked.
+Privileges granted by a login other than the deployment login or the tables' owner stay. The `webhooks` login holds hosting, the
+change feed, app verification state and inbound record inserts, and no secret envelope that acts in a provider. A combined host
+whose issuer and API roles share both connections names both roles for the issuer set and the runtime role for the validation set.
 
 ## Process limits
 
