@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify that committed platform source restores, builds, tests and publishes from a clean package cache."""
+"""Verify that committed platform source restores, builds, tests and publishes from a clean package cache, and that its contract
+snapshot matches its code and is compatible with the release it declares."""
 import argparse
 import json
 import os
@@ -8,6 +9,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
+from contracts import verify_release
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
@@ -36,15 +38,20 @@ with tempfile.TemporaryDirectory(prefix="corfedo-platform-release-", dir=workspa
     reference = pins.find(".//PackageVersion[@Include='Corfedo.Engine.Protocol']")
     if not version or reference is None or reference.get("Version") != "[$(CorfedoEngineRelease)]":
         raise SystemExit("Corfedo.Engine.Protocol must be pinned exactly to CorfedoEngineRelease")
+    # contracts/previous-release.txt holds the snapshot of the newest release below Version when CorfedoRunsBeside declares it.
+    verify_release(source, revision)
     # Locked mode restores only the packages and content hashes recorded in packages.lock.json.
     for command in (["python3", "dev/checks/architecture.py"], ["python3", "dev/checks/test_sources.py"],
+                    ["python3", "-m", "unittest", "dev/checks/contracts_test.py"],
                     ["dotnet", "restore", "Corfedo.slnx", "--locked-mode", "--no-cache"]):
         run(command, source, env)
     package = packages / "corfedo.engine.protocol" / version / f"corfedo.engine.protocol.{version}.nupkg"
     with zipfile.ZipFile(package) as archive:
         nuspec = ET.fromstring(archive.read("Corfedo.Engine.Protocol.nuspec"))
         engine_revision = next(e for e in nuspec.iter() if e.tag.endswith("repository")).get("commit")
+    # After the Release build, its Host checks the contract snapshot as ./dev/run contracts:check does.
     for command in (["dotnet", "build", "Corfedo.slnx", "--no-restore", "-c", "Release"],
+                    ["python3", "dev/checks/contracts.py", "--host", "src/Corfedo.Host/bin/Release/net10.0/Corfedo.Host.dll"],
                     ["python3", "dev/checks/tests.py", "--no-build", "-c", "Release", "--output", ROOT / ".local/logs/release-tests"],
                     ["dotnet", "publish", "src/Corfedo.Host", "--no-restore", "-c", "Release", "-o", temporary / "publish", "/p:UseAppHost=false"]):
         run(command, source, env)

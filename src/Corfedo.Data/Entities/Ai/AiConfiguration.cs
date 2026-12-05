@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Corfedo.Data.Entities.Ai;
 
@@ -36,12 +37,15 @@ public abstract record AiProviderSettings
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         RespectRequiredConstructorParameters = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        AllowOutOfOrderMetadataProperties = true
+        AllowOutOfOrderMetadataProperties = true, TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
 
     public static string Serialize(AiProviderSettings settings) => JsonSerializer.Serialize(settings, Options);
     public static AiProviderSettings Deserialize(string json) =>
         JsonSerializer.Deserialize<AiProviderSettings>(json, Options) ?? throw new JsonException("A provider connection requires settings.");
+
+    /// <summary>The settings' type information under the serializer's options; the contract snapshot describes the stored JSON with it.</summary>
+    public static JsonTypeInfo TypeInfo => Options.GetTypeInfo(typeof(AiProviderSettings));
 }
 
 public sealed record AnthropicProviderSettings : AiProviderSettings { [JsonIgnore] public override AiProviderKind Kind => AiProviderKind.Anthropic; }

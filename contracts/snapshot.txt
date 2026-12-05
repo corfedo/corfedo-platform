@@ -5269,6 +5269,25 @@ FailedPrecondition=13
 RevisionChanged=14
 AlreadyExists=15
 ConversationDeleted=16
+[change-kinds]
+TenantAccess=1
+ActorSecurity=2
+SessionSecurity=3
+ConnectionConfiguration=4
+Catalogue=5
+Routing=6
+ServingPolicy=7
+Node=8
+ClientConnection=9
+MemberAccess=11
+GroupAccess=12
+SavedContext=14
+TenantSettings=15
+TenantHost=16
+IntegrationApp=17
+IntegrationInstallation=18
+FleetObservation=19
+ScimDirectory=20
 [messages]
 message access.membership_removed global::Corfedo.Contracts.Access.MembershipRemoved
   property ActorId global::System.Guid required
@@ -5467,106 +5486,2315 @@ enum global::Corfedo.Data.Entities.Integrations.IntegrationSelectionMode int
 enum global::Corfedo.Data.Entities.Identity.SignInConditionKind int
   Equals=0
   Contains=1
+[strict-documents]
+document ai.events.Payload global::Corfedo.Data.Entities.Ai.AgentEventPayload
+  discriminator kind
+  union attempt_started global::Corfedo.Data.Entities.Ai.AttemptStartedEvent
+  union run_completed global::Corfedo.Data.Entities.Ai.RunCompletedEvent
+  union state_changed global::Corfedo.Data.Entities.Ai.RunStateChangedEvent
+  union step_completed global::Corfedo.Data.Entities.Ai.StepCompletedEvent
+  union text_delta global::Corfedo.Data.Entities.Ai.TextDeltaEvent
+  union tool_completed global::Corfedo.Data.Entities.Ai.ToolCompletedEvent
+  union tool_started global::Corfedo.Data.Entities.Ai.ToolStartedEvent
+  union wait_started global::Corfedo.Data.Entities.Ai.WaitStartedEvent
+type global::Corfedo.Data.Entities.Ai.AttemptStartedEvent
+  property agentInstanceId global::System.Guid required
+  property attemptNumber int required
+  property discardedStepNumber int?
+type global::Corfedo.Data.Entities.Ai.RunCompletedEvent
+  property failureCategory string?
+  property outcome global::Corfedo.Data.Entities.Ai.AgentRunOutcome required
+  property unresolvedCitations global::System.Collections.Generic.IReadOnlyList<string>
+type global::Corfedo.Data.Entities.Ai.RunStateChangedEvent
+  property outcome global::Corfedo.Data.Entities.Ai.AgentRunOutcome?
+  property status global::Corfedo.Data.Entities.Ai.AgentRunStatus required
+type global::Corfedo.Data.Entities.Ai.StepCompletedEvent
+  property agentInstanceId global::System.Guid required
+  property finish global::Corfedo.Data.Entities.Ai.AgentStepFinish required
+  property stepNumber int required
+  property toolCallCount int required
+type global::Corfedo.Data.Entities.Ai.TextDeltaEvent
+  property stepNumber int required
+  property text string required
+type global::Corfedo.Data.Entities.Ai.ToolCompletedEvent
+  property agentInstanceId global::System.Guid required
+  property client bool
+  property durationMilliseconds long required
+  property errorCode string?
+  property evidence global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Data.Entities.Ai.ToolEvidenceEntry>
+  property resultCount int?
+  property toolInvocationId global::System.Guid required
+type global::Corfedo.Data.Entities.Ai.ToolStartedEvent
+  property agentInstanceId global::System.Guid required
+  property arguments string required
+  property client bool
+  property name string required
+  property toolInvocationId global::System.Guid required
+type global::Corfedo.Data.Entities.Ai.WaitStartedEvent
+  property agentInstanceId global::System.Guid required
+  property arguments string?
+  property childInstanceId global::System.Guid?
+  property deadline global::System.DateTimeOffset required
+  property name string?
+  property toolInvocationId global::System.Guid required
+  property waitKind global::Corfedo.Data.Entities.Ai.AgentWaitKind required
+enum global::Corfedo.Data.Entities.Ai.AgentRunOutcome int
+  Completed="completed"
+  CompletedBudgetLimited="completed_budget_limited"
+  CompletedTruncated="completed_truncated"
+  CompletedDeadlineLimited="completed_deadline_limited"
+  LimitReached="limit_reached"
+  CostCapReached="cost_cap_reached"
+  StructuredOutputInvalid="structured_output_invalid"
+  ContextExhausted="context_exhausted"
+  RecoveryExhausted="recovery_exhausted"
+  Failed="failed"
+  Cancelled="cancelled"
+enum global::Corfedo.Data.Entities.Ai.AgentRunStatus int
+  Queued="queued"
+  Running="running"
+  WaitingForClient="waiting_for_client"
+  CancelRequested="cancel_requested"
+  Terminal="terminal"
+enum global::Corfedo.Data.Entities.Ai.AgentStepFinish int
+  Stop="stop"
+  ToolCalls="tool_calls"
+  Length="length"
+type global::Corfedo.Data.Entities.Ai.ToolEvidenceEntry
+  property advisoryId string?
+  property findingId long?
+  property key string required
+  property kind global::Corfedo.Data.Entities.Ai.EvidenceKind required
+  property lines global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Data.Entities.Ai.EvidenceLines>
+  property path string?
+  property repositoryId long?
+  property repositoryName string?
+  property revision string?
+enum global::Corfedo.Data.Entities.Ai.AgentWaitKind int
+  Subagent="subagent"
+  ClientTool="client_tool"
+enum global::Corfedo.Data.Entities.Ai.EvidenceKind int
+  Repository="repository"
+  Source="source"
+  Directory="directory"
+  Finding="finding"
+  Advisory="advisory"
+type global::Corfedo.Data.Entities.Ai.EvidenceLines
+  property end int
+  property start int
+document ai.provider_connections.Settings global::Corfedo.Data.Entities.Ai.AiProviderSettings
+  discriminator service
+  union anthropic global::Corfedo.Data.Entities.Ai.AnthropicProviderSettings
+  union bedrock global::Corfedo.Data.Entities.Ai.BedrockProviderSettings
+  union deepseek global::Corfedo.Data.Entities.Ai.DeepSeekProviderSettings
+  union foundry global::Corfedo.Data.Entities.Ai.FoundryProviderSettings
+  union gemini global::Corfedo.Data.Entities.Ai.GeminiProviderSettings
+  union openai global::Corfedo.Data.Entities.Ai.OpenAiProviderSettings
+  union openai_compatible global::Corfedo.Data.Entities.Ai.OpenAiCompatibleProviderSettings
+  union openrouter global::Corfedo.Data.Entities.Ai.OpenRouterProviderSettings
+  union vertex global::Corfedo.Data.Entities.Ai.VertexProviderSettings
+type global::Corfedo.Data.Entities.Ai.AnthropicProviderSettings
+type global::Corfedo.Data.Entities.Ai.BedrockProviderSettings
+  property region string required
+type global::Corfedo.Data.Entities.Ai.DeepSeekProviderSettings
+type global::Corfedo.Data.Entities.Ai.FoundryProviderSettings
+  property resource string required
+type global::Corfedo.Data.Entities.Ai.GeminiProviderSettings
+type global::Corfedo.Data.Entities.Ai.OpenAiProviderSettings
+type global::Corfedo.Data.Entities.Ai.OpenAiCompatibleProviderSettings
+  property baseUrl string required
+type global::Corfedo.Data.Entities.Ai.OpenRouterProviderSettings
+type global::Corfedo.Data.Entities.Ai.VertexProviderSettings
+  property location string required
+  property projectId string required
+[schema]
+migration 20261205104833_SchemaRelease
+table ai.actor_monthly_spend
+  column ActorId uuid required
+  column Amount numeric(18,8) required
+  column Month date required
+  column TenantId uuid required
+table ai.actor_spending_limits
+  column ActorId uuid required
+  column MonthlyLimit numeric(18,8) required
+  column TenantId uuid required
+table ai.agent_instances
+  column AgentInstanceId uuid required
+  column CancelRequestedAt timestamp with time zone
+  column CompletedAt timestamp with time zone
+  column Composition integer required
+  column ConsecutiveRecoveries integer required
+  column CreatedAt timestamp with time zone required
+  column Deadline timestamp with time zone required
+  column Depth integer required
+  column DueAt timestamp with time zone
+  column EndedCompletionId uuid
+  column EndedDigest bytea
+  column ExecutionId uuid
+  column FailureCategory character varying(64)
+  column Failures integer required default 0
+  column FinalCallReserved boolean required
+  column LeaseEpoch bigint required default 0
+  column LeaseExpiresAt timestamp with time zone
+  column LeaseOwner uuid
+  column Mode integer required
+  column Model character varying(200) required
+  column ParentInstanceId uuid
+  column ParentInvocationId uuid
+  column RunId uuid required
+  column SettleFailures integer required default 0
+  column SettleRetryAt timestamp with time zone
+  column SettledEpoch bigint required default 0
+  column State integer required
+  column Takeovers integer required default 0
+  column TenantId uuid required
+table ai.artifacts
+  column ArtifactId uuid required
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column Format integer required
+  column Name character varying(200) required
+  column Path character varying(1024) required
+  column RunId uuid required
+  column TenantId uuid required
+  column ToolInvocationId uuid required
+  column Version integer required
+  column WorkspaceId uuid required
+table ai.attempts
+  column AgentInstanceId uuid required
+  column AttemptNumber integer required
+  column EndedAt timestamp with time zone
+  column ExecutionVersion bigint required
+  column ExecutorId uuid required
+  column FailureCategory character varying(64)
+  column Outcome integer
+  column RunId uuid required
+  column StartedAt timestamp with time zone required
+  column TenantId uuid required
+  column ToolCallCount integer required
+table ai.conversations
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column LastActivityAt timestamp with time zone required
+  column LastEvidenceOrdinal integer required
+  column MessageCount integer required
+  column OwnerActorId uuid required
+  column Revision bigint required
+  column Source integer required
+  column State integer required
+  column TenantId uuid required
+  column Title character varying(200) required
+table ai.events
+  column CreatedAt timestamp with time zone required
+  column ExecutionVersion bigint required
+  column Kind smallint required
+  column Payload text required
+  column RunId uuid required
+  column SchemaVersion smallint required
+  column Sequence bigint required
+  column TenantId uuid required
+table ai.evidence
+  column Advisory character varying(128)
+  column ConversationId uuid required
+  column FindingId bigint
+  column Kind integer required
+  column LineCount integer
+  column Ordinal integer required
+  column Path character varying(1024)
+  column RepositoryId bigint
+  column Revision character varying(64)
+  column TenantId uuid required
+table ai.evidence_citations
+  column ConversationId uuid required
+  column EndLine integer
+  column Number integer required
+  column Ordinal integer required
+  column RunId uuid required
+  column StartLine integer
+  column TenantId uuid required
+table ai.evidence_occurrences
+  column ConversationId uuid required
+  column Lines jsonb required
+  column Ordinal integer required
+  column Rank integer required
+  column RunId uuid required
+  column TenantId uuid required
+  column ToolInvocationId uuid required
+table ai.file_citations
+  column ConversationId uuid required
+  column EndLine integer
+  column Number integer required
+  column Ordinal integer required
+  column Path character varying(1024) required
+  column StartLine integer
+  column TenantId uuid required
+  column Version integer required
+  column WorkspaceId uuid required
+table ai.messages
+  column AuthorActorId uuid required
+  column ClientMessageId uuid required
+  column ContextReferences jsonb required
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column MessageId uuid required
+  column Ordinal integer required
+  column ProfileId uuid required
+  column ProfileVersion integer required
+  column RequestFingerprint bytea required
+  column SourceRestriction jsonb required
+  column TenantId uuid required
+  column Text character varying(100000) required
+table ai.model_calls
+  column AdmittedAt timestamp with time zone required
+  column AgentInstanceId uuid required
+  column AttemptNumber integer required
+  column CacheReadTokens bigint
+  column CacheWriteTokens bigint
+  column CallId uuid required
+  column Cost numeric(18,8)
+  column CostEstimate numeric(18,8) required
+  column CostSource integer
+  column ExecutionVersion bigint required
+  column InputTokens bigint
+  column Kind integer required
+  column Model character varying(200) required
+  column OutputTokens bigint
+  column ProviderConnectionId uuid required
+  column ReasoningTokens bigint
+  column RunId uuid required
+  column SettledAt timestamp with time zone
+  column State integer required
+  column StepNumber integer required
+  column TenantId uuid required
+table ai.model_limits
+  column ContextWindow integer required
+  column MaximumOutputTokens integer required
+  column Model character varying(200) required
+  column ProviderConnectionId uuid required
+  column StructuredOutput boolean required
+  column TenantId uuid required
+table ai.model_prices
+  column CacheReadPerMillion numeric(18,8) required
+  column CacheWritePerMillion numeric(18,8) required
+  column FromInputTokens bigint required
+  column InputPerMillion numeric(18,8) required
+  column Model character varying(200) required
+  column OutputPerMillion numeric(18,8) required
+  column ProviderConnectionId uuid required
+  column ReasoningPerMillion numeric(18,8) required
+  column TenantId uuid required
+table ai.profile_groups
+  column GroupId uuid required
+  column ProfileId uuid required
+  column TenantId uuid required
+table ai.profile_versions
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column Description character varying(1000) required
+  column Instructions character varying(4000)
+  column Model character varying(200) required
+  column ProfileId uuid required
+  column ProviderConnectionId uuid required
+  column Settings jsonb required
+  column SubagentModel character varying(200)
+  column TenantId uuid required
+  column Version integer required
+table ai.profiles
+  column Availability integer required
+  column CreatedAt timestamp with time zone required
+  column CurrentVersion integer required
+  column IsDeleted boolean required
+  column Name character varying(200) required
+  column ProfileId uuid required
+  column Revision bigint required
+  column TenantId uuid required
+table ai.prompt_definitions
+  column CreatedAt timestamp with time zone required
+  column Hash bytea required
+  column Omissions jsonb required
+  column Sections jsonb required
+  column TenantId uuid required
+  column Text text required
+table ai.provider_connections
+  column CreatedAt timestamp with time zone required
+  column CredentialKind integer required
+  column CredentialRef uuid
+  column Enabled boolean required
+  column IsDeleted boolean required
+  column Kind integer required
+  column LastTestFailure integer
+  column LastTestedAt timestamp with time zone
+  column Models text[] required
+  column ModelsListedAt timestamp with time zone
+  column ModelsTruncated boolean required
+  column Name character varying(200) required
+  column Protocol integer required
+  column ProviderConnectionId uuid required
+  column Revision bigint required
+  column Settings jsonb required
+  column TenantId uuid required
+table ai.revoked_credentials
+  column CredentialReference uuid required
+  column Revision bigint required
+  column RevokedAt timestamp with time zone required
+  column TenantId uuid required
+table ai.run_compositions
+  column CreatedAt timestamp with time zone required
+  column OutputChannel integer required
+  column OutputSchema text
+  column RunId uuid required
+  column TenantId uuid required
+table ai.run_prompts
+  column Composition integer required
+  column PromptHash bytea required
+  column RunId uuid required
+  column TenantId uuid required
+table ai.run_tools
+  column Composition integer required
+  column Ordinal integer required
+  column RunId uuid required
+  column TenantId uuid required
+  column ToolDefinitionHash bytea required
+table ai.runs
+  column Authority jsonb required
+  column CancellationRequestedAt timestamp with time zone
+  column CancellationRequestedBy uuid
+  column ClientName character varying(128)
+  column ClientVersion character varying(64)
+  column CompletedAt timestamp with time zone
+  column ContextThresholdPercent integer required
+  column ContinuityId uuid required
+  column ConversationId uuid required
+  column CorrelationId uuid required
+  column CostCap numeric(18,8)
+  column CostCommitted numeric(18,8) required
+  column CostReserved numeric(18,8) required
+  column CreatedAt timestamp with time zone required
+  column CredentialReference uuid
+  column CredentialRevision bigint
+  column Deadline timestamp with time zone required
+  column EffectiveActorId uuid required
+  column FailureCategory character varying(64)
+  column FinalCallsReserved integer required
+  column Id uuid required
+  column LastEventSequence bigint required
+  column MaximumDepth integer required
+  column MaximumFanOut integer required
+  column MessageId uuid required
+  column Model character varying(200) required
+  column ModelCallBudget integer required
+  column ModelCallsAdmitted integer required
+  column NetworkAddress character varying(64)
+  column Origin integer required
+  column Outcome integer
+  column OutputTokensPerCall integer required
+  column ProfileId uuid required
+  column ProfileVersion integer required
+  column ProviderConnectionId uuid required
+  column ReplayFloor bigint required
+  column ScriptCallsPerRun integer required
+  column ScriptCallsUsed integer required
+  column StateRevision bigint required
+  column SubagentModel character varying(200)
+  column TenantId uuid required
+  column ToolCallsPerResponse integer required
+  column UserAgent character varying(512)
+table ai.tenant_monthly_spend
+  column Amount numeric(18,8) required
+  column Month date required
+  column TenantId uuid required
+table ai.tenant_settings
+  column ActorMonthlyLimit numeric(18,8)
+  column ApiAgentEnabled boolean required default FALSE
+  column ApiAgentProfileId uuid
+  column DefaultProfileId uuid
+  column EveryRunTraces integer required default 0
+  column Instructions character varying(4000)
+  column McpAgentEnabled boolean required default FALSE
+  column McpAgentProfileId uuid
+  column OwnRunTraces integer required default 11
+  column Revision bigint required
+  column TenantId uuid required
+  column TenantMonthlyLimit numeric(18,8)
+table ai.tool_definitions
+  column CreatedAt timestamp with time zone required
+  column Description text required
+  column Hash bytea required
+  column Kind integer required
+  column Name character varying(64) required
+  column ParametersSchema text required
+  column TenantId uuid required
+table ai.tool_invocations
+  column AgentInstanceId uuid required
+  column CompletedAt timestamp with time zone
+  column ErrorCode character varying(64)
+  column Kind integer required
+  column Name character varying(64) required
+  column Ordinal integer required
+  column ParentInvocationId uuid
+  column ResultCount integer
+  column RunId uuid required
+  column StartedAt timestamp with time zone required
+  column State integer required
+  column StepNumber integer required
+  column TenantId uuid required
+  column ToolInvocationId uuid required
+table ai.transcript
+  column AgentInstanceId uuid required
+  column Arguments text
+  column Content text
+  column Continuation text
+  column CreatedAt timestamp with time zone required
+  column Endpoint character varying(2048)
+  column IsError boolean
+  column Kind smallint required
+  column Model character varying(200)
+  column Ordinal integer required
+  column Provider integer
+  column RunId uuid required
+  column StepNumber integer required
+  column TenantId uuid required
+  column Text text
+  column ToolInvocationId uuid
+  column ToolName character varying(64)
+table ai.waits
+  column AgentInstanceId uuid required
+  column ChildInstanceId uuid
+  column CreatedAt timestamp with time zone required
+  column Deadline timestamp with time zone required
+  column Kind smallint required
+  column Outcome integer
+  column ResolvedAt timestamp with time zone
+  column Result character varying(65536)
+  column ResultHash bytea
+  column RunId uuid required
+  column State integer required
+  column TenantId uuid required
+  column ToolInvocationId uuid required
+  column WaitId uuid required
+table ai.workspace_files
+  column ByteSize bigint required
+  column Content bytea required
+  column ContentHash bytea required
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column LineCount integer required
+  column MediaType character varying(200) required
+  column Path character varying(1024) required
+  column RunId uuid
+  column TenantId uuid required
+  column ToolInvocationId uuid
+  column Version integer required
+  column WorkspaceId uuid required
+  column WritePosition integer
+table ai.workspaces
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column TenantId uuid required
+  column WorkspaceId uuid required
+table audit.event_references
+  column AuditEventId uuid required
+  column CreatedAt timestamp with time zone required
+  column Key character varying(512) required
+  column Kind integer required
+  column Label character varying(200)
+  column Role integer required
+  column TenantId uuid
+table audit.events
+  column Action character varying(128) required
+  column ActorId uuid required
+  column AuditEventId uuid required
+  column ChangeSetId uuid required
+  column Channel integer
+  column ClientName character varying(128)
+  column ClientVersion character varying(64)
+  column CorrelationId uuid
+  column CreatedAt timestamp with time zone required
+  column CredentialKind integer
+  column CredentialReference uuid
+  column Detail jsonb
+  column NetworkAddress character varying(64)
+  column Origin integer
+  column RunId uuid
+  column Source integer required
+  column SourceName character varying(64) required
+  column SubjectKey character varying(512) required
+  column SubjectKind integer required
+  column SubjectLabel character varying(200)
+  column TenantId uuid
+  column ToolInvocationId uuid
+  column UserAgent character varying(512)
+table catalog.change_check_runs
+  column BuildsRequested integer required
+  column CompletedAt timestamp with time zone
+  column ConnectionRevision bigint required
+  column FailureCategory integer
+  column ForgeConnectionId uuid required
+  column LastRepositoryId bigint required
+  column NotBefore timestamp with time zone
+  column RepositoriesChanged integer required
+  column RepositoriesChecked integer required
+  column RepositoriesFailed integer required
+  column RepositoriesToCheck integer required
+  column RequestedBy uuid
+  column RunId uuid required
+  column StartedAt timestamp with time zone required
+  column State integer required
+  column TenantId uuid required
+  column Trigger integer required
+table catalog.discovery_links
+  column LastSeenRunId uuid required
+  column RepositoryId bigint required
+  column RuleId uuid required
+  column TenantId uuid required
+table catalog.discovery_rule_entries
+  column CheckedAt timestamp with time zone
+  column Name character varying(512) required
+  column Outcome integer
+  column Position integer required
+  column RepositoryId bigint
+  column RuleId uuid required
+  column TenantId uuid required
+table catalog.discovery_rules
+  column Enabled boolean required
+  column Exclude text[] required
+  column ForgeConnectionId uuid required
+  column Include text[] required
+  column IncludeArchived boolean required
+  column IndexAutomatically boolean required
+  column ListSize integer
+  column Name character varying(200) required
+  column Owner character varying(256)
+  column Revision bigint required
+  column RuleId uuid required
+  column RunGeneration bigint required
+  column TenantId uuid required
+table catalog.discovery_runs
+  column CompletedAt timestamp with time zone
+  column ConnectionRevision bigint required
+  column FailedAt timestamp with time zone
+  column FailureCategory integer
+  column Generation bigint required
+  column NextPage integer required
+  column NotBefore timestamp with time zone
+  column ProviderCursor character varying(4096)
+  column RepositoriesAdded integer required
+  column RepositoriesNoLongerMatched integer required
+  column RepositoriesSeen integer required
+  column RepositoriesSelected integer required
+  column RepositoriesUnavailable integer required
+  column RequestedBy uuid
+  column RuleId uuid required
+  column RuleRevision bigint required
+  column RunId uuid required
+  column StartedAt timestamp with time zone required
+  column State integer required
+  column TenantId uuid required
+  column Trigger integer required
+table catalog.forge_connections
+  column BudgetScope character varying(600) required
+  column ChangeCheckMinutes integer
+  column CredentialExpiresAt timestamp with time zone
+  column CredentialKind integer required
+  column CredentialRef uuid required
+  column CredentialRotatedAt timestamp with time zone required
+  column DiscoveryMinutes integer
+  column Enabled boolean required
+  column ForgeConnectionId uuid required
+  column ForgeOrigin character varying(512) required
+  column LastChangeCheckAt timestamp with time zone
+  column LastCheckedAt timestamp with time zone
+  column LastErrorAt timestamp with time zone
+  column LastErrorCategory integer
+  column LastSucceededAt timestamp with time zone
+  column LastSyncSlice integer
+  column LastSyncTrigger integer
+  column Name character varying(200) required
+  column Provider integer required
+  column Revision bigint required
+  column RevisionResolution integer
+  column ScheduledCheckAt timestamp with time zone
+  column ScheduledDiscoveryAt timestamp with time zone
+  column SyncNotBefore timestamp with time zone
+  column SyncServedAt timestamp with time zone
+  column TenantId uuid required
+table catalog.forge_throttles
+  column BlockedUntil timestamp with time zone
+  column Bucket character varying(64) required
+  column BudgetScope character varying(600) required
+  column Limit bigint
+  column ObservedAt timestamp with time zone required
+  column Remaining bigint
+  column ResetAt timestamp with time zone
+table catalog.index_configuration
+  column RefSelector character varying(1024) required
+  column RepositoryId bigint required
+  column Revision bigint required
+  column Settings jsonb required
+  column SettingsHash bytea required
+  column TenantId uuid required
+table catalog.repositories
+  column Archived boolean required
+  column CloneUrl character varying(2048) required
+  column CurrentName character varying(512) required
+  column DesiredGeneration bigint required
+  column ExternalGlobalId character varying(256)
+  column ExternalRepositoryId character varying(256) required
+  column ForgeOrigin character varying(512) required
+  column Fork boolean required
+  column GoneSince timestamp with time zone
+  column IndexingEnabled boolean required
+  column LastCheckFailedAt timestamp with time zone
+  column LastCheckFailure integer
+  column LastCheckedAt timestamp with time zone
+  column LastSeenCommit character varying(64)
+  column Lifecycle integer required
+  column Provider integer required
+  column RepositoryId bigint required default GENERATED ALWAYS AS IDENTITY
+  column Revision bigint required
+  column TenantId uuid required
+  column Visibility integer required
+table catalog.repository_cleanup
+  column ArtifactCleanupPending boolean required
+  column FenceRevision bigint required
+  column ProjectionCleanupPending boolean required
+  column RepositoryId bigint required
+  column RequestedAt timestamp with time zone required
+  column TenantId uuid required
+table catalog.repository_connections
+  column Eligible boolean required
+  column ForgeConnectionId uuid required
+  column MissingSince timestamp with time zone
+  column Priority integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table catalog.saved_context_repositories
+  column ContextId uuid required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table catalog.saved_contexts
+  column ActorId uuid
+  column ChangedAt timestamp with time zone required
+  column ContextId uuid required
+  column CreatedAt timestamp with time zone required
+  column Description character varying(500)
+  column Name character varying(200) required
+  column Revision bigint required
+  column TenantId uuid required
+table catalog.search_history
+  column ActorId uuid required
+  column CanonicalHash bytea required
+  column CaseMode integer required
+  column EntryId uuid required
+  column LastSubmittedAt timestamp with time zone required
+  column Query character varying(16384) required
+  column ResultType integer required
+  column Scope jsonb required
+  column TenantId uuid required
+table catalog.search_history_preferences
+  column ActorId uuid required
+  column KeepSearchHistory boolean required
+  column SearchHistoryClearedAt timestamp with time zone
+table catalog.tenant_catalogue
+  column Revision bigint required
+  column TenantId uuid required
+table channels.integration_account_links
+  column ActorId uuid required
+  column CreatedAt timestamp with time zone required
+  column CredentialRevision bigint required
+  column ExternalDisplayName character varying(200) required
+  column ExternalUserId character varying(64) required
+  column InstallationId uuid required
+  column LinkId uuid required
+  column TenantId uuid required
+table channels.integration_app_checks
+  column AppId uuid required
+  column CredentialId uuid required
+  column FailedAt timestamp with time zone
+  column FailureCode character varying(64)
+  column SucceededAt timestamp with time zone
+table channels.integration_apps
+  column AppId uuid required
+  column CreatedAt timestamp with time zone required
+  column Name character varying(64) required
+  column Provider integer required
+  column Revision bigint required
+  column State integer required
+  column TenantId uuid
+table channels.integration_conversation_bindings
+  column AccessRevision bigint required
+  column ActorId uuid required
+  column BoundAt timestamp with time zone required
+  column ConversationId uuid required
+  column ExternalChannelId character varying(256) required
+  column ExternalThreadId character varying(64) required
+  column InstallationId uuid required
+  column TenantId uuid required
+table channels.integration_deliveries
+  column ActorId uuid required
+  column Answered boolean
+  column Attempts integer required default 0
+  column CancelRequestedAt timestamp with time zone
+  column ConversationId uuid required
+  column CreatedAt timestamp with time zone required
+  column Cursor bigint required
+  column DueAt timestamp with time zone
+  column EndedCompletionId uuid
+  column EndedDigest bytea
+  column ExecutionId uuid
+  column ExternalChannelId character varying(256) required
+  column ExternalThreadId character varying(64) required
+  column Failures integer required default 0
+  column InboundId uuid required
+  column InstallationId uuid required
+  column LastErrorCode character varying(64)
+  column LastFailedAt timestamp with time zone
+  column LeaseEpoch bigint required default 0
+  column LeaseExpiresAt timestamp with time zone
+  column LeaseOwner uuid
+  column Revision bigint required
+  column RunEnding integer
+  column RunFailure character varying(64)
+  column RunId uuid required
+  column SettleFailures integer required default 0
+  column SettleRetryAt timestamp with time zone
+  column SettledEpoch bigint required default 0
+  column State integer required
+  column Takeovers integer required default 0
+  column TenantId uuid required
+  column UpdatedAt timestamp with time zone required
+  column WithdrawnAt timestamp with time zone
+table channels.integration_delivery_uploads
+  column CreatedAt timestamp with time zone required
+  column ExternalFileId character varying(64)
+  column IdempotencyKey character varying(128) required
+  column RunId uuid required
+  column TenantId uuid required
+table channels.integration_inbound_records
+  column AppId uuid required
+  column CancelRequestedAt timestamp with time zone
+  column DeduplicationKey character varying(256) required
+  column DueAt timestamp with time zone
+  column EndedCompletionId uuid
+  column EndedDigest bytea
+  column ExecutionId uuid
+  column Failure integer
+  column FailureCode character varying(64)
+  column Failures integer required default 0
+  column InboundId uuid required
+  column InstallationId uuid
+  column Kind integer required
+  column LeaseEpoch bigint required default 0
+  column LeaseExpiresAt timestamp with time zone
+  column LeaseOwner uuid
+  column Payload text
+  column Provider integer required
+  column Question integer
+  column ReceivedAt timestamp with time zone required
+  column SettleFailures integer required default 0
+  column SettleRetryAt timestamp with time zone
+  column SettledEpoch bigint required default 0
+  column Takeovers integer required default 0
+  column TenantId uuid
+table channels.integration_inbound_replies
+  column CreatedAt timestamp with time zone required
+  column InboundId uuid required
+  column Reason integer required
+  column TenantId uuid required
+table channels.integration_inbound_unanswered
+  column InboundId uuid required
+  column Reason integer required
+  column RecordedAt timestamp with time zone required
+table channels.integration_installations
+  column AccessRevision bigint required
+  column AppId uuid required
+  column BotUserId character varying(64) required
+  column ChannelMode integer required
+  column Channels jsonb required
+  column CredentialSecretId uuid
+  column ExternalWorkspaceId character varying(64) required
+  column ExternalWorkspaceName character varying(200) required
+  column InstallationId uuid required
+  column InstalledAt timestamp with time zone required
+  column InstalledByActorId uuid required
+  column ProfileId uuid
+  column Provider integer required
+  column Revision bigint required
+  column Scopes text[] required
+  column Selection jsonb required
+  column State integer required
+  column TenantId uuid required
+  column UninstalledAt timestamp with time zone
+table channels.integration_link_attempts
+  column ActorId uuid required
+  column AttemptId uuid required
+  column CodeVerifier character varying(128) required
+  column CreatedAt timestamp with time zone required
+  column ExpiresAt timestamp with time zone required
+  column RequestId uuid required
+  column SessionId uuid required
+  column TenantId uuid required
+  column UsedAt timestamp with time zone
+table channels.integration_link_requests
+  column CreatedAt timestamp with time zone required
+  column ExpiresAt timestamp with time zone required
+  column ExternalDisplayName character varying(200) required
+  column ExternalUserId character varying(64) required
+  column InstallationId uuid required
+  column PromptChannelId character varying(256) required
+  column PromptMessageId character varying(64) required
+  column RequestId uuid required
+  column TenantId uuid required
+  column UsedAt timestamp with time zone
+table channels.integration_pending_installs
+  column ActorId uuid required
+  column AppId uuid required
+  column CreatedAt timestamp with time zone required
+  column ExpiresAt timestamp with time zone required
+  column PendingId uuid required
+  column ProfileId uuid
+  column Selection jsonb required
+  column SessionId uuid required
+  column TenantId uuid required
+  column UsedAt timestamp with time zone
+table channels.integration_sends
+  column OwnerId uuid required
+  column StartedAt timestamp with time zone required
+  column Step character varying(64) required
+  column TenantId uuid required
+table channels.integration_session_requests
+  column AppId uuid required
+  column ExternalChannelId character varying(256) required
+  column ExternalThreadId character varying(64) required
+  column InboundId uuid required
+  column InstallationId uuid required
+  column Payload text required
+  column ReceivedAt timestamp with time zone required
+  column TenantId uuid required
+table channels.integration_sessions
+  column ActivatedAt timestamp with time zone
+  column ActiveInboundId uuid
+  column CreatedAt timestamp with time zone required
+  column ExternalChannelId character varying(256) required
+  column ExternalThreadId character varying(64) required
+  column InstallationId uuid required
+  column TenantId uuid required
+table channels.slack_apps
+  column AppId uuid required
+  column AppTokenSecretId uuid
+  column ClientId character varying(64)
+  column ClientSecretId uuid
+  column Ingress integer required
+  column SigningSecretId uuid
+  column SlackAppId character varying(32)
+  column TenantId uuid
+table channels.slack_deliveries
+  column AnswerMessages integer required
+  column ProgressTimestamp character varying(64)
+  column RecipientTeamId character varying(64) required
+  column RecipientUserId character varying(64) required
+  column RunId uuid required
+  column SessionStatus integer required
+  column SessionStatusAt timestamp with time zone
+  column State integer required
+  column StreamStartedAt timestamp with time zone
+  column StreamTimestamp character varying(64)
+  column StreamedCharacters integer required
+  column TenantId uuid required
+  column Title character varying(200)
+table channels.slack_socket_leases
+  column AppId uuid required
+  column ExpiresAt timestamp with time zone required
+  column Generation bigint required
+  column OwnerId uuid required
+  column Slot integer required
+table channels.teams_apps
+  column AppId uuid required
+  column ApplicationId uuid
+  column Audience integer required
+  column CredentialKind integer
+  column CredentialSecretId uuid
+  column HomeTenantId uuid
+  column PackageFingerprint bytea
+  column PackageVersion integer
+  column TenantId uuid
+table channels.teams_conversations
+  column AddedAt timestamp with time zone required
+  column ConversationId character varying(256) required
+  column InstallationId uuid required
+  column Kind integer required
+  column RemovedAt timestamp with time zone
+  column ServiceUrl character varying(512) required
+  column TenantId uuid required
+table channels.teams_deliveries
+  column AnswerMessages integer required
+  column Kind integer required
+  column ProgressMessageId character varying(64)
+  column RecipientName character varying(256) required
+  column RecipientUserId character varying(128) required
+  column RequestActivityId character varying(64)
+  column RunId uuid required
+  column ServiceUrl character varying(512) required
+  column State integer required
+  column StreamId character varying(64)
+  column StreamSequence integer required
+  column StreamStartedAt timestamp with time zone
+  column TeamId character varying(256)
+  column TenantId uuid required
+table channels.teams_installations
+  column InstallationId uuid required
+  column PersonalChatThreads boolean required
+  column TenantId uuid required
+table channels.teams_link_prompts
+  column RequestId uuid required
+  column ServiceUrl character varying(512) required
+  column Targeted boolean required
+  column TenantId uuid required
+  column UserId character varying(128) required
+table channels.teams_pending_bindings
+  column Consent integer
+  column ConsentAt timestamp with time zone
+  column ConsentTenantId uuid
+  column End integer
+  column EndedAt timestamp with time zone
+  column Forwarded boolean required
+  column PendingId uuid required
+  column TenantId uuid required
+  column TenantName character varying(64) required
+table channels.teams_user_addresses
+  column ExternalUserId character varying(64) required
+  column InstallationId uuid required
+  column RecordedAt timestamp with time zone required
+  column ServiceUrl character varying(512) required
+  column TenantId uuid required
+  column UserId character varying(128) required
+table identity.actor_grants
+  column ActorId uuid required
+  column Role integer required
+  column TenantId uuid required
+table identity.actors
+  column ActorId uuid required
+  column Kind integer required
+  column SecurityRevision bigint required
+  column State integer required
+table identity.external_identities
+  column ActorId uuid required
+  column DisplayName character varying(200)
+  column Email character varying(320)
+  column Issuer character varying(512) required
+  column Subject character varying(512) required
+  column SubjectMapping integer required
+  column VerifiedAt timestamp with time zone
+table identity.group_claim_values
+  column ClaimValue character varying(1024) required
+  column GroupId uuid required
+  column SourceKind integer required
+  column TenantId uuid required
+table identity.group_grants
+  column GroupId uuid required
+  column Role integer required
+  column TenantId uuid required
+table identity.group_members
+  column ActorId uuid required
+  column GroupId uuid required
+  column TenantId uuid required
+table identity.groups
+  column Description character varying(500)
+  column ExternalId character varying(512)
+  column GroupId uuid required
+  column IsDeleted boolean required
+  column Name character varying(200) required
+  column NameKey character varying(200) required
+  column Revision bigint required
+  column SourceConnectionId uuid
+  column SourceDirectoryId uuid
+  column SourceKind integer required
+  column TenantId uuid required
+table identity.memberships
+  column ActorId uuid required
+  column CredentialRevision bigint required default 1
+  column DisplayName character varying(200)
+  column LastSignInAt timestamp with time zone
+  column LastSignInConnectionId uuid
+  column PersonalApiKeys integer required
+  column RemovedAt timestamp with time zone
+  column Role integer required
+  column SourceDirectoryId uuid
+  column State integer required
+  column TenantId uuid required
+table identity.repository_actor_grants
+  column ActorId uuid required
+  column RepositoryId bigint required
+  column Role integer required
+  column TenantId uuid required
+table identity.repository_group_grants
+  column GroupId uuid required
+  column RepositoryId bigint required
+  column Role integer required
+  column TenantId uuid required
+table identity.scim_directories
+  column ConnectionId uuid required
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column DetachedAt timestamp with time zone
+  column DirectoryId uuid required
+  column Issuer character varying(512) required
+  column Preset integer required
+  column ProofAttemptAt timestamp with time zone
+  column ProofAttemptByActorId uuid
+  column ProofAttemptMatched boolean
+  column ProofAttemptSubject character varying(512)
+  column ProvenAt timestamp with time zone
+  column ProvenByActorId uuid
+  column ProvenIdentityRevision bigint
+  column ProvenUserId uuid
+  column Revision bigint required
+  column State integer required
+  column SubjectMapping integer required
+  column TenantId uuid required
+table identity.scim_directory_credentials
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column CredentialId uuid required
+  column DirectoryId uuid required
+  column ExpiresAt timestamp with time zone
+  column Hash bytea required
+  column LastUsedAt timestamp with time zone
+  column RevokedAt timestamp with time zone
+  column TenantId uuid required
+table identity.scim_directory_users
+  column Active boolean required
+  column ActorId uuid
+  column CreatedAt timestamp with time zone required
+  column DeletedAt timestamp with time zone
+  column DirectoryId uuid required
+  column DisplayName character varying(200)
+  column Emails jsonb required
+  column ExternalId character varying(512)
+  column FamilyName character varying(200)
+  column FormattedName character varying(200)
+  column GivenName character varying(200)
+  column RefusedRevision bigint
+  column Revision bigint required
+  column Subject character varying(512) required
+  column TenantId uuid required
+  column UpdatedAt timestamp with time zone required
+  column UserId uuid required
+  column UserName character varying(512) required
+  column UserNameKey character varying(512) required
+table identity.scim_group_handovers
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column DirectoryId uuid required
+  column ExternalId character varying(512)
+  column GroupId uuid required
+  column Match integer required
+  column TenantId uuid required
+table identity.scim_request_problems
+  column Cause integer required
+  column Count bigint required
+  column Detail character varying(1024) required
+  column DirectoryId uuid required
+  column FirstAt timestamp with time zone required
+  column LastAt timestamp with time zone required
+  column Method character varying(10) required
+  column Path character varying(512) required
+  column ProblemId uuid required
+  column ResourceId uuid
+  column ResourceKind integer required
+  column ScimType character varying(64)
+  column Status integer required
+  column SubjectKey character varying(512) required
+  column SubjectName character varying(512)
+  column TenantId uuid required
+table identity.service_accounts
+  column ActorId uuid required
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column Description character varying(500)
+  column Name character varying(100) required
+  column Revision bigint required
+  column TenantId uuid required
+table identity.sessions
+  column ActorId uuid required
+  column ActorSecurityRevision bigint required
+  column AdmissionClaims jsonb required
+  column ConnectionId uuid required
+  column CreatedAt timestamp with time zone required
+  column CredentialRevision bigint
+  column ExpiresAt timestamp with time zone required
+  column GroupClaimValues text[]
+  column IdentityRevision bigint required
+  column Revision bigint required
+  column RevokedAt timestamp with time zone
+  column SessionId uuid required
+  column TenantId uuid required
+  column UpstreamAcr character varying(200)
+  column UpstreamAmr text[] required
+  column UpstreamAuthenticatedAt timestamp with time zone
+table identity.sign_in_connection_revisions
+  column AdmissionConditions jsonb required
+  column ClientId character varying(256) required
+  column ConnectionId uuid required
+  column CreatedAt timestamp with time zone required
+  column DisplayNameClaim character varying(100)
+  column EmailClaim character varying(100)
+  column GroupsClaim character varying(100)
+  column GroupsClaimAbsent integer
+  column InstallationSecretId uuid
+  column Issuer character varying(512) required
+  column Revision bigint required
+  column Scopes text[] required
+  column SecretId uuid
+  column SubjectMapping integer required
+  column Template integer required
+  column TenantId uuid required
+table identity.sign_in_connections
+  column CandidateRevision bigint
+  column ConnectionId uuid required
+  column CreatedAt timestamp with time zone required
+  column IdentityRevision bigint required
+  column LastConfigurationRevision bigint required
+  column ManagedKey character varying(100)
+  column Name character varying(100) required
+  column Revision bigint required
+  column State integer required
+  column TenantId uuid required
+  column TestActorId uuid
+  column TestAdmitted boolean required
+  column TestDisplayName character varying(200)
+  column TestEmail character varying(320)
+  column TestGroupIds uuid[]
+  column TestGroupsError integer
+  column TestKeepsAdministrator boolean required
+  column TestRevision bigint
+  column TestSubject character varying(512)
+  column TestUnmappedGroupValues text[]
+  column TestedAt timestamp with time zone
+  column TesterActorId uuid
+  column WorkingRevision bigint
+table identity.tenant_access
+  column Revision bigint required
+  column TenantId uuid required
+table identity.tenant_network_policies
+  column AllowedNetworks cidr[] required
+  column Revision bigint required
+  column TenantId uuid required
+table identity.tenant_settings
+  column MaskCredentials boolean required default TRUE
+  column Revision bigint required default 0
+  column SearchDiagnostics integer required default 1
+  column ShowNetworkAddresses boolean required default FALSE
+  column TenantId uuid required
+table identity.tenant_sign_in_connections
+  column ConnectionId uuid required
+  column Preferred boolean required
+  column TenantId uuid required
+table identity.tenant_slugs
+  column CreatedAt timestamp with time zone required
+  column Slug character varying(40) required
+  column TenantId uuid required
+table identity.tenants
+  column BaseRepositoryRole integer required
+  column Name character varying(200) required
+  column Slug character varying(40) required
+  column State integer required
+  column TenantId uuid required
+table indexing.artifacts
+  column ArtifactId uuid required
+  column AttemptNumber integer required
+  column BuildId uuid required
+  column ContentHash bytea required
+  column FormatVersion integer required
+  column Kind integer required
+  column Ordinal integer required
+  column PartitionCount integer
+  column RepositoryId bigint required
+  column ResidentBytes bigint required
+  column SizeBytes bigint required
+  column StorageBackend character varying(128) required
+  column StorageKey character varying(4096) required
+  column TenantId uuid required
+table indexing.build_attempts
+  column AssignedAt timestamp with time zone
+  column AttemptNumber integer required
+  column BuildId uuid required
+  column BytesProcessed numeric(20,0) required
+  column BytesUploaded numeric(20,0) required
+  column CacheId uuid
+  column CompletedAt timestamp with time zone
+  column CompletionCapacityHeld boolean required
+  column CompletionFingerprint bytea
+  column CompletionId uuid
+  column CompletionOutcomeKind integer
+  column CompletionPayload bytea
+  column CompletionPayloadVersion integer
+  column CompletionReceivedAt timestamp with time zone
+  column CreatedAt timestamp with time zone required
+  column FailureKind integer
+  column FilesProcessed numeric(20,0) required
+  column MaximumOutputBytes bigint required
+  column OutputBackend character varying(128) required
+  column OutputKeyPrefix character varying(512) required
+  column Phase integer required
+  column ProgressSequence numeric(20,0) required
+  column RepositoryId bigint required
+  column State integer required
+  column StorageChargeBytes bigint required
+  column StorageState integer required
+  column SymbolsExtracted numeric(20,0) required
+  column TenantId uuid required
+  column ValidationCancelRequestedAt timestamp with time zone
+  column ValidationDueAt timestamp with time zone
+  column ValidationEndedCompletionId uuid
+  column ValidationEndedDigest bytea
+  column ValidationEpoch bigint required default 0
+  column ValidationExecutionId uuid
+  column ValidationFailureCount integer required
+  column ValidationFailures integer required default 0
+  column ValidationLastErrorCode character varying(96)
+  column ValidationLastFailedAt timestamp with time zone
+  column ValidationLeaseExpiresAt timestamp with time zone
+  column ValidationMissingArtifactHash bytea
+  column ValidationMissingObservationCount integer required
+  column ValidationMissingSince timestamp with time zone
+  column ValidationOwner uuid
+  column ValidationSettleFailures integer required default 0
+  column ValidationSettleRetryAt timestamp with time zone
+  column ValidationSettledEpoch bigint required default 0
+  column ValidationTakeovers integer required default 0
+  column WorkerId character varying(128) required
+  column WorkerIncarnation uuid required
+table indexing.builds
+  column AcceptedManifestHash bytea
+  column ArtifactFormat integer required
+  column AttemptsUsed integer required
+  column BuildId uuid required
+  column CancelRequestedAt timestamp with time zone
+  column CapturedSettings jsonb required
+  column CommittedAt timestamp with time zone
+  column ConfigurationRevision bigint required
+  column CurrentAttemptNumber bigint required default 0
+  column DiscoveryRuleId uuid
+  column DueAt timestamp with time zone
+  column EndedCompletionId uuid
+  column EndedDigest bytea
+  column ExecutionId uuid
+  column Failures integer required default 0
+  column ForgeConnectionId uuid
+  column Generation bigint required
+  column LeaseExpiresAt timestamp with time zone
+  column LeaseOutstanding integer default GENERATED ALWAYS AS (CASE WHEN "SettledEpoch" < "CurrentAttemptNumber" THEN 1 END) STORED
+  column LeaseOwner uuid
+  column Origin integer required
+  column OutputRevision integer required
+  column PinnedCommit character varying(64) required
+  column PolicyHash bytea required
+  column PolicyRevision integer required
+  column RefSelector character varying(1024) required
+  column RepositoryId bigint required
+  column RepositoryName character varying(512) required
+  column RequestIdempotencyKey uuid required
+  column RequestedAt timestamp with time zone required
+  column RequestedBy uuid
+  column SettingsHash bytea required
+  column SettleFailures integer required default 0
+  column SettleRetryAt timestamp with time zone
+  column SettledEpoch bigint required default 0
+  column State integer required
+  column Takeovers integer required default 0
+  column TenantId uuid required
+  column WorkspaceInputsHash bytea required
+table indexing.cache_purges
+  column CreatedAt timestamp with time zone required default now()
+  column RepositoryId bigint
+  column Sequence bigint required default GENERATED ALWAYS AS IDENTITY
+  column TenantId uuid required
+table indexing.completion_capacity
+  column BudgetBytes bigint required
+  column ChargeBytes bigint required
+  column ConfiguredAt timestamp with time zone
+  column HeadroomBytes bigint required
+  column Id integer required
+  column MaximumOutstanding integer required
+  column MaximumOutstandingPerTenant integer required
+  column MeasuredAt timestamp with time zone
+  column Outstanding integer required
+  column UnattributedBytes bigint required
+  column Volume integer required
+table indexing.credential_fingerprint_keys
+  column CreatedAt timestamp with time zone required
+  column SecretId uuid required
+  column TenantId uuid required
+table indexing.storage_orphans
+  column Bytes bigint required
+  column FirstObservedAt timestamp with time zone required
+  column Key character varying(4096) required
+  column LastObservedAt timestamp with time zone required
+table intelligence.advisory_affected
+  column AffectedOrdinal integer required
+  column CanonicalName character varying(1024)
+  column Ecosystem integer
+  column EcosystemSuffix character varying(256)
+  column Name character varying(1024)
+  column OsvEcosystem character varying(256)
+  column OsvId character varying(128) required
+  column Purl character varying(2048)
+  column Versions text[] required
+table intelligence.advisory_cwes
+  column CweId character varying(32) required
+  column OsvId character varying(128) required
+table intelligence.advisory_feed_entries
+  column Code character varying(64)
+  column Feed character varying(64) required
+  column ModifiedNanos bigint required
+  column OsvId character varying(128) required
+  column Outcome smallint required
+  column ParserVersion integer required
+table intelligence.advisory_feeds
+  column AppliedCount integer required
+  column AppliedThrough timestamp with time zone
+  column AppliedThroughNanos bigint
+  column Ecosystem integer required
+  column Enabled boolean required
+  column ExcludedCount integer required
+  column Feed character varying(64) required
+  column LastCompletedAt timestamp with time zone
+  column LastError character varying(256)
+  column LastRunAt timestamp with time zone
+  column ListedCount integer required
+  column ListingETag character varying(256)
+  column ListingGeneration bigint
+  column ParserVersion integer
+  column PendingCount integer required
+  column RejectedCount integer required
+table intelligence.advisory_group_members
+  column GroupId bigint required
+  column Token character varying(128) required
+table intelligence.advisory_groups
+  column ChangedAt timestamp with time zone required
+  column Classification smallint required
+  column CreatedAt timestamp with time zone required
+  column CvssRating smallint
+  column CvssV3Score numeric(3,1)
+  column DatabaseSeverity smallint
+  column DisplayId character varying(128) required
+  column GroupId bigint required default nextval('intelligence.advisory_group_ids')
+  column MergedIntoGroupId bigint
+  column Revision bigint required
+  column Severity smallint required
+  column SeverityBasis smallint required
+  column SeverityOsvId character varying(128)
+  column SplitFromGroupId bigint
+  column State smallint required
+  column Withdrawn boolean required
+table intelligence.advisory_range_events
+  column AffectedOrdinal integer required
+  column EventOrdinal integer required
+  column Kind smallint required
+  column OsvId character varying(128) required
+  column RangeOrdinal integer required
+  column Value character varying(1024) required
+table intelligence.advisory_ranges
+  column AffectedOrdinal integer required
+  column OsvId character varying(128) required
+  column RangeOrdinal integer required
+  column Repo character varying(2048)
+  column Type smallint required
+table intelligence.advisory_record_links
+  column Kind smallint required
+  column OsvId character varying(128) required
+  column Target character varying(128) required
+table intelligence.advisory_records
+  column Classification smallint required
+  column CvssRating smallint
+  column CvssV3Score numeric(3,1)
+  column CvssV3Vector character varying(1024)
+  column DatabaseSeverity smallint
+  column Details text
+  column Modified timestamp with time zone required
+  column ModifiedNanos bigint required
+  column OsvId character varying(128) required
+  column ParserVersion integer required
+  column Published timestamp with time zone
+  column SchemaVersion character varying(32)
+  column Severity smallint required
+  column SeverityBasis smallint required
+  column Source smallint required
+  column Summary character varying(1024)
+  column UnlistedAt timestamp with time zone
+  column Withdrawn timestamp with time zone
+table intelligence.advisory_references
+  column OsvId character varying(128) required
+  column ReferenceOrdinal integer required
+  column Type smallint required
+  column Url character varying(2048) required
+table intelligence.advisory_severities
+  column AffectedOrdinal integer
+  column OsvId character varying(128) required
+  column Score character varying(1024) required
+  column SeverityOrdinal integer required
+  column Source character varying(64)
+  column Type smallint required
+  column TypeText character varying(64)
+table intelligence.dependency_contexts
+  column BuildId uuid required
+  column ContextOrdinal integer required
+  column FileOrdinal integer required
+  column Name character varying(256) required
+  column RefinesContextOrdinal integer
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_directories
+  column Grouping integer required
+  column NextOrdinal integer required
+  column RebuildAfter bigint
+  column RebuildClaimedRevision bigint
+  column RebuildConvergedRevision bigint required
+  column RebuildError character varying(2048)
+  column RebuildFailedAt timestamp with time zone
+  column RebuildGrouping integer
+  column RebuildRequestedRevision bigint required
+  column Revision bigint required
+  column SetLength integer required
+  column TenantId uuid required
+table intelligence.dependency_directory_findings
+  column CanonicalName character varying(512) required
+  column Ecosystem integer required
+  column MaxRank smallint required
+  column Open integer required
+  column RankCounts integer[] required
+  column RepositoryId bigint required
+  column TenantId uuid required
+  column Uncertain integer required
+table intelligence.dependency_directory_gaps
+  column Ecosystem integer required
+  column Files integer required
+  column Kind smallint required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_directory_repositories
+  column FindingsIncludedAt timestamp with time zone
+  column IncludedBuildId uuid
+  column Ordinal integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_directory_uses
+  column CanonicalName character varying(512) required
+  column Directness smallint required
+  column Ecosystem integer required
+  column Instances integer required
+  column Name character varying(512) required
+  column Origin smallint required
+  column RepositoryId bigint required
+  column TenantId uuid required
+  column Text character varying(1024) required
+table intelligence.dependency_files
+  column BuildId uuid required
+  column Bytes bigint required
+  column Code character varying(64)
+  column CoveringLockfileOrdinal integer
+  column Ecosystem integer required
+  column FileOrdinal integer required
+  column Format character varying(64) required
+  column Kind integer required
+  column Outcome integer required
+  column Ownership smallint
+  column Path character varying(4096) required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_hashes
+  column Algorithm smallint
+  column BuildId uuid required
+  column FileOrdinal integer required
+  column HashOrdinal integer required
+  column Kind smallint required
+  column Name character varying(512)
+  column PackageOrdinal integer
+  column RepositoryId bigint required
+  column RequirementOrdinal integer
+  column TenantId uuid required
+  column Value character varying(256) required
+  column Version character varying(256)
+table intelligence.dependency_packages
+  column BuildId uuid required
+  column CanonicalName character varying(512) required
+  column ContextOrdinals integer[] required
+  column Directness smallint required
+  column Ecosystem integer required
+  column FileOrdinal integer required
+  column IsDirect boolean
+  column Kind integer
+  column Location character varying(4096)
+  column Name character varying(512) required
+  column Namespace character varying(512)
+  column PackageOrdinal integer required
+  column Reference character varying(1024)
+  column ReferenceKind smallint
+  column RepositoryId bigint required
+  column Source character varying(2048)
+  column SourceKind smallint
+  column TenantId uuid required
+  column Version character varying(256) required
+table intelligence.dependency_projections
+  column AppliedBuildId uuid
+  column DesiredBuildId uuid required
+  column LastError character varying(2048)
+  column ProcessingState integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_published_packages
+  column BuildId uuid required
+  column Ecosystem integer required
+  column FileOrdinal integer required
+  column Name character varying(512) required
+  column Namespace character varying(512)
+  column PackageOrdinal integer required
+  column RepositoryId bigint required
+  column Source integer required
+  column TenantId uuid required
+table intelligence.dependency_requirements
+  column BuildId uuid required
+  column CanonicalName character varying(512) required
+  column Condition character varying(1024)
+  column Constraint character varying(1024) required
+  column ContextOrdinal integer
+  column Ecosystem integer required
+  column FileOrdinal integer required
+  column FromPackageOrdinal integer
+  column GapDetail character varying(1024)
+  column GapKind smallint
+  column Kind integer
+  column Name character varying(512) required
+  column Namespace character varying(512)
+  column RecordedByLockfile boolean required
+  column Reference character varying(1024)
+  column ReferenceKind smallint
+  column RepositoryId bigint required
+  column RequirementOrdinal integer required
+  column Resolution integer
+  column ResolvedPackageOrdinal integer
+  column Source character varying(2048)
+  column SourceKind smallint
+  column Strength smallint
+  column SuppliedPath character varying(4096)
+  column SuppliedProperty character varying(512)
+  column SuppliedValue character varying(1024)
+  column TenantId uuid required
+  column Version character varying(256)
+table intelligence.dependency_versions
+  column BuildId uuid required
+  column CompletedAt timestamp with time zone required
+  column Error character varying(2048)
+  column Outcome integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.dependency_workspace_packages
+  column CanonicalName character varying(512) required
+  column Ecosystem integer required
+  column MaxRank smallint required
+  column MemberBits bit varying
+  column Members integer[]
+  column Name character varying(512) required
+  column Newest character varying(1024)[] required
+  column Open integer required
+  column RankCounts integer[] required
+  column Repositories integer required
+  column TenantId uuid required
+  column Uncertain integer required
+  column Versions integer required
+table intelligence.dependency_workspace_versions
+  column CanonicalName character varying(512) required
+  column Ecosystem integer required
+  column Name character varying(512) required
+  column NameUses integer required
+  column Origin smallint required
+  column Repositories integer required
+  column TenantId uuid required
+  column Text character varying(1024) required
+table intelligence.security_repositories
+  column FindingsChangedAt timestamp with time zone
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.security_repository_counts
+  column Directness smallint required
+  column Open integer required
+  column RepositoryId bigint required
+  column SeverityRank smallint required
+  column TenantId uuid required
+  column Uncertain integer required
+table intelligence.security_repository_keys
+  column CanonicalName character varying(1024) required
+  column Concrete integer required
+  column ConcreteMaxRank smallint required
+  column ConcreteRanks integer[] required
+  column Ecosystem integer required
+  column GroupId bigint required
+  column Installed integer required
+  column MaxRank smallint required
+  column Open integer required
+  column OpenRanks integer[] required
+  column PackageName character varying(1024) required
+  column RepositoryId bigint required
+  column Subject character varying(1024) required
+  column TenantId uuid required
+  column Uncertain integer required
+table intelligence.security_workspace_keys
+  column CanonicalName character varying(1024) required
+  column Concrete integer required
+  column ConcreteRanks integer[] required
+  column Ecosystem integer required
+  column GroupId bigint required
+  column Installed integer required
+  column MaxRank smallint required
+  column Open integer required
+  column OpenRanks integer[] required
+  column Repositories integer required
+  column Subject character varying(1024) required
+  column TenantId uuid required
+  column Uncertain integer required
+table intelligence.security_workspace_versions
+  column CanonicalName character varying(1024) required
+  column ConcreteMaxRank smallint required
+  column ConcreteOpen integer required
+  column ConcreteRanks integer[] required
+  column Ecosystem integer required
+  column Installed integer required
+  column Subject character varying(1024) required
+  column TenantId uuid required
+table intelligence.security_workspaces
+  column TenantId uuid required
+  column Version integer required
+table intelligence.upgrade_candidates
+  column AffectingGroups bigint[] required
+  column Candidate character varying(1024) required
+  column CanonicalName character varying(1024) required
+  column Ecosystem integer required
+  column Ordinal integer required
+  column SourceGroups bigint[] required
+  column UncertainGroups bigint[] required
+  column Version character varying(1024) required
+table intelligence.upgrade_evaluations
+  column ActiveGroups bigint[] required
+  column CanonicalName character varying(1024) required
+  column Ecosystem integer required
+  column EvaluatedAt timestamp with time zone required
+  column EvaluatedRevision bigint required
+  column MatcherVersion integer required
+  column Version character varying(1024) required
+table intelligence.vulnerability_checkpoints
+  column AdvisoryRevision bigint required
+  column MatcherVersion integer required
+  column PassAfterRepositoryId bigint
+  column PassRevision bigint
+  column TenantId uuid required
+table intelligence.vulnerability_coverage
+  column Count integer required
+  column Ecosystem integer required
+  column Kind smallint required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.vulnerability_finding_matches
+  column AffectedOrdinal integer required
+  column FindingId bigint required
+  column MatchKind smallint required
+  column OsvId character varying(128) required
+  column RangeType smallint
+  column TenantId uuid required
+table intelligence.vulnerability_finding_transitions
+  column At timestamp with time zone required
+  column Cause smallint required
+  column FindingId bigint required
+  column FromState smallint
+  column RepositoryId bigint required
+  column TenantId uuid required
+  column ToState smallint
+  column TransitionId bigint required default GENERATED ALWAYS AS IDENTITY
+table intelligence.vulnerability_findings
+  column CanonicalName character varying(1024) required
+  column ChangedAt timestamp with time zone required
+  column Detection smallint required
+  column DismissalComment character varying(2000)
+  column DismissalReason smallint
+  column DismissedAt timestamp with time zone
+  column DismissedBy uuid
+  column Ecosystem integer required
+  column FindingId bigint required default GENERATED ALWAYS AS IDENTITY
+  column FirstDetectedAt timestamp with time zone required
+  column FirstDetectedBuildId uuid required
+  column GroupId bigint required
+  column IdentityHash uuid required default GENERATED ALWAYS AS (md5(length("CanonicalName")::text || ':' || "CanonicalName" || length("ManifestPath")::text || ':' || "ManifestPath" || "Subject")::uuid) STORED
+  column InstanceCount integer required
+  column IsDirect boolean
+  column LastSeenAt timestamp with time zone required
+  column LastSeenBuildId uuid required
+  column ManifestPath character varying(4096) required
+  column MatchKind smallint required
+  column Origin smallint required
+  column PackageName character varying(1024) required
+  column RepositoryId bigint required
+  column Resolution smallint
+  column ResolvedAdvisoryRevision bigint
+  column ResolvedAt timestamp with time zone
+  column ResolvedBuildId uuid
+  column Revision bigint required
+  column Severity smallint required
+  column SeverityOsvId character varying(128)
+  column SeverityRank smallint required default GENERATED ALWAYS AS (CASE "Severity" WHEN 4 THEN 5 WHEN 3 THEN 4 WHEN 2 THEN 3 WHEN 1 THEN 2 WHEN 0 THEN 1 ELSE 0 END) STORED
+  column Subject character varying(1024) required
+  column TenantId uuid required
+  column UncertainReason smallint
+table intelligence.vulnerability_package_keys
+  column CanonicalName character varying(1024) required
+  column Ecosystem integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.vulnerability_projections
+  column EvaluatedAt timestamp with time zone required
+  column EvaluatedBuildId uuid required
+  column EvaluatedDependencyVersionAt timestamp with time zone required
+  column LastError character varying(2048)
+  column MatcherVersion integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table intelligence.vulnerability_range_overlaps
+  column CanonicalName character varying(1024) required
+  column Ecosystem integer required
+  column GroupId bigint required
+  column IdentityHash uuid required default GENERATED ALWAYS AS (md5(length("CanonicalName")::text || ':' || "CanonicalName" || length("ManifestPath")::text || ':' || "ManifestPath" || "Subject")::uuid) STORED
+  column ManifestPath character varying(4096) required
+  column RepositoryId bigint required
+  column Subject character varying(1024) required
+  column TenantId uuid required
+table oauth.applications
+  column ApplicationType character varying(50)
+  column ClientId character varying(512)
+  column ClientSecret text
+  column ClientType character varying(50)
+  column ConcurrencyToken character varying(50)
+  column ConsentType character varying(50)
+  column DisplayName text
+  column DisplayNames text
+  column Id uuid required
+  column JsonWebKeySet text
+  column Permissions text
+  column PostLogoutRedirectUris text
+  column Properties text
+  column RedirectUris text
+  column Requirements text
+  column Settings text
+table oauth.authorization_interaction_uses
+  column ExpiresAt timestamp with time zone required
+  column InteractionId uuid required
+table oauth.authorizations
+  column ApplicationId uuid
+  column ConcurrencyToken character varying(50)
+  column CreationDate timestamp with time zone
+  column Id uuid required
+  column Properties text
+  column Scopes text
+  column Status character varying(50)
+  column Subject character varying(400)
+  column Type character varying(50)
+table oauth.client_assertion_uses
+  column ClientId character varying(512) required
+  column ExpiresAt timestamp with time zone required
+  column Jti character varying(128) required
+table oauth.client_connection_repositories
+  column ClientConnectionId uuid required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table oauth.client_connections
+  column AbsoluteExpiresAt timestamp with time zone
+  column ActorId uuid required
+  column AllowedNetworks cidr[]
+  column AuthenticatedAt timestamp with time zone
+  column AuthenticationContextClass character varying(200)
+  column AuthenticationExpiresAt timestamp with time zone
+  column AuthenticationMethods text[] required
+  column AuthorizationId uuid required
+  column CapabilityCeiling text[] required
+  column ClientConnectionId uuid required
+  column ClientId character varying(512) required
+  column CreatedAt timestamp with time zone required
+  column CreatedByActorId uuid required
+  column CredentialRevision bigint required
+  column DpopJkt character varying(43)
+  column InactivityExpiresAt timestamp with time zone
+  column Kind integer required
+  column Label character varying(100)
+  column LastUsedAt timestamp with time zone
+  column RepositorySelection integer required
+  column Resource character varying(512) required
+  column Revision bigint required
+  column TenantId uuid required
+  column UpstreamConnectionId uuid
+  column UpstreamIdentityRevision bigint
+table oauth.client_consents
+  column ActorId uuid required
+  column Capabilities text[] required
+  column ClientId character varying(512) required
+  column ConsentId uuid required
+  column GrantedAt timestamp with time zone required
+  column Resource character varying(512) required
+  column RevokedAt timestamp with time zone
+  column TenantId uuid required
+table oauth.client_registration_windows
+  column Count integer required
+  column WindowStart timestamp with time zone required
+table oauth.dpop_proof_uses
+  column ExpiresAt timestamp with time zone required
+  column Jkt character varying(43) required
+  column Jti character varying(128) required
+table oauth.scopes
+  column ConcurrencyToken character varying(50)
+  column Description text
+  column Descriptions text
+  column DisplayName text
+  column DisplayNames text
+  column Id uuid required
+  column Name character varying(200)
+  column Properties text
+  column Resources text
+table oauth.tenant_client_policies
+  column ApiAccess integer required
+  column ConnectionLifetimeSeconds integer
+  column InactivityExpirySeconds integer
+  column MaxAuthenticationAgeSeconds integer
+  column McpAccess integer required
+  column McpClients integer required
+  column PersonalApiKeyMaxLifetimeSeconds integer
+  column PersonalApiKeys integer required
+  column RequiredAuthenticationContextClass text
+  column RequiredAuthenticationMethod text
+  column Revision bigint required
+  column SelectedMcpClients text[] required
+  column ServiceApiKeyMaxLifetimeSeconds integer
+  column TenantId uuid required
+table oauth.tenant_client_policy_groups
+  column Channel integer required
+  column GroupId uuid required
+  column TenantId uuid required
+table oauth.tokens
+  column ApplicationId uuid
+  column AuthorizationId uuid
+  column ConcurrencyToken character varying(50)
+  column CreationDate timestamp with time zone
+  column ExpirationDate timestamp with time zone
+  column Id uuid required
+  column Payload text
+  column Properties text
+  column RedemptionDate timestamp with time zone
+  column ReferenceId character varying(100)
+  column Status character varying(50)
+  column Subject character varying(400)
+  column Type character varying(150)
+table secrets.installation_envelopes
+  column Ciphertext bytea required
+  column CreatedAt timestamp with time zone required
+  column KeyId character varying(128) required
+  column Nonce bytea required
+  column Purpose character varying(128) required
+  column SecretId uuid required
+  column Tag bytea required
+table secrets.sign_in_envelopes
+  column Ciphertext bytea required
+  column CreatedAt timestamp with time zone required
+  column KeyId character varying(128) required
+  column Nonce bytea required
+  column Purpose character varying(128) required
+  column SecretId uuid required
+  column Tag bytea required
+  column TenantId uuid required
+table secrets.tenant_envelopes
+  column Ciphertext bytea required
+  column CreatedAt timestamp with time zone required
+  column KeyId character varying(128) required
+  column Nonce bytea required
+  column Purpose character varying(128) required
+  column SecretId uuid required
+  column Tag bytea required
+  column TenantId uuid required
+table secrets.verification_envelopes
+  column Ciphertext bytea required
+  column CreatedAt timestamp with time zone required
+  column KeyId character varying(128) required
+  column Nonce bytea required
+  column Purpose character varying(128) required
+  column SecretId uuid required
+  column Tag bytea required
+  column TenantId uuid required
+table serving.desired_placements
+  column AssignmentRevision bigint required
+  column BuildId uuid required
+  column Kind integer required
+  column NodeId character varying(128) required
+  column Ordinal integer required
+  column RepositoryId bigint required
+  column TenantId uuid required
+table serving.engine_incarnations
+  column Incarnation uuid required
+  column NodeId character varying(128) required
+  column RegisteredAt timestamp with time zone required
+  column RegistrationHash bytea required
+table serving.engine_nodes
+  column AdvertisedEndpoint character varying(2048) required
+  column ArtifactFormat integer required
+  column AuthorityRevision bigint required
+  column CacheId uuid
+  column EngineRelease character varying(128) required
+  column Health integer required
+  column HeartbeatSequence numeric(20,0) required
+  column Incarnation uuid required
+  column LastHeartbeatAt timestamp with time zone required
+  column LoadConcurrency integer required
+  column ManagedMemoryBytes numeric(20,0) required
+  column MaximumArtifactBytes numeric(20,0) required
+  column MaximumAssignments integer required
+  column MaximumBuildMemoryBytes numeric(20,0) required
+  column MaximumDiskBytes numeric(20,0) required
+  column NodeId character varying(128) required
+  column OutputRevision integer required
+  column ProtocolVersion integer required
+  column RegisteredAt timestamp with time zone required
+  column RevokedBefore timestamp with time zone
+  column Role integer required
+  column Routable boolean required
+  column Slots integer required
+  column State integer required
+  column StoppedAt timestamp with time zone
+  column StorageBackends text[] required
+  column SupportedArtifactFormats bigint[] required
+  column SupportedProtocolVersions bigint[] required
+  column Zone character varying(64)
+table serving.node_manifests
+  column LastReadinessAt timestamp with time zone
+  column NodeId character varying(128) required
+  column ReadinessGeneration bigint required
+  column ReadinessIncarnation uuid
+  column ReadinessRevision bigint
+  column RefusalCode character varying(64)
+  column RefusalMessage character varying(256)
+  column RefusedAt timestamp with time zone
+  column RefusedRevision bigint
+  column Revision bigint required
+table serving.observation
+  column GapStartedAt timestamp with time zone required
+  column Id integer required
+  column ObservedUntil timestamp with time zone required
+  column ObservingSince timestamp with time zone required
+table serving.observed_placements
+  column AssignmentRevision bigint required
+  column BuildId uuid required
+  column DiagnosticCode character varying(64)
+  column DiagnosticMessage character varying(256)
+  column FailureObservedAt timestamp with time zone
+  column Kind integer required
+  column NodeId character varying(128) required
+  column NodeIncarnation uuid required
+  column Ordinal integer required
+  column RepositoryId bigint required
+  column State integer required
+  column StateChangedAt timestamp with time zone required
+  column TenantId uuid required
+table serving.policy
+  column Id integer required
+  column ReplicaCount integer required
+  column RetentionSeconds integer required
+  column Revision bigint required
+table serving.repository_publications
+  column PublishedAt timestamp with time zone
+  column PublishedPolicyRevision bigint
+  column PublishedReplicaCount integer
+  column PublishedRetentionSeconds integer
+  column RepositoryId bigint required
+  column RetainUntil timestamp with time zone
+  column RetainedBuildId uuid
+  column ServingBuildId uuid
+  column ServingCommittedAt timestamp with time zone
+  column TargetBuildId uuid required
+  column TenantId uuid required
+table serving.repository_reconciliation
+  column AttemptedGeneration bigint required default 0
+  column CancelRequestedAt timestamp with time zone
+  column ClaimedRevision bigint
+  column ConvergedGeneration bigint required default 0
+  column ConvergedRevision bigint required default 0
+  column DesiredReplicaCount integer required default 1
+  column DueAt timestamp with time zone
+  column EligibleNodeCount integer required default 0
+  column EndedCompletionId uuid
+  column EndedDigest bytea
+  column EvaluatedPolicyRevision bigint required default 0
+  column ExecutionId uuid
+  column Failures integer required default 0
+  column FirstRequestedAt timestamp with time zone
+  column LastError character varying(128)
+  column LastEvaluatedAt timestamp with time zone
+  column LeaseEpoch bigint required default 0
+  column LeaseExpiresAt timestamp with time zone
+  column LeaseOwner uuid
+  column NotBefore timestamp with time zone
+  column Outcome integer required
+  column RepositoryId bigint required
+  column RequestedRevision bigint required default 0
+  column RetryAt timestamp with time zone
+  column ServingReadyReplicaCount integer required default 0
+  column SettleFailures integer required default 0
+  column SettleRetryAt timestamp with time zone
+  column SettledEpoch bigint required default 0
+  column Takeovers integer required default 0
+  column TargetReadyReplicaCount integer required default 0
+  column TenantId uuid required
+  column WaitingReason integer required default 0
+table serving.tenant_routing
+  column Revision bigint required
+  column TenantId uuid required
+table system.browser_tickets
+  column ExpiresAt timestamp with time zone required
+  column ProtectedTicket bytea required
+  column SessionId uuid required
+  column TicketHash character varying(64) required
+table system.change_feed
+  column CreatedAt timestamp with time zone required default now()
+  column Id bigint required default GENERATED ALWAYS AS IDENTITY
+  column Key character varying(128)
+  column Kind smallint required
+  column Revision bigint required
+  column TenantId uuid
+  column TransactionId xid8 required default pg_current_xact_id()
+table system.data_protection_keys
+  column FriendlyName character varying(200) required
+  column KeyId uuid required
+  column Xml text required
+table system.installation
+  column ConfigurationRevision bigint required
+  column DefaultTenantId uuid
+  column InstallationId integer required
+  column SetupCompletedAt timestamp with time zone
+  column SingleTenant boolean
+table system.recovery_capabilities
+  column CapabilityId uuid required
+  column ConsumedAt timestamp with time zone
+  column CreatedAt timestamp with time zone required
+  column ExpiresAt timestamp with time zone required
+  column TenantId uuid required
+  column TokenHash bytea required
+table system.schema_release
+  column Id integer required
+  column Release text required
+  column Starts text[] required
+table system.setup_sessions
+  column CreatedAt timestamp with time zone required
+  column EndedAt timestamp with time zone
+  column ExpiresAt timestamp with time zone required
+  column HandOffExpiresAt timestamp with time zone
+  column HandOffHash bytea
+  column Purpose integer required
+  column Revision bigint required
+  column SessionId uuid required
+  column TestAdmitted boolean
+  column TestConnectionId uuid
+  column TestDisplayName character varying(200)
+  column TestEmail character varying(320)
+  column TestKind integer
+  column TestRevision bigint
+  column TestSubject character varying(512)
+  column TestedAt timestamp with time zone
+  column TokenHash bytea required
+  column WorkspaceId uuid required
+table system.shared_storage
+  column ActivatedAt timestamp with time zone
+  column ClaimedAt timestamp with time zone required
+  column Driver character varying(8) required
+  column Endpoint character varying(2048)
+  column Id integer required
+  column Identity uuid required
+  column Location character varying(4096) required
+  column Prefix character varying(512) required
+table weaknesses.catalogues
+  column EntryCount integer required
+  column LastCompletedAt timestamp with time zone
+  column LastError character varying(256)
+  column LastModified character varying(64)
+  column LastRunAt timestamp with time zone
+  column ReleaseDate date
+  column Source character varying(32) required
+  column Version character varying(32)
+table weaknesses.entries
+  column CweId character varying(32) required
+  column Kind smallint required
+  column Name character varying(512) required
+  column Status smallint required
+  column Summary character varying(4000)
+[grants]
+set Runtime
+  GRANT USAGE ON SCHEMA system, identity, catalog, indexing, serving, intelligence, weaknesses, audit, ai, channels TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA system, identity, catalog, indexing, serving, intelligence, weaknesses, audit, ai, channels TO "runtime_role";
+  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA system, identity, catalog, indexing, serving, intelligence, weaknesses, audit, ai, channels TO "runtime_role";
+  REVOKE INSERT, UPDATE, DELETE ON system."__EFMigrationsHistory" FROM "runtime_role";
+  REVOKE INSERT, UPDATE, DELETE ON system.schema_release FROM "runtime_role";
+  REVOKE ALL ON system.data_protection_keys, system.browser_tickets FROM "runtime_role";
+  REVOKE INSERT, UPDATE, DELETE ON system.recovery_capabilities FROM "runtime_role";
+  REVOKE INSERT, UPDATE, DELETE ON system.shared_storage FROM "runtime_role";
+  GRANT USAGE ON SCHEMA secrets TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON secrets.tenant_envelopes TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON secrets.sign_in_envelopes TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON secrets.verification_envelopes TO "runtime_role";
+  GRANT USAGE ON SCHEMA oauth TO "runtime_role";
+  GRANT SELECT ON ALL TABLES IN SCHEMA oauth TO "runtime_role";
+  GRANT INSERT, UPDATE ON oauth.applications, oauth.authorizations, oauth.client_connections, oauth.tenant_client_policies TO "runtime_role";
+  GRANT UPDATE ON oauth.tokens TO "runtime_role";
+  GRANT INSERT ON oauth.client_connection_repositories TO "runtime_role";
+  GRANT INSERT, DELETE ON oauth.tenant_client_policy_groups TO "runtime_role";
+  GRANT DELETE ON oauth.client_consents TO "runtime_role";
+  GRANT DELETE ON oauth.client_connection_repositories TO "runtime_role";
+set Authentication
+  GRANT USAGE ON SCHEMA system, identity, secrets, audit TO "runtime_role";
+  GRANT SELECT ON system.installation, system."__EFMigrationsHistory", identity.tenants, identity.tenant_slugs, identity.memberships TO "runtime_role";
+  GRANT SELECT ON system.schema_release TO "runtime_role";
+  GRANT SELECT ON identity.sign_in_connections, identity.sign_in_connection_revisions, identity.tenant_sign_in_connections TO "runtime_role";
+  GRANT SELECT ON identity.groups, identity.group_claim_values TO "runtime_role";
+  GRANT SELECT ON identity.tenant_network_policies TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE ON identity.actors, identity.external_identities, identity.sessions TO "runtime_role";
+  GRANT UPDATE ("DisplayName") ON identity.memberships TO "runtime_role";
+  GRANT SELECT ON identity.scim_directories, identity.scim_directory_users TO "runtime_role";
+  GRANT SELECT ON secrets.installation_envelopes, secrets.sign_in_envelopes TO "runtime_role";
+  GRANT SELECT, INSERT ON system.data_protection_keys, audit.events, audit.event_references TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON system.browser_tickets TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE ON system.setup_sessions TO "runtime_role";
+  GRANT SELECT, UPDATE ("ConsumedAt") ON system.recovery_capabilities TO "runtime_role";
+  GRANT SELECT, INSERT ON system.change_feed TO "runtime_role";
+  GRANT USAGE ON SCHEMA serving TO "runtime_role";
+  GRANT SELECT ON serving.engine_nodes, serving.node_manifests, serving.engine_incarnations TO "runtime_role";
+set OAuthIssuer
+  GRANT USAGE ON SCHEMA oauth, identity, catalog TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA oauth TO "runtime_role";
+  GRANT SELECT ON identity.tenants, identity.memberships, identity.tenant_access, identity.actor_grants, identity.group_grants, identity.group_members, identity.groups, identity.repository_actor_grants, identity.repository_group_grants TO "runtime_role";
+  GRANT SELECT ON catalog.repositories TO "runtime_role";
+  GRANT UPDATE ("Revision") ON identity.tenant_access TO "runtime_role";
+  GRANT UPDATE ("CredentialRevision") ON identity.memberships TO "runtime_role";
+set OAuthValidation
+  GRANT USAGE ON SCHEMA oauth, identity, system, serving TO "runtime_role";
+  GRANT SELECT ON oauth.applications, oauth.tokens, oauth.authorizations, oauth.client_connections, oauth.client_connection_repositories, oauth.tenant_client_policies, oauth.tenant_client_policy_groups TO "runtime_role";
+  GRANT SELECT ON identity.actors, identity.tenants, identity.tenant_slugs, identity.memberships, identity.tenant_access, identity.tenant_sign_in_connections, identity.sign_in_connections, identity.tenant_network_policies, identity.group_members TO "runtime_role";
+  GRANT SELECT ON system.installation, system."__EFMigrationsHistory" TO "runtime_role";
+  GRANT SELECT ON system.schema_release TO "runtime_role";
+  GRANT SELECT ON system.change_feed, serving.engine_nodes, serving.node_manifests, serving.engine_incarnations TO "runtime_role";
+set Webhooks
+  GRANT USAGE ON SCHEMA system, identity, channels, secrets, serving TO "runtime_role";
+  GRANT SELECT ON system.installation, system."__EFMigrationsHistory" TO "runtime_role";
+  GRANT SELECT ON system.schema_release TO "runtime_role";
+  GRANT SELECT ON system.change_feed, serving.engine_nodes, serving.node_manifests, serving.engine_incarnations TO "runtime_role";
+  GRANT SELECT ON identity.tenants, identity.tenant_slugs TO "runtime_role";
+  GRANT SELECT ON channels.integration_apps, channels.slack_apps, channels.teams_apps, secrets.verification_envelopes TO "runtime_role";
+  GRANT SELECT, INSERT, UPDATE ON channels.integration_app_checks TO "runtime_role";
+  GRANT INSERT ON channels.integration_inbound_records TO "runtime_role";
+  GRANT SELECT ("AppId", "Kind", "DeduplicationKey") ON channels.integration_inbound_records TO "runtime_role";
+  GRANT SELECT ("InstallationId", "TenantId", "AppId", "ExternalWorkspaceId", "State") ON channels.integration_installations TO "runtime_role";
+  GRANT SELECT ("PendingId", "TenantId", "AppId", "ExpiresAt", "UsedAt") ON channels.integration_pending_installs TO "runtime_role";
+  GRANT SELECT ON channels.teams_pending_bindings TO "runtime_role";
+  GRANT UPDATE ("Consent", "ConsentTenantId", "ConsentAt") ON channels.teams_pending_bindings TO "runtime_role";
 [jobs]
-job access.scim-directory-application 1 global::Corfedo.Features.Access.Scim.Users.ApplyScimDirectoryUsers subject scim-directory
+job access.scim-directory-application 1 d537a3b9c7e85f67346e07f1052e7f521a45261415e9d2494a09a3fdabb48089 global::Corfedo.Features.Access.Scim.Users.ApplyScimDirectoryUsers subject scim-directory
   property DirectoryId global::System.Guid required
-job advisories.osv-feed 1 global::Corfedo.Intelligence.Advisories.SyncOsvFeed
+job advisories.osv-feed 1 c4f844e34a25ab064b9e4f3d15461bcd314fda470be341cb65a7907bb5cb2eb5 global::Corfedo.Intelligence.Advisories.SyncOsvFeed
   property Feed string required
-job advisories.osv-sync 1 global::Corfedo.Intelligence.Advisories.SyncOsvAdvisories
-job ai.conversation-purge 1 global::Corfedo.Ai.Conversations.PurgeDeletedConversations
-job ai.deadline-recovery 2 global::Corfedo.Ai.Execution.Recovery.RecoverAgentDeadlines
-job ai.run-text-retention 1 global::Corfedo.Ai.Journal.PurgeRunTexts
-job events.ai.integrations.installation_revoked 2 global::Corfedo.Contracts.Integrations.IntegrationInstallationRevoked
+job advisories.osv-sync 1 ddbf3acddfc499ec7517a887234fd3394b47e8dd6601a3a9524f14a9594cfe7a global::Corfedo.Intelligence.Advisories.SyncOsvAdvisories
+job ai.conversation-purge 1 71c65f6f453503d3f8df25c4d118e664b9efb209c383ec07e6c48b388a99cd25 global::Corfedo.Ai.Conversations.PurgeDeletedConversations
+job ai.deadline-recovery 2 e8e0c8a2f308a795cda66f49282b57e279dd632396e032e0ed960db5c5fa00c6 global::Corfedo.Ai.Execution.Recovery.RecoverAgentDeadlines
+job ai.run-text-retention 1 c3ac2f2705deb4394e2fcc25722a7dddd276e6cd5ee697dd2a7f51fdb1920205 global::Corfedo.Ai.Journal.PurgeRunTexts
+job events.ai.integrations.installation_revoked 2 7ca4cb6c37927925b6b0722a26d0158ba2e9dce6f9a18205c98f08cf58d6b4e2 global::Corfedo.Contracts.Integrations.IntegrationInstallationRevoked
   property InstallationId global::System.Guid required
   property Revision long required
   property TenantId global::System.Guid required
-job events.fleet.catalog.repository_deletion_requested 2 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
+job events.fleet.catalog.repository_deletion_requested 2 daf67e461921cc6e39b56dd7a4e09f07ebd4bdceefb1f333e5de9f2fe7f391b1 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
   property FenceRevision long required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.fleet.indexing.build_accepted 2 global::Corfedo.Contracts.Indexing.IndexBuildAccepted
+job events.fleet.indexing.build_accepted 2 58d280ccbe685484cdff8f6e012ad31349dfd8ce52b5ef4071f07392267d10e1 global::Corfedo.Contracts.Indexing.IndexBuildAccepted
   property BuildId global::System.Guid required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.fleet.indexing.build_requested 2 global::Corfedo.Contracts.Indexing.IndexBuildRequested
+job events.fleet.indexing.build_requested 2 414a86302481efab82d4a5a3be9ad5d1907ff50ae91763e990776914feaf3665 global::Corfedo.Contracts.Indexing.IndexBuildRequested
   property BuildId global::System.Guid required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.identity.catalog.repository_deletion_requested 2 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
+job events.identity.catalog.repository_deletion_requested 2 b4e5e0768b7f6bd3058d1c7ae8afcf29aeb1c076f555666752e57831abed9e54 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
   property FenceRevision long required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.indexing.catalog.repository_deletion_requested 2 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
+job events.indexing.catalog.repository_deletion_requested 2 32dd4c1e46420d96b15a84613bec700b701c3998970530a6b62bfabf2b102295 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
   property FenceRevision long required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.integration_delivery.ai.conversation_deleted 2 global::Corfedo.Contracts.Ai.ConversationDeleted
+job events.integration_delivery.ai.conversation_deleted 2 200d0a2fe01afb0c581908d675f7732a48698bf74df7a6587514c8778a166770 global::Corfedo.Contracts.Ai.ConversationDeleted
   property ConversationId global::System.Guid required
   property TenantId global::System.Guid required
-job events.integration_delivery.integrations.account_unlinked 2 global::Corfedo.Contracts.Integrations.IntegrationAccountUnlinked
+job events.integration_delivery.integrations.account_unlinked 2 912e765b05631293cf21934a40c1c69443389b54a19d96352b8c63fbb7c4b50e global::Corfedo.Contracts.Integrations.IntegrationAccountUnlinked
   property Cause global::Corfedo.Contracts.Integrations.IntegrationUnlinkCause required
   property EventId global::System.Guid required
   property ExternalUserId string required
   property InstallationId global::System.Guid required
   property TenantId global::System.Guid required
-job events.integration_delivery.integrations.link_prompt_update 2 global::Corfedo.Contracts.Integrations.IntegrationLinkPromptUpdate
+job events.integration_delivery.integrations.link_prompt_update 2 aebf590e7d36e5257cdde6def872047d5ae4ae4fa0085f0b5d9ca1e81cc00748 global::Corfedo.Contracts.Integrations.IntegrationLinkPromptUpdate
   property RequestId global::System.Guid required
   property TenantId global::System.Guid required
-job events.integrations.access.membership_removed 2 global::Corfedo.Contracts.Access.MembershipRemoved
+job events.integrations.access.membership_removed 2 5d9caae0635e63e94d565a171e06a28cbbf26417fe6ffff34e853c6cf235a795 global::Corfedo.Contracts.Access.MembershipRemoved
   property ActorId global::System.Guid required
   property CredentialRevision long?
   property TenantId global::System.Guid required
-job events.integrations.ai.conversation_deleted 2 global::Corfedo.Contracts.Ai.ConversationDeleted
+job events.integrations.ai.conversation_deleted 2 6c977e9dea9ccb2cc63f008638a21493c536e75e0ec08a8c1429cfa546c6c8e5 global::Corfedo.Contracts.Ai.ConversationDeleted
   property ConversationId global::System.Guid required
   property TenantId global::System.Guid required
-job events.intelligence.catalog.repository_deletion_requested 2 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
+job events.intelligence.catalog.repository_deletion_requested 2 472a76454c9e43ce88dffa47f2c17fdbdd881571687e69c8601558553d913e67 global::Corfedo.Contracts.Repositories.RepositoryDeletionRequested
   property FenceRevision long required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.intelligence.indexing.build_accepted 2 global::Corfedo.Contracts.Indexing.IndexBuildAccepted
+job events.intelligence.indexing.build_accepted 2 062f6b542c0a430012746587917b176a6419916a485e839a5ebc9ae13605a9fe global::Corfedo.Contracts.Indexing.IndexBuildAccepted
   property BuildId global::System.Guid required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job events.intelligence.serving.repository_build_published 2 global::Corfedo.Contracts.Fleet.RepositoryBuildPublished
+job events.intelligence.serving.repository_build_published 2 7a5b0d4f6375024adcce77271f050a91a1fedf5da8c368beeb69e2a63afa9068 global::Corfedo.Contracts.Fleet.RepositoryBuildPublished
   property BuildId global::System.Guid required
   property RepositoryId long required
   property TenantId global::System.Guid required
-job fleet.change-feed-sweep 1 global::Corfedo.Features.Fleet.SweepChangeFeed
-job fleet.node-change 1 global::Corfedo.Features.Fleet.NodeChanges.WakeChangedNode subject engine-node
+job fleet.change-feed-sweep 1 fb60852208dbcd607a24db3381e4737cb44d31dbe1b85d39d63f2c616eb58512 global::Corfedo.Features.Fleet.SweepChangeFeed
+job fleet.node-change 1 b6eba179bf5edb077997de35b71e9c7a4b7383876b7fe86d0331af4656619549 global::Corfedo.Features.Fleet.NodeChanges.WakeChangedNode subject engine-node
   property NodeId string required
-job fleet.node-health 2 global::Corfedo.Features.Fleet.Health.SweepNodeHealth
-job indexing.artifact-storage-sweep 1 global::Corfedo.Features.Indexing.Recovery.SweepArtifactStorage
-job indexing.cache-purge-retention 1 global::Corfedo.Features.Indexing.CachePurges.RetainCachePurges
-job indexing.input-rebuilds 1 global::Corfedo.Features.Indexing.Recovery.ReconcileInputRebuilds
-job integrations.session-release 2 global::Corfedo.Channel.Integrations.Sessions.ReleaseIntegrationSessions
-job intelligence.dependency-cleanup 1 global::Corfedo.Intelligence.Dependencies.CleanUpDependencyProjections
-job intelligence.dependency-cleanup-tenant 1 global::Corfedo.Intelligence.Dependencies.CleanUpTenantDependencyProjections subject tenant
-job intelligence.dependency-directory 1 global::Corfedo.Intelligence.Dependencies.UpdatePackageDirectory subject repository
+job fleet.node-health 2 a23c937159956748d490d5ff2cd0add0ecea1c40720c5d29eda77836d0df56e6 global::Corfedo.Features.Fleet.Health.SweepNodeHealth
+job indexing.artifact-storage-sweep 1 b67b5499b213ed0af71aa7282b664b2fc97e6c789ce9eb61cd7a1b13b6ea2513 global::Corfedo.Features.Indexing.Recovery.SweepArtifactStorage
+job indexing.cache-purge-retention 1 b79a3fe952a77ed6d7bc50153f2ff1fb99e63da0e51e15e3c66a6af4ed62aa5d global::Corfedo.Features.Indexing.CachePurges.RetainCachePurges
+job indexing.input-rebuilds 1 a5956797d0bcd9c13a37ee4cabc0ba97b37873f5c4282f46553d6f01c07a49ff global::Corfedo.Features.Indexing.Recovery.ReconcileInputRebuilds
+job integrations.session-release 2 1ebbe3d028b4658a2cb592708e8da92ea1f1180761b9396cd135ba4579e93e35 global::Corfedo.Channel.Integrations.Sessions.ReleaseIntegrationSessions
+job intelligence.dependency-cleanup 1 31030acc4cd06e7a0b3c6af145e2fa59666e71017edd6a3666fe2d2205af923f global::Corfedo.Intelligence.Dependencies.CleanUpDependencyProjections
+job intelligence.dependency-cleanup-tenant 1 8d42ea733a3a714b7bb854b9e94bb303574f03665f18bcff0a9347a15c386864 global::Corfedo.Intelligence.Dependencies.CleanUpTenantDependencyProjections subject tenant
+job intelligence.dependency-directory 1 f8193a8346fa7cee8e45b383966078d8d8a4afa57ec1d32ea2cf55273eb4407d global::Corfedo.Intelligence.Dependencies.UpdatePackageDirectory subject repository
   property RepositoryId long required
-job intelligence.dependency-directory-rebuild 1 global::Corfedo.Intelligence.Dependencies.RebuildPackageDirectory subject tenant
-job intelligence.dependency-directory-reconciliation 1 global::Corfedo.Intelligence.Dependencies.ReconcilePackageDirectory
-job intelligence.dependency-projection 1 global::Corfedo.Intelligence.Dependencies.ProjectRepositoryDependencies subject repository
+job intelligence.dependency-directory-rebuild 1 8e120d28280619332389c9e1e0dd7c9a3788cda8dac3823187c04fb658b917c1 global::Corfedo.Intelligence.Dependencies.RebuildPackageDirectory subject tenant
+job intelligence.dependency-directory-reconciliation 1 d41741b7de3f96b037eafd727ed9446c8a9c94f03c7509578986229e386b8cad global::Corfedo.Intelligence.Dependencies.ReconcilePackageDirectory
+job intelligence.dependency-projection 1 0d2b1eb5525f1d079b9f790f95778dfb4c760d7f13575a341a09863878111715 global::Corfedo.Intelligence.Dependencies.ProjectRepositoryDependencies subject repository
   property RepositoryId long required
-job intelligence.dependency-reconciliation 1 global::Corfedo.Intelligence.Dependencies.ReconcileDependencyProjections
-job intelligence.security-overview 1 global::Corfedo.Intelligence.Vulnerabilities.UpdateSecurityOverview subject repository
+job intelligence.dependency-reconciliation 1 fa8863dc8c8cd4d88f947ae08af787c33010b997903aa11ba11096e0415561de global::Corfedo.Intelligence.Dependencies.ReconcileDependencyProjections
+job intelligence.security-overview 1 71e3c4b583e1b2be40bd430e470c6995d3b940b5a8db53eb17d64f80f035b261 global::Corfedo.Intelligence.Vulnerabilities.UpdateSecurityOverview subject repository
   property RepositoryId long required
-job intelligence.security-overview-rebuild 1 global::Corfedo.Intelligence.Vulnerabilities.RebuildSecurityOverview subject tenant
-job intelligence.security-overview-reconciliation 1 global::Corfedo.Intelligence.Vulnerabilities.ReconcileSecurityOverview
-job intelligence.upgrade-evaluation 1 global::Corfedo.Intelligence.Vulnerabilities.EvaluateUpgrades
-job intelligence.vulnerability-fanout 1 global::Corfedo.Intelligence.Vulnerabilities.FanOutVulnerabilityAnalysis
-job intelligence.vulnerability-projection 1 global::Corfedo.Intelligence.Vulnerabilities.AnalyzeTenantVulnerabilities subject tenant
-job intelligence.vulnerability-reconciliation 1 global::Corfedo.Intelligence.Vulnerabilities.ReconcileVulnerabilityAnalysis
-job maintenance.audit-retention 1 global::Corfedo.Features.Maintenance.RetainAudit
-job maintenance.integration-delivery-retention 1 global::Corfedo.Features.Maintenance.RetainIntegrationDeliveries
-job maintenance.integration-link-expiry 1 global::Corfedo.Features.Maintenance.ExpireIntegrationLinks
-job maintenance.search-history-retention 1 global::Corfedo.Features.Maintenance.RetainSearchHistory
-job search.history-purge 1 global::Corfedo.Features.Search.PurgeActorSearchHistory subject actor
+job intelligence.security-overview-rebuild 1 27bc27acb3940aceeee19914f17efa6d6c76357a5d644e68a133445ee7baae9c global::Corfedo.Intelligence.Vulnerabilities.RebuildSecurityOverview subject tenant
+job intelligence.security-overview-reconciliation 1 f5c4c6da2cc944726a8dc05940c6ac2e4f5153841d4b322e91141841c07a3829 global::Corfedo.Intelligence.Vulnerabilities.ReconcileSecurityOverview
+job intelligence.upgrade-evaluation 1 aa7486bd11fbb0a1722065636e5e405ce665d1aee3e70fa6e2e1b25d833b237a global::Corfedo.Intelligence.Vulnerabilities.EvaluateUpgrades
+job intelligence.vulnerability-fanout 1 6d2274eb06e57d42cf004730c9c223c333484a02c05b53d67d0946befffc1662 global::Corfedo.Intelligence.Vulnerabilities.FanOutVulnerabilityAnalysis
+job intelligence.vulnerability-projection 1 6a7bd8facc2c54107c63e01ebaf3704bf40b1980f32859e481aef943dcefe90b global::Corfedo.Intelligence.Vulnerabilities.AnalyzeTenantVulnerabilities subject tenant
+job intelligence.vulnerability-reconciliation 1 0f7bcab8cca36bfb47b31130b0e85ad82d8a879bc05883484be7a024b1668f0c global::Corfedo.Intelligence.Vulnerabilities.ReconcileVulnerabilityAnalysis
+job maintenance.audit-retention 1 cec9b1106bed8cb8d4881ec99c44b7d9a536778aa7b62a4279685ce3f871b2ea global::Corfedo.Features.Maintenance.RetainAudit
+job maintenance.integration-delivery-retention 1 e0f0e9ac0a782e351e758e93d18d24d57b22e31a7bc65f0c01f1e0d328a2b9d6 global::Corfedo.Features.Maintenance.RetainIntegrationDeliveries
+job maintenance.integration-link-expiry 1 7bbc13ab72ecbb58e3a05e93f6ad30ad4c06df3d4c4d114ac90bc44d9a7ee834 global::Corfedo.Features.Maintenance.ExpireIntegrationLinks
+job maintenance.search-history-retention 1 43402ea01df84291472b4123f04cb9c64ebc52d7197aefa03b435b1b1b28b2d0 global::Corfedo.Features.Maintenance.RetainSearchHistory
+job search.history-purge 1 13855446ccf1591b2509c61cf599602cd91fde52f833194bee482605abaa3b02 global::Corfedo.Features.Search.PurgeActorSearchHistory subject actor
   property ActorId global::System.Guid required
   property DisabledAt global::System.DateTimeOffset required
-job sources.forge-sync-dispatch 1 global::Corfedo.Features.Sources.Sync.DispatchForgeSync
-job sources.forge-sync-scope 1 global::Corfedo.Features.Sources.Sync.SynchronizeForgeScope
+job sources.forge-sync-dispatch 1 2aa109e055d41d7c3b8c5d398f7a1e007eaab5af18d0fc10e778e79417b8d763 global::Corfedo.Features.Sources.Sync.DispatchForgeSync
+job sources.forge-sync-scope 1 55206c47aeca16dca821767924352453b8821d68d6c2a6ff1832abad77cdfe7c global::Corfedo.Features.Sources.Sync.SynchronizeForgeScope
   property BudgetScope string required
-job weaknesses.cwe-sync 1 global::Corfedo.Intelligence.Weaknesses.SyncWeaknessCatalogue
+job weaknesses.cwe-sync 1 3815ffc6cc5ee7c574782be97d4ce58a5195746d03122d4215d35ffe0b7f7af4 global::Corfedo.Intelligence.Weaknesses.SyncWeaknessCatalogue
 enum global::Corfedo.Contracts.Integrations.IntegrationUnlinkCause int
   Person=0
   Administrator=1

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Corfedo.Data.Entities.Ai;
 
@@ -173,10 +174,13 @@ public static class AgentEventPayloads
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }, RespectRequiredConstructorParameters = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     };
 
     public static string Serialize(AgentEventPayload payload) => JsonSerializer.Serialize(payload, Options);
     public static AgentEventPayload Deserialize(string json) =>
         JsonSerializer.Deserialize<AgentEventPayload>(json, Options) ?? throw new JsonException("A journal event requires a payload.");
+
+    /// <summary>The payload's type information under the serializer's options; the contract snapshot describes the stored JSON with it.</summary>
+    public static JsonTypeInfo TypeInfo => Options.GetTypeInfo(typeof(AgentEventPayload));
 }
