@@ -233,9 +233,9 @@ function FileGroup({ result, actions }: { result: FileResult; actions: ResultAct
               lines: matchLines(chunk),
             };
             return (
-              <div key={`${chunk.bytes.start}`}>
+              <div key={`${chunk.bytes.start}`} className="min-w-max">
                 {gap > 0 && (
-                  <p aria-hidden="true" className="flex h-5 items-center font-mono text-xs text-muted-foreground">
+                  <p aria-hidden="true" className="sticky left-0 flex h-5 w-max items-center font-mono text-xs text-muted-foreground">
                     <span className="w-12 pr-4 text-right">⋮</span>
                     {gap} {gap === 1 ? 'line' : 'lines'}
                   </p>
@@ -251,7 +251,7 @@ function FileGroup({ result, actions }: { result: FileResult; actions: ResultAct
             );
           })}
           {hiddenMatches > 0 && (
-            <Button variant="ghost" size="sm" className="my-1 ml-10 text-muted-foreground" onClick={() => setExpanded(true)}>
+            <Button variant="ghost" size="sm" className="sticky left-10 my-1 ml-10 text-muted-foreground" onClick={() => setExpanded(true)}>
               Show {hiddenMatches} more {hiddenMatches === 1 ? 'match' : 'matches'} in this file
             </Button>
           )}
@@ -288,18 +288,35 @@ function ChunkButton({
       aria-label={`Open lines ${chunk.lines.start}–${chunk.lines.end} of ${name}`}
       title={`Line ${first}`}
       className={cn(
-        'block w-full min-w-max py-1 text-left font-mono text-code transition-colors duration-150 ease-out hover:bg-accent focus-visible:-outline-offset-2',
-        active && 'bg-selected shadow-[inset_2px_0_0_var(--primary-accent)] hover:bg-selected',
+        'group/chunk relative block w-full min-w-max text-left font-mono text-code transition-colors duration-150 ease-out hover:bg-accent',
+        // The focus ring is drawn above the sticky gutter, which would otherwise cover the button's own outline.
+        'focus-visible:outline-none focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+        active && 'bg-selected hover:bg-selected',
       )}
     >
-      {lines.map((line, index) => (
-        <span key={index} className="flex">
-          <span className="w-12 shrink-0 pr-4 text-right text-muted-foreground tabular select-none">{chunk.lines.start + index}</span>
-          <span className="pr-4 whitespace-pre">
-            <SyntaxLine text={line} tokens={tokens} line={index} matches={matches.get(chunk.lines.start + index)} />
+      {lines.map((line, index) => {
+        const edges = cn(index === 0 && 'pt-1', index === lines.length - 1 && 'pb-1');
+        return (
+          <span key={index} className="flex">
+            {/* The gutter stays in view while long lines scroll; the row tints are translucent, so they are
+                layered over the card colour to hide the code passing underneath. */}
+            <span
+              className={cn(
+                'sticky left-0 w-12 shrink-0 bg-card pr-4 text-right text-muted-foreground tabular select-none',
+                active
+                  ? 'bg-[image:linear-gradient(var(--selected),var(--selected))] shadow-[inset_2px_0_0_var(--primary-accent)]'
+                  : 'group-hover/chunk:bg-[image:linear-gradient(var(--accent),var(--accent))]',
+                edges,
+              )}
+            >
+              {chunk.lines.start + index}
+            </span>
+            <span className={cn('pr-4 whitespace-pre', edges)}>
+              <SyntaxLine text={line} tokens={tokens} line={index} matches={matches.get(chunk.lines.start + index)} />
+            </span>
           </span>
-        </span>
-      ))}
+        );
+      })}
     </button>
   );
 }
