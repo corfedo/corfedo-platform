@@ -7,6 +7,7 @@ import {
   browserGroupMembers,
   browserGroups,
   browserMembers,
+  browserRepositoryCandidates,
   browserScimProvisioning,
   type BrowserSession,
 } from '../../api/generated';
@@ -90,6 +91,10 @@ describe('example workspace scope', () => {
     expect(rest.nextCursor).toBeUndefined();
     const found = await responseData(browserGroups({ client: scope.client, query: { q: 'security' } }));
     expect(found.groups.map((group) => group.name)).toEqual(expect.arrayContaining(['Security', 'Application security']));
+    const candidates = await responseData(
+      browserRepositoryCandidates({ client: scope.client, path: { repositoryId: '14' }, query: { limit: 500 } }),
+    );
+    expect(new Set(candidates.entries.map((entry) => entry.kind))).toEqual(new Set(['User', 'Group']));
   });
 
   it('passes the listed live reads to the Web API and answers unknown reads with 404', async () => {

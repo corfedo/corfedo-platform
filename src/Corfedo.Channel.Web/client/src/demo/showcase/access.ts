@@ -16,6 +16,8 @@ import type {
   BrowserMemberResponses,
   BrowserMembersData,
   BrowserMembersResponses,
+  BrowserRepositoryCandidatesData,
+  BrowserRepositoryCandidatesResponses,
   BrowserRepositoryChoicesData,
   BrowserRepositoryChoicesResponses,
   BrowserTenantData,
@@ -60,6 +62,7 @@ const permissions = [
   'SearchDiagnosticsRead',
   'AgentTracesRead',
   'WorkspaceContextsWrite',
+  'DirectoryRead',
 ];
 export const repositoryPermissions = [
   'CodeRead',
@@ -298,6 +301,16 @@ export const accessRoutes = (): ExampleRoute[] => [
     );
     return { entries: page.rows, nextCursor: page.nextCursor };
   }),
+  get<BrowserRepositoryCandidatesData, BrowserRepositoryCandidatesResponses>(
+    '/web-api/repositories/{repositoryId}/access/candidates',
+    ({ query }) => {
+      const page = paged(
+        matching(directory(['User', 'Group']), query.text('q'), (x) => x.name ?? ''),
+        query,
+      );
+      return { entries: page.rows, nextCursor: page.nextCursor };
+    },
+  ),
   get<BrowserRepositoryChoicesData, BrowserRepositoryChoicesResponses>('/web-api/repository-choices', ({ query }) => {
     const page = paged(
       matching(exampleRepositories(), query.text('q'), (x) => x.name),

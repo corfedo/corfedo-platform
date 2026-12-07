@@ -21,7 +21,7 @@ import { DataTable, cellLink } from '../../../components/corfedo/DataTable';
 import { useDialog } from '../../../components/corfedo/dialogs';
 import { SettingDialog } from '../../../components/corfedo/SettingRows';
 import { RepositoryRoleField } from '../../access/CompareRoles';
-import { SingleSelect, useDirectorySource, type Choice } from '../../access/Selection';
+import { SingleSelect, useRepositoryCandidateSource, type Choice } from '../../access/Selection';
 import { everyRepositoryRole, remainingAccess, repositoryRoleLabels, tenantRoleLabels } from '../../access/roles';
 import { tenantQuery } from '../../access/queries';
 import { repositoryAccessQuery } from '../data/queries';
@@ -261,7 +261,7 @@ function ChangeDialog({
 
 /** A member or group with a role here is marked with it, and choosing it changes that role. */
 function AddAccess({ access, name, onClose }: { access: BrowserRepositoryAccess; name: string; onClose: () => void }) {
-  const subjects = useDirectorySource(['User', 'Group']);
+  const subjects = useRepositoryCandidateSource(useRepository().repositoryId);
   const [picked, setPicked] = useState<Choice>();
   const [role, setRole] = useState<BrowserGroupRepositoryRole>('Reader');
   const change = useChange(access, onClose);

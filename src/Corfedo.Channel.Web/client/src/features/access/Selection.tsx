@@ -2,7 +2,15 @@ import { useDeferredValue, useEffect, useId, useRef, useState, type KeyboardEven
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AlertCircleIcon, CheckIcon, ChevronsUpDownIcon, PlusIcon, XIcon } from 'lucide-react';
-import { browserDirectory, browserGroups, browserMembers, browserRepositoryChoices, type BrowserDirectoryKind } from '../../api/generated';
+import {
+  browserDirectory,
+  browserGroups,
+  browserMembers,
+  browserRepositoryCandidates,
+  browserRepositoryChoices,
+  type BrowserDirectoryKind,
+  type BrowserDirectoryPage,
+} from '../../api/generated';
 import { responseData } from '../../api/http';
 import { useSecurityScope } from '../../app/context';
 import { Failure, Loading } from '../../components/Primitives';
@@ -53,26 +61,53 @@ export function useRepositorySource(): ChoiceSource {
   };
 }
 
-/** Members and groups by name, from the directory every member may read. */
+/** The search field and empty text of a list of members, service accounts or groups, and its rows from one directory page. */
+const people = { placeholder: 'Search by name', empty: (q: string) => (q ? 'Nobody matches.' : 'Nobody to add.') };
+const directoryChoices = (page: BrowserDirectoryPage) => ({
+  choices: page.entries.map((x) => ({ id: x.id, name: x.name ?? 'Unnamed account', detail: kindLabels[x.kind], kind: x.kind })),
+  nextCursor: page.nextCursor,
+});
+
+/** Members, service accounts and groups of the workspace by name, for holders of DirectoryRead. */
 export function useDirectorySource(kinds: BrowserDirectoryKind[]): ChoiceSource {
   const scope = useSecurityScope();
   return {
     key: [...scope.key, 'choices', 'directory', kinds],
-    placeholder: 'Search by name',
-    empty: (q) => (q ? 'Nobody matches.' : 'Nobody to add.'),
-    load: async (q, cursor, signal) => {
-      const page = await scope.run(
-        (signal) =>
-          responseData(
-            browserDirectory({ client: scope.client, signal, query: { q: q || undefined, kind: kinds, cursor, limit: pageSize } }),
-          ),
-        signal,
-      );
-      return {
-        choices: page.entries.map((x) => ({ id: x.id, name: x.name ?? 'Unnamed account', detail: kindLabels[x.kind], kind: x.kind })),
-        nextCursor: page.nextCursor,
-      };
-    },
+    ...people,
+    load: async (q, cursor, signal) =>
+      directoryChoices(
+        await scope.run(
+          (signal) =>
+            responseData(
+              browserDirectory({ client: scope.client, signal, query: { q: q || undefined, kind: kinds, cursor, limit: pageSize } }),
+            ),
+          signal,
+        ),
+      ),
+  };
+}
+
+/** The members and groups an administrator of the repository can give access to it, by name. */
+export function useRepositoryCandidateSource(repositoryId: string): ChoiceSource {
+  const scope = useSecurityScope();
+  return {
+    key: [...scope.key, 'choices', 'repository-candidates', repositoryId],
+    ...people,
+    load: async (q, cursor, signal) =>
+      directoryChoices(
+        await scope.run(
+          (signal) =>
+            responseData(
+              browserRepositoryCandidates({
+                client: scope.client,
+                signal,
+                path: { repositoryId },
+                query: { q: q || undefined, cursor, limit: pageSize },
+              }),
+            ),
+          signal,
+        ),
+      ),
   };
 }
 
