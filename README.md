@@ -46,7 +46,7 @@ Search the demo without an account. Sign in with GitHub to ask Corfedo AI.
 - Use Corfedo from your coding agent, terminal or application through [MCP, the CLI and the SDKs](#connect).
 - Run it yourself on [one Docker host](https://docs.corfedo.ai/operate/single-host/) or
   [Kubernetes](https://docs.corfedo.ai/operate/kubernetes/), with repositories from
-  [GitHub, GitLab, Gitea, Forgejo, Bitbucket Cloud and Azure DevOps](https://docs.corfedo.ai/workspace/sources/).
+  [GitHub, GitLab, Gitea, Forgejo, Bitbucket Cloud, Azure DevOps and Gerrit](https://docs.corfedo.ai/workspace/sources/).
 
 <p align="center">
   <img src="docs/images/platform-demo.gif" alt="A search for retryOnConnectionFailure -file:test typed on the live demo, then the matching files from six repositories with the matches highlighted.">

@@ -36,7 +36,7 @@ internal static class BrowserSourceMapping
     {
         if (credential is null) return null;
         if (new object?[] { credential.GitHubApp, credential.GitHubToken, credential.GitLabToken, credential.GiteaToken, credential.BitbucketCloudToken,
-                credential.AzureDevOpsToken }.Count(x => x is not null) != 1)
+                credential.AzureDevOpsToken, credential.GerritToken }.Count(x => x is not null) != 1)
             throw new OperationFailure(FailureCode.InvalidArgument, "Exactly one credential object, for the connection's credential kind, is required.");
         return credential switch
         {
@@ -47,6 +47,7 @@ internal static class BrowserSourceMapping
             { GiteaToken: { } token } => new GiteaTokenCredentialInput { Username = token.Username, Token = token.Token },
             { BitbucketCloudToken: { } token } => new BitbucketCloudTokenCredentialInput { Workspace = token.Workspace, Token = token.Token },
             { AzureDevOpsToken: { } token } => new AzureDevOpsTokenCredentialInput { Organization = token.Organization, Token = token.Token },
+            { GerritToken: { } token } => new GerritTokenCredentialInput { Username = token.Username, Token = token.Token },
             _ => throw new OperationFailure(FailureCode.InvalidArgument, "A credential object for the connection's credential kind is required.")
         };
     }

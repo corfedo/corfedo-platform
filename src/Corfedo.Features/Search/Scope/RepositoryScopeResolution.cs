@@ -130,7 +130,7 @@ public static class RepositoryScopeResolution
 
     private static void ValidateForge(string? provider, string? origin)
     {
-        // Providers are named as ForgeProvider members (GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit).
+        // Providers are named as ForgeProvider members (GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit, Gerrit).
         if (provider is null || !Enum.GetNames<Corfedo.Data.Entities.Catalog.ForgeProvider>().Contains(provider, StringComparer.Ordinal)
             || string.IsNullOrWhiteSpace(origin) || origin.Length > 512 || origin.Any(char.IsControl))
             throw Invalid("Repository names require a canonical provider and forge origin.");

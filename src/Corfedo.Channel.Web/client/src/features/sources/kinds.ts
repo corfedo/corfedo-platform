@@ -118,6 +118,16 @@ export const kinds: readonly KindInfo[] = [
     owner: { placeholder: 'acme/Platform', hint: 'The organization, or organization/project.' },
     origin: { mode: 'saas', cloud: 'https://dev.azure.com' },
   },
+  {
+    kind: 'GerritToken',
+    label: 'Gerrit token',
+    icon: 'token',
+    providers: ['Gerrit'],
+    access: 'Read access to the projects you want to search.',
+    fields: [{ name: 'username', label: 'Username', hint: 'The Gerrit username the token belongs to.' }, token],
+    owner: { placeholder: 'platform', hint: 'A path such as platform, which includes platform/build.' },
+    origin: { mode: 'required', placeholder: 'https://gerrit.example.com' },
+  },
 ];
 
 export function kindInfo(kind: BrowserForgeCredentialKind) {
@@ -132,6 +142,7 @@ export const providerLabels: Record<BrowserForgeProvider, string> = {
   Forgejo: 'Forgejo',
   AzureDevOps: 'Azure DevOps',
   GenericGit: 'Git',
+  Gerrit: 'Gerrit',
 };
 
 /** The host of an origin as shown to people: `https://github.com` reads `github.com`. */
@@ -193,6 +204,8 @@ export function credential(kind: BrowserForgeCredentialKind, values: Record<stri
       return { bitbucketCloudToken: { workspace: value('workspace'), token: value('token').trim() } };
     case 'AzureDevOpsToken':
       return { azureDevOpsToken: { organization: value('organization'), token: value('token').trim() } };
+    case 'GerritToken':
+      return { gerritToken: { username: value('username'), token: value('token').trim() } };
   }
 }
 

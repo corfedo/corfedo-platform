@@ -65,6 +65,7 @@ export const sourceOptions = [
     provider: 'AzureDevOps',
     line: 'A personal access token scoped to one organization.',
   },
+  { id: 'gerrit', title: 'Gerrit', kind: 'GerritToken', provider: 'Gerrit', line: 'An access token on your Gerrit server.' },
 ] as const satisfies readonly SourceOption[];
 
 export type SetupOption = (typeof sourceOptions)[number];
@@ -231,5 +232,22 @@ export function instructions(option: SetupOption, values: InstructionValues): In
         },
       ];
     }
+    case 'gerrit':
+      return [
+        {
+          title: 'Sign in as the account Corfedo uses',
+          text: 'Use an account that can read every project you want to search. The token you generate next belongs to it.',
+        },
+        {
+          title: 'Generate a token',
+          link: at('/settings/#HTTPCredentials', 'HTTP credentials'),
+          missing: serverFirst,
+          text:
+            'Under HTTP Credentials, enter a token ID such as Corfedo and select Generate. If HTTP Credentials has no token ID field, ' +
+            'generate an HTTP password there instead. Corfedo does not warn before a token ends, so if you set a lifetime, use ' +
+            'Replace credential on the connection page before then.',
+        },
+        { title: 'Enter the username', text: 'The username is under Settings › Profile.' },
+      ];
   }
 }

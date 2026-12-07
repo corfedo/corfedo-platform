@@ -144,7 +144,7 @@ export function setupSteps({ sources, repositories, clientConnected, mcpEnabled,
       key: 'source',
       title: 'Connect a source',
       status: sources.length ? 'done' : 'todo',
-      detail: sources.length ? sources.map((source) => source.name).join(', ') : 'GitHub, GitLab, Gitea, Bitbucket or Azure DevOps',
+      detail: sources.length ? sources.map((source) => source.name).join(', ') : 'GitHub, GitLab, Gitea, Bitbucket, Azure DevOps or Gerrit',
     },
     {
       key: 'repositories',

@@ -104,7 +104,7 @@ before storing it, and `test` checks the stored one and records the outcome as t
 tenant secret envelopes; responses and audit contain no key or token material. Clone access carries a credential unless the clone is anonymous.
 
 Provider, origin and credential kind are separate and fixed for a connection. Credential kinds are GitHub App, and access tokens of
-GitHub, GitLab, Gitea (also Forgejo), Bitbucket Cloud and Azure DevOps. The origin is `https://host[:port]` with a DNS host name and
+GitHub, GitLab, Gitea (also Forgejo), Bitbucket Cloud, Azure DevOps and Gerrit. The origin is `https://host[:port]` with a DNS host name and
 no path, user information, query or fragment; IP literals and `localhost` are rejected, and names resolving to private addresses are
 accepted.
 
@@ -115,6 +115,7 @@ accepted.
 | Gitea, Forgejo | Required | `<origin>/api/v1/` |
 | Bitbucket Cloud | `https://bitbucket.org` only | `https://api.bitbucket.org/2.0/` |
 | Azure DevOps | `https://dev.azure.com` only | `https://dev.azure.com/` |
+| Gerrit | Required, served at the host root | `<origin>/a/` |
 
 Forge calls use HTTPS with the system trust store and do not follow redirects. Discovery uses opaque provider cursors and supports
 nested namespace selectors. Build requests capture immutable settings and exact commits. The Worker reads forge credentials for pull

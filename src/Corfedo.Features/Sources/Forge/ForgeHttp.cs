@@ -158,7 +158,7 @@ public sealed class ForgeHttp(HttpClient http, ForgeExecutionOptions execution)
     /// </summary>
     public static string Name(string? value, int minimumSegments, int maximumSegments)
     {
-        if (value is null || value.Length < 3 || value.Any(char.IsControl) || Encoding.UTF8.GetByteCount(value) > EngineLimits.MaxRepositoryNameBytes)
+        if (value is null || value.Any(char.IsControl) || Encoding.UTF8.GetByteCount(value) > EngineLimits.MaxRepositoryNameBytes)
             throw InvalidResponse();
         var segments = value.Split('/');
         if (segments.Length < minimumSegments || segments.Length > maximumSegments

@@ -4415,6 +4415,9 @@ type global::Corfedo.Contracts.Sources.ForgeConnectionSnapshot
   key 22 NextChangeCheckAt global::System.DateTimeOffset?
   key 23 NextDiscoveryAt global::System.DateTimeOffset?
   key 24 RateLimitedUntil global::System.DateTimeOffset?
+type global::Corfedo.Contracts.Sources.GerritTokenCredentialInput
+  key 0 Username string required
+  key 1 Token string required
 type global::Corfedo.Contracts.Sources.GetForgeConnectionRequest
   key 0 ForgeConnectionId global::System.Guid required
 type global::Corfedo.Contracts.Sources.GetForgeConnectionResponse
@@ -4507,6 +4510,7 @@ abstract global::Corfedo.Contracts.Sources.SourceCredentialInput
   union 3 global::Corfedo.Contracts.Sources.GiteaTokenCredentialInput
   union 4 global::Corfedo.Contracts.Sources.BitbucketCloudTokenCredentialInput
   union 5 global::Corfedo.Contracts.Sources.AzureDevOpsTokenCredentialInput
+  union 6 global::Corfedo.Contracts.Sources.GerritTokenCredentialInput
 enum global::Corfedo.Contracts.Sources.SourceCredentialKind int
   GitHubApp=0
   GitHubToken=1
@@ -4514,6 +4518,7 @@ enum global::Corfedo.Contracts.Sources.SourceCredentialKind int
   GiteaToken=3
   BitbucketCloudToken=4
   AzureDevOpsToken=5
+  GerritToken=6
 enum global::Corfedo.Contracts.Sources.SourceErrorCategory int
   CredentialRejected=0
   CredentialExpired=1
@@ -4537,6 +4542,7 @@ enum global::Corfedo.Contracts.Sources.SourceProvider int
   Forgejo=4
   AzureDevOps=5
   GenericGit=6
+  Gerrit=7
 enum global::Corfedo.Contracts.Sources.SourceSyncKind int
   Discovery=0
   ChangeCheck=1
@@ -5608,7 +5614,7 @@ type global::Corfedo.Data.Entities.Ai.VertexProviderSettings
   property location string required
   property projectId string required
 [schema]
-migration 20261205104833_SchemaRelease
+migration 20261206212744_GerritForge
 table ai.actor_monthly_spend
   column ActorId uuid required
   column Amount numeric(18,8) required

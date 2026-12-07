@@ -22,6 +22,8 @@ public sealed class ForgeOrigins(Func<ForgeProvider, string, string>? apiBase = 
             ForgeProvider.GitHub => canonical == GitHubCom ? "https://api.github.com/" : canonical + "/api/v3/",
             ForgeProvider.GitLab => canonical + "/api/v4/",
             ForgeProvider.Gitea or ForgeProvider.Forgejo => canonical + "/api/v1/",
+            // Authenticated REST is served under /a/.
+            ForgeProvider.Gerrit => canonical + "/a/",
             ForgeProvider.BitbucketCloud when canonical == BitbucketOrg => "https://api.bitbucket.org/2.0/",
             ForgeProvider.AzureDevOps when canonical == AzureDevOpsCom => "https://dev.azure.com/",
             ForgeProvider.BitbucketCloud or ForgeProvider.AzureDevOps => throw Invalid("This provider connects only to its cloud service."),
@@ -30,7 +32,7 @@ public sealed class ForgeOrigins(Func<ForgeProvider, string, string>? apiBase = 
         return new(provider, canonical, apiBase?.Invoke(provider, canonical) ?? derived);
     }
 
-    /// <summary>The provider's cloud origin, used when a new connection names none; Gitea and Forgejo require an origin.</summary>
+    /// <summary>The provider's cloud origin, used when a new connection names none; Gitea, Forgejo and Gerrit require an origin.</summary>
     public ForgeOrigin Default(ForgeProvider provider) => Get(provider, provider switch
     {
         ForgeProvider.GitHub => GitHubCom,

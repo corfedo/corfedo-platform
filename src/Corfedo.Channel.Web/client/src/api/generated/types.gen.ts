@@ -1561,9 +1561,10 @@ export type BrowserForgeCredential = {
     giteaToken?: null | BrowserGiteaTokenCredential;
     bitbucketCloudToken?: null | BrowserBitbucketCloudTokenCredential;
     azureDevOpsToken?: null | BrowserAzureDevOpsTokenCredential;
+    gerritToken?: null | BrowserGerritTokenCredential;
 };
 
-export type BrowserForgeCredentialKind = 'GitHubApp' | 'GitHubToken' | 'GitLabToken' | 'GiteaToken' | 'BitbucketCloudToken' | 'AzureDevOpsToken';
+export type BrowserForgeCredentialKind = 'GitHubApp' | 'GitHubToken' | 'GitLabToken' | 'GiteaToken' | 'BitbucketCloudToken' | 'AzureDevOpsToken' | 'GerritToken';
 
 export type BrowserForgeErrorCategory = 'CredentialRejected' | 'CredentialExpired' | 'InsufficientAccess' | 'NotFound' | 'RateLimited' | 'Unreachable' | 'InvalidResponse';
 
@@ -1571,7 +1572,7 @@ export type BrowserForgeHealth = 'Healthy' | 'NeedsAttention' | 'Disabled';
 
 export type BrowserForgeLiveSync = 'Unsupported' | 'NotConfigured';
 
-export type BrowserForgeProvider = 'GitHub' | 'GitLab' | 'BitbucketCloud' | 'Gitea' | 'Forgejo' | 'AzureDevOps' | 'GenericGit';
+export type BrowserForgeProvider = 'GitHub' | 'GitLab' | 'BitbucketCloud' | 'Gitea' | 'Forgejo' | 'AzureDevOps' | 'GenericGit' | 'Gerrit';
 
 export type BrowserForgeSyncRequest = {
     kind: BrowserSyncKind;
@@ -1582,6 +1583,11 @@ export type BrowserForgeSyncSave = {
     changeCheckMinutes?: null | number | string;
     discoveryMinutes?: null | number | string;
     expectedRevision: string;
+};
+
+export type BrowserGerritTokenCredential = {
+    username: string;
+    token: string;
 };
 
 export type BrowserGiteaTokenCredential = {

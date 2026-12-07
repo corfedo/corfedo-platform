@@ -36,6 +36,7 @@ public sealed class ForgeOriginsTests
     [InlineData(ForgeProvider.GitLab, "https://gitlab.example.com:8443", "https://gitlab.example.com:8443/api/v4/")]
     [InlineData(ForgeProvider.Gitea, "https://gitea.example.com", "https://gitea.example.com/api/v1/")]
     [InlineData(ForgeProvider.Forgejo, "https://codeberg.org", "https://codeberg.org/api/v1/")]
+    [InlineData(ForgeProvider.Gerrit, "https://review.opendev.org", "https://review.opendev.org/a/")]
     [InlineData(ForgeProvider.BitbucketCloud, "https://bitbucket.org", "https://api.bitbucket.org/2.0/")]
     [InlineData(ForgeProvider.AzureDevOps, "https://dev.azure.com/", "https://dev.azure.com/")]
     public void Api_bases_follow_from_provider_and_origin(ForgeProvider provider, string origin, string apiBase)

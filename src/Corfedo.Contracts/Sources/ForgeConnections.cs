@@ -5,9 +5,9 @@ using MessagePack;
 
 namespace Corfedo.Contracts.Sources;
 
-public enum SourceProvider { GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit }
+public enum SourceProvider { GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit, Gerrit }
 /// <summary>How a connection authenticates to its forge. Each kind has one credential input record.</summary>
-public enum SourceCredentialKind { GitHubApp, GitHubToken, GitLabToken, GiteaToken, BitbucketCloudToken, AzureDevOpsToken }
+public enum SourceCredentialKind { GitHubApp, GitHubToken, GitLabToken, GiteaToken, BitbucketCloudToken, AzureDevOpsToken, GerritToken }
 /// <summary>Classified failure of a forge call; provider response bodies are never returned.</summary>
 public enum SourceErrorCategory { CredentialRejected, CredentialExpired, InsufficientAccess, NotFound, RateLimited, Unreachable, InvalidResponse }
 public enum SourceHealth { Healthy, NeedsAttention, Disabled }
@@ -22,12 +22,14 @@ public enum SourceLiveSync { Unsupported, NotConfigured }
 [JsonDerivedType(typeof(GiteaTokenCredentialInput), "giteaToken")]
 [JsonDerivedType(typeof(BitbucketCloudTokenCredentialInput), "bitbucketCloudToken")]
 [JsonDerivedType(typeof(AzureDevOpsTokenCredentialInput), "azureDevOpsToken")]
+[JsonDerivedType(typeof(GerritTokenCredentialInput), "gerritToken")]
 [Union(0, typeof(GitHubAppCredentialInput))]
 [Union(1, typeof(GitHubTokenCredentialInput))]
 [Union(2, typeof(GitLabTokenCredentialInput))]
 [Union(3, typeof(GiteaTokenCredentialInput))]
 [Union(4, typeof(BitbucketCloudTokenCredentialInput))]
 [Union(5, typeof(AzureDevOpsTokenCredentialInput))]
+[Union(6, typeof(GerritTokenCredentialInput))]
 public abstract record SourceCredentialInput
 {
     [IgnoreMember, JsonIgnore] public abstract SourceCredentialKind Kind { get; }
@@ -125,6 +127,21 @@ public sealed record AzureDevOpsTokenCredentialInput : SourceCredentialInput
     {
         RequireName(Organization, 50, "The Azure DevOps organization is required.");
         RequireToken(Token, "An Azure DevOps token is required.");
+    }
+}
+
+/// <summary>A Gerrit access token (or HTTP password) and the account name it belongs to, which REST and Git use as the username.</summary>
+[MessagePackObject]
+public sealed record GerritTokenCredentialInput : SourceCredentialInput
+{
+    [IgnoreMember, JsonIgnore] public override SourceCredentialKind Kind => SourceCredentialKind.GerritToken;
+    [Key(0)] public required string Username { get; init; }
+    [Key(1)] public required string Token { get; init; }
+    public override string ToString() => "GerritTokenCredentialInput { [redacted] }";
+    public override void Validate()
+    {
+        RequireName(Username, 256, "The Gerrit account name is required.");
+        RequireToken(Token, "A Gerrit token is required.");
     }
 }
 

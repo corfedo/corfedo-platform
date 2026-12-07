@@ -20,7 +20,7 @@ public sealed class ForgeAdapters : IComponent
             services.AddTransient<GitHubForgeClient>();
             services.AddTransient<IForgeAdapter, GitHubAppAdapter>().AddTransient<IForgeAdapter, GitHubTokenAdapter>()
                 .AddTransient<IForgeAdapter, GitLabTokenAdapter>().AddTransient<IForgeAdapter, GiteaTokenAdapter>()
-                .AddTransient<IForgeAdapter, BitbucketCloudTokenAdapter>().AddTransient<IForgeAdapter, AzureDevOpsTokenAdapter>()
+                .AddTransient<IForgeAdapter, BitbucketCloudTokenAdapter>().AddTransient<IForgeAdapter, AzureDevOpsTokenAdapter>().AddTransient<IForgeAdapter, GerritTokenAdapter>()
                 .AddTransient<Forge.ForgeAdapters>();
             // GitHub closes idle HTTP/1.1 connections after about 30 seconds without a Keep-Alive hint, and a request racing that close
             // fails without a retry when it has a body (installation tokens). Idle connections are scavenged every quarter of the idle

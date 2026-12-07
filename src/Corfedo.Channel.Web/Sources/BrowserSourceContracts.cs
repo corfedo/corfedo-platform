@@ -6,10 +6,10 @@ namespace Corfedo.Channel.Web;
 // forge numeric identifiers are decimal strings.
 
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserForgeProvider>))]
-public enum BrowserForgeProvider { GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit }
+public enum BrowserForgeProvider { GitHub, GitLab, BitbucketCloud, Gitea, Forgejo, AzureDevOps, GenericGit, Gerrit }
 /// <summary>How a connection authenticates to its forge. Each kind has its own credential object in <see cref="BrowserForgeCredential"/>.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserForgeCredentialKind>))]
-public enum BrowserForgeCredentialKind { GitHubApp, GitHubToken, GitLabToken, GiteaToken, BitbucketCloudToken, AzureDevOpsToken }
+public enum BrowserForgeCredentialKind { GitHubApp, GitHubToken, GitLabToken, GiteaToken, BitbucketCloudToken, AzureDevOpsToken, GerritToken }
 /// <summary>Classified failure of a forge call.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserForgeErrorCategory>))]
 public enum BrowserForgeErrorCategory { CredentialRejected, CredentialExpired, InsufficientAccess, NotFound, RateLimited, Unreachable, InvalidResponse }
@@ -50,6 +50,13 @@ public sealed record BrowserAzureDevOpsTokenCredential
     public required string Organization { get; init; }
     public required string Token { get; init; }
 }
+/// <summary>A Gerrit access token or HTTP password and the account name it belongs to.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record BrowserGerritTokenCredential
+{
+    public required string Username { get; init; }
+    public required string Token { get; init; }
+}
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record BrowserGitHubAppCredential
 {
@@ -67,6 +74,7 @@ public sealed record BrowserForgeCredential
     public BrowserGiteaTokenCredential? GiteaToken { get; init; }
     public BrowserBitbucketCloudTokenCredential? BitbucketCloudToken { get; init; }
     public BrowserAzureDevOpsTokenCredential? AzureDevOpsToken { get; init; }
+    public BrowserGerritTokenCredential? GerritToken { get; init; }
 }
 /// <summary>
 /// Creates a connection (expected revision "0", credential required) or changes one (credential omitted keeps the current one).

@@ -25,7 +25,7 @@ public sealed class CatalogConfiguration : IEntityTypeConfiguration<Repository>,
     {
         b.ToTable("repositories", "catalog", t =>
         {
-            t.HasCheckConstraint("repository_identity", "\"RepositoryId\" > 0 AND \"Provider\" BETWEEN 0 AND 6 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND octet_length(\"ExternalRepositoryId\") BETWEEN 1 AND 256");
+            t.HasCheckConstraint("repository_identity", "\"RepositoryId\" > 0 AND \"Provider\" BETWEEN 0 AND 7 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND octet_length(\"ExternalRepositoryId\") BETWEEN 1 AND 256");
             t.HasCheckConstraint("repository_global_id", "\"ExternalGlobalId\" IS NULL OR octet_length(\"ExternalGlobalId\") BETWEEN 1 AND 256");
             t.HasCheckConstraint("repository_state", "\"Lifecycle\" BETWEEN 0 AND 2 AND \"Visibility\" BETWEEN 0 AND 1 AND \"DesiredGeneration\" >= 0 AND \"Revision\" > 0");
             t.HasCheckConstraint("repository_change_check", "(\"LastSeenCommit\" IS NULL OR \"LastSeenCommit\" ~ '^([0-9a-f]{40}|[0-9a-f]{64})$')"
@@ -49,7 +49,7 @@ public sealed class CatalogConfiguration : IEntityTypeConfiguration<Repository>,
     {
         b.ToTable("forge_connections", "catalog", t =>
         {
-            t.HasCheckConstraint("forge_connection_state", "\"Provider\" BETWEEN 0 AND 6 AND \"Revision\" > 0 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND \"CredentialKind\" BETWEEN 0 AND 5");
+            t.HasCheckConstraint("forge_connection_state", "\"Provider\" BETWEEN 0 AND 7 AND \"Revision\" > 0 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND \"CredentialKind\" BETWEEN 0 AND 6");
             t.HasCheckConstraint("forge_connection_error", "\"LastErrorCategory\" IS NULL OR (\"LastErrorCategory\" BETWEEN 0 AND 6 AND \"LastErrorAt\" IS NOT NULL)");
             t.HasCheckConstraint("forge_connection_sync", "octet_length(\"BudgetScope\") BETWEEN 1 AND 600"
                 + " AND (\"ChangeCheckMinutes\" IS NULL OR \"ChangeCheckMinutes\" IN (15, 60, 360, 1440))"

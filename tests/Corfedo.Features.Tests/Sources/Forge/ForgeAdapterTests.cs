@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace Corfedo.Features.Tests.Sources.Forge;
 
 // Contract tests against provider responses recorded from public, unauthenticated endpoints (Recorded/): api.github.com,
-// gitlab.com, codeberg.org (Forgejo), api.bitbucket.org and a public Azure DevOps project.
+// gitlab.com, codeberg.org (Forgejo), api.bitbucket.org, a public Azure DevOps project and review.opendev.org (Gerrit).
 [Trait("Category", "Integration")]
 public sealed class ForgeAdapterTests
 {
@@ -298,6 +298,85 @@ public sealed class ForgeAdapterTests
     }
 
     [Fact]
+    public async Task Gerrit_lists_code_projects_by_name_prefix_and_resolves_branches_tags_and_commits_by_project_name()
+    {
+        const string project = "/a/projects/opendev%2Fbindep";
+        await using var forge = await Forge.StartAsync(target => target switch
+        {
+            "/a/projects/?d&type=CODE&n=100&S=0&p=opendev%2F" => Recorded("gerrit-projects.json"),
+            project => Recorded("gerrit-project.json"),
+            project + "/HEAD" => Recorded("gerrit-head.json"),
+            project + "/branches/refs%2Fheads%2Fmaster" => Recorded("gerrit-branch.json"),
+            project + "/tags/refs%2Ftags%2F0.0.1" => Recorded("gerrit-tag.json"),
+            project + "/commits/9a97635911ca700790518f59620c55a4939901bd" => Recorded("gerrit-commit.json"),
+            "/a/accounts/self" => new(200, ")]}'\n" + """{"_account_id":1000096,"name":"Robot","username":"robot"}"""),
+            _ => null
+        });
+        var adapter = new GerritTokenAdapter(forge.Http, forge.Origins("/a/"));
+        var credential = new GerritTokenCredential { Username = "robot", Token = "gerrit-secret" };
+        const string origin = "https://review.opendev.org";
+        var page = await adapter.DiscoverAsync(origin, credential, "opendev", null, TestContext.Current.CancellationToken);
+        Assert.Equal(["opendev/afsmon", "opendev/ansible-role-cloud-launcher"], page.Repositories.Select(x => x.Name));
+        Assert.Equal(("opendev/afsmon", "https://review.opendev.org/a/opendev/afsmon", RepositoryVisibility.Private, false),
+            (page.Repositories[0].ExternalRepositoryId, page.Repositories[0].CloneUrl, page.Repositories[0].Visibility, page.Repositories[0].Archived));
+        Assert.Equal("2", page.NextCursor);
+        Assert.Equal("Basic " + Convert.ToBase64String("robot:gerrit-secret"u8.ToArray()), forge.Authorization);
+        var key = new ForgeRepositoryKey { ExternalRepositoryId = "opendev/bindep", Name = "opendev/bindep" };
+        Assert.Equal("9a97635911ca700790518f59620c55a4939901bd", (await adapter.ResolveRevisionAsync(origin, credential, key, "HEAD", TestContext.Current.CancellationToken)).Commit);
+        // An annotated tag resolves to the commit it points at, not to the tag object.
+        Assert.Equal("decf073166b7a4c547f41683d632fadc429af5ff", (await adapter.ResolveRevisionAsync(origin, credential, key, "refs/tags/0.0.1", TestContext.Current.CancellationToken)).Commit);
+        Assert.Equal("9a97635911ca700790518f59620c55a4939901bd", (await adapter.ResolveRevisionAsync(origin, credential, key,
+            "9a97635911ca700790518f59620c55a4939901bd", TestContext.Current.CancellationToken)).Commit);
+        var access = await adapter.IssueCloneAccessAsync(origin, credential, key, TestContext.Current.CancellationToken);
+        Assert.Equal(("robot", "gerrit-secret", "https://review.opendev.org/a/opendev/bindep"), (access.Credential!.Username, access.Credential.Password, access.Repository.CloneUrl));
+        Assert.Equal("https://review.opendev.org gerrit-account:1000096", (await adapter.TestAsync(origin, credential, TestContext.Current.CancellationToken)).BudgetScope);
+    }
+
+    // Read-only projects are archived and hidden ones disabled; a default branch that does not exist is NotFound unless the project has
+    // no branch at all, a body without the JSON prefix (a sign-in page) is not a Gerrit answer, and discovery pages by window.
+    [Fact]
+    public async Task Gerrit_maps_project_states_tells_a_missing_default_branch_from_an_empty_project_and_pages_past_empty_windows()
+    {
+        static string Project(string name, string state) => $$"""
+            )]}'
+            {"id":"{{Uri.EscapeDataString(name)}}","name":"{{name}}","parent":"All-Projects","state":"{{state}}"}
+            """;
+        await using var forge = await Forge.StartAsync(target => target switch
+        {
+            "/a/projects/frozen" => new(200, Project("frozen", "READ_ONLY")),
+            "/a/projects/hidden" => new(200, Project("hidden", "HIDDEN")),
+            "/a/projects/empty" => new(200, Project("empty", "ACTIVE")),
+            "/a/projects/moved" => new(200, Project("moved", "ACTIVE")),
+            "/a/projects/empty/HEAD" or "/a/projects/moved/HEAD" => new(200, ")]}'\n\"refs/heads/master\""),
+            "/a/projects/empty/branches/refs%2Fheads%2Fmaster" or "/a/projects/moved/branches/refs%2Fheads%2Fmaster" => new(404, "Not found: master"),
+            "/a/projects/empty/branches/?n=3" => new(200, ")]}'\n" + """[{"ref":"HEAD","revision":"master"},{"ref":"refs/meta/config","revision":"1111111111111111111111111111111111111111"}]"""),
+            "/a/projects/moved/branches/?n=3" => new(200, ")]}'\n" + """[{"ref":"HEAD","revision":"master"},{"ref":"refs/heads/main","revision":"2222222222222222222222222222222222222222"}]"""),
+            "/a/accounts/self" => new(200, """<html>Sign in</html>"""),
+            "/a/projects/?d&type=CODE&n=100&S=0" or "/a/projects/?d&type=CODE&n=100&S=100" or "/a/projects/?n=1&S=200" => new(200, ")]}'\n{}"),
+            "/a/projects/?n=1&S=100" => new(200, ")]}'\n" + """{"All-Users":{"id":"All-Users","state":"ACTIVE"}}"""),
+            _ => null
+        });
+        IForgeAdapter adapter = new GerritTokenAdapter(forge.Http, forge.Origins("/a/"));
+        var credential = new GerritTokenCredential { Username = "robot", Token = "gerrit-secret" };
+        const string origin = "https://gerrit.example.com";
+        ForgeRepositoryKey Key(string name) => new() { ExternalRepositoryId = name, Name = name };
+        var looked = await adapter.LookupAsync(origin, credential, ["frozen", "hidden"], () => true, TestContext.Current.CancellationToken);
+        Assert.Equal([(true, false), (false, true)], looked.Select(x => (x.Repository!.Archived, x.Repository.Disabled)));
+        Assert.True(ForgeHttp.IsRepositoryDisabled(await Assert.ThrowsAsync<OperationFailure>(() =>
+            adapter.ResolveRevisionAsync(origin, credential, Key("hidden"), "HEAD", TestContext.Current.CancellationToken))));
+        var results = await adapter.ResolveRevisionsAsync(origin, credential, [new() { Repository = Key("empty"), Reference = "HEAD" },
+            new() { Repository = Key("moved"), Reference = "HEAD" }], RevisionResolution.Rest, () => true, TestContext.Current.CancellationToken);
+        Assert.Equal([(true, (ForgeErrorCategory?)null), (false, ForgeErrorCategory.NotFound)], results.Select(x => (x.Empty, x.Failure)));
+        Assert.Equal(ForgeErrorCategory.InvalidResponse, (await Assert.ThrowsAsync<ForgeFailure>(() =>
+            adapter.TestAsync(origin, credential, TestContext.Current.CancellationToken))).Category);
+        // A window of only permission projects lists nothing; the listing continues while any project follows it.
+        var first = await adapter.DiscoverAsync(origin, credential, null, null, TestContext.Current.CancellationToken);
+        Assert.Equal((0, "2"), (first.Repositories.Count, first.NextCursor));
+        var last = await adapter.DiscoverAsync(origin, credential, null, "2", TestContext.Current.CancellationToken);
+        Assert.Equal((0, (string?)null), (last.Repositories.Count, last.NextCursor));
+    }
+
+    [Fact]
     public async Task Bitbucket_strips_clone_userinfo_and_resolves_the_main_branch_of_a_repository_addressed_by_uuid()
     {
         var listing = JsonNode.Parse(File.ReadAllText(RecordedPath("bitbucket-repositories.json")))!;
@@ -470,7 +549,8 @@ public sealed class ForgeAdapterTests
     }
 
     // A repository without commits is empty for any reference on every forge, by the provider's own signal: GitHub's 409 Conflict,
-    // GitLab's empty_repo, Gitea's empty, and no main or default branch on Bitbucket and Azure DevOps. A batch reports it as empty.
+    // GitLab's empty_repo, Gitea's empty, no main or default branch on Bitbucket and Azure DevOps, and no branch on Gerrit. A batch reports it
+    // as empty.
     [Fact]
     public async Task Repositories_without_commits_are_empty_for_any_reference_on_every_forge()
     {
@@ -491,6 +571,10 @@ public sealed class ForgeAdapterTests
             "/api/v1/repositories/73144" => new(200, gitea.ToJsonString()),
             "/2.0/repositories/%7B%7D/%7B3d76c1e2-d4bb-4baf-a957-ad7ba71f88c2%7D" => new(200, bitbucket.ToJsonString()),
             "/dnceng-public/_apis/git/repositories/" + azureId + "?api-version=7.1" => new(200, azure.ToJsonString()),
+            "/a/projects/opendev%2Fbindep" => Recorded("gerrit-project.json"),
+            "/a/projects/opendev%2Fbindep/HEAD" => Recorded("gerrit-head.json"),
+            "/a/projects/opendev%2Fbindep/branches/refs%2Fheads%2Fmaster" or "/a/projects/opendev%2Fbindep/branches/refs%2Fheads%2Fmain" => new(404, "Not found"),
+            "/a/projects/opendev%2Fbindep/branches/?n=3" => new(200, ")]}'\n" + """[{"ref":"HEAD","revision":"master"}]"""),
             _ => null
         });
         (IForgeAdapter Adapter, ForgeCredential Credential, string Origin, ForgeRepositoryKey Key)[] forges =
@@ -505,6 +589,8 @@ public sealed class ForgeAdapterTests
                 "https://bitbucket.org", new() { ExternalRepositoryId = "{3d76c1e2-d4bb-4baf-a957-ad7ba71f88c2}", Name = "atlassian/atlassian-event" }),
             (new AzureDevOpsTokenAdapter(forge.Http, forge.Origins("/")), new AzureDevOpsTokenCredential { Organization = "dnceng-public", Token = "azure" },
                 "https://dev.azure.com", new() { ExternalRepositoryId = azureId, Name = "dnceng-public/public/dotnet-public-wiki" }),
+            (new GerritTokenAdapter(forge.Http, forge.Origins("/a/")), new GerritTokenCredential { Username = "robot", Token = "gerrit" },
+                "https://review.opendev.org", new() { ExternalRepositoryId = "opendev/bindep", Name = "opendev/bindep" }),
         ];
         foreach (var (adapter, credential, origin, key) in forges)
         {
@@ -533,6 +619,7 @@ public sealed class ForgeAdapterTests
             "/api/v1/repositories/73144" => new(404, """{"message":"not found"}"""),
             "/2.0/repositories/%7B%7D/%7B3d76c1e2-d4bb-4baf-a957-ad7ba71f88c2%7D" => new(404, """{"type":"error"}"""),
             "/dnceng-public/_apis/git/repositories/" + azureId + "?api-version=7.1" => new(404, """{"message":"TF401019"}"""),
+            "/a/projects/opendev%2Fbindep" => new(404, "Not found: opendev/bindep"),
             _ => null
         });
         (IForgeAdapter Adapter, ForgeCredential Credential, string Origin, ForgeRepositoryKey Key)[] forges =
@@ -547,6 +634,8 @@ public sealed class ForgeAdapterTests
                 "https://bitbucket.org", new() { ExternalRepositoryId = "{3d76c1e2-d4bb-4baf-a957-ad7ba71f88c2}", Name = "atlassian/atlassian-event" }),
             (new AzureDevOpsTokenAdapter(forge.Http, forge.Origins("/")), new AzureDevOpsTokenCredential { Organization = "dnceng-public", Token = "azure" },
                 "https://dev.azure.com", new() { ExternalRepositoryId = azureId, Name = "dnceng-public/public/dotnet-public-wiki" }),
+            (new GerritTokenAdapter(forge.Http, forge.Origins("/a/")), new GerritTokenCredential { Username = "robot", Token = "gerrit" },
+                "https://review.opendev.org", new() { ExternalRepositoryId = "opendev/bindep", Name = "opendev/bindep" }),
         ];
         foreach (var (adapter, credential, origin, key) in forges)
         {
@@ -616,6 +705,18 @@ public sealed class ForgeAdapterTests
         Assert.Equal(ForgeErrorCategory.InvalidResponse, Assert.Throws<ForgeFailure>(() => ForgeHttp.Name(name, 2, 2)).Category);
     }
 
+    // One-segment names (a Gerrit project named "go") are as short as one character.
+    [Theory]
+    [InlineData("g", 1, true)]
+    [InlineData("", 1, false)]
+    [InlineData("a/b", 2, true)]
+    [InlineData("a/", 2, false)]
+    public void Repository_names_are_bounded_by_their_segments(string name, int segments, bool accepted)
+    {
+        if (accepted) { Assert.Equal(name, ForgeHttp.Name(name, segments, segments)); return; }
+        Assert.Equal(ForgeErrorCategory.InvalidResponse, Assert.Throws<ForgeFailure>(() => ForgeHttp.Name(name, segments, segments)).Category);
+    }
+
     [Theory]
     [InlineData("GitHubToken", "https://github.com", "octocat/Hello-World", "octocat/Hello-World")]
     [InlineData("GitHubToken", "https://github.com", " github.com/octocat/Hello-World.git/ ", "octocat/Hello-World")]
@@ -631,6 +732,13 @@ public sealed class ForgeAdapterTests
     [InlineData("AzureDevOpsToken", "https://dev.azure.com", "org/project/_git", null)]
     [InlineData("BitbucketCloudToken", "https://bitbucket.org", "bitbucket.org/workspace/repo", "workspace/repo")]
     [InlineData("BitbucketCloudToken", "https://bitbucket.org", "workspace/repo/extra", null)]
+    [InlineData("GerritToken", "https://gerrit.example", "go", "go")]
+    [InlineData("GerritToken", "https://gerrit.example", "platform/frameworks/base", "platform/frameworks/base")]
+    [InlineData("GerritToken", "https://gerrit.example", "a/tools", "a/tools")]
+    [InlineData("GerritToken", "https://gerrit.example", "https://gerrit.example/a/platform/frameworks/base", "platform/frameworks/base")]
+    [InlineData("GerritToken", "https://gerrit.example", "https://gerrit.example/platform/build.git", "platform/build")]
+    [InlineData("GerritToken", "https://gerrit.example", "gerrit.example/platform/build", "platform/build")]
+    [InlineData("GerritToken", "https://gerrit.example", "https://other.example/platform/build", null)]
     public void Pasted_references_are_full_names_on_the_connection_origin(string kind, string origin, string text, string? expected)
     {
         var http = new ForgeHttp(new HttpClient(), new());
@@ -640,6 +748,7 @@ public sealed class ForgeAdapterTests
             ForgeCredentialKind.GitHubToken => new GitHubTokenAdapter(new GitHubForgeClient(http, origins, TimeProvider.System)),
             ForgeCredentialKind.GitLabToken => new GitLabTokenAdapter(http, origins, TimeProvider.System),
             ForgeCredentialKind.AzureDevOpsToken => new AzureDevOpsTokenAdapter(http, origins),
+            ForgeCredentialKind.GerritToken => new GerritTokenAdapter(http, origins),
             _ => new BitbucketCloudTokenAdapter(http, origins)
         };
         if (expected is null) { Assert.Equal(FailureCode.InvalidArgument, Assert.Throws<OperationFailure>(() => adapter.ParseReference(origin, text)).Code); return; }

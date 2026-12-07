@@ -139,6 +139,7 @@ public static class SourceValues
         GiteaTokenCredentialInput token => Checked(new GiteaTokenCredential { Username = token.Username, Token = token.Token }, x => x.Validate()),
         BitbucketCloudTokenCredentialInput token => Checked(new BitbucketCloudTokenCredential { Workspace = token.Workspace, Token = token.Token }, x => x.Validate()),
         AzureDevOpsTokenCredentialInput token => Checked(new AzureDevOpsTokenCredential { Organization = token.Organization, Token = token.Token }, x => x.Validate()),
+        GerritTokenCredentialInput token => Checked(new GerritTokenCredential { Username = token.Username, Token = token.Token }, x => x.Validate()),
         _ => throw new OperationFailure(FailureCode.InvalidArgument, "This credential kind is not supported.")
     };
 

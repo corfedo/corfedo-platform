@@ -417,14 +417,17 @@ public static class ForgeCredentialKinds
         ForgeCredentialKind.GiteaToken => [ForgeProvider.Gitea, ForgeProvider.Forgejo],
         ForgeCredentialKind.BitbucketCloudToken => [ForgeProvider.BitbucketCloud],
         ForgeCredentialKind.AzureDevOpsToken => [ForgeProvider.AzureDevOps],
+        ForgeCredentialKind.GerritToken => [ForgeProvider.Gerrit],
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    /// <summary>The number of path segments an owner selector may have: GitLab nests groups, Azure DevOps names organization/project.</summary>
+    /// <summary>The number of path segments an owner selector may have: GitLab nests groups, Azure DevOps names organization/project and
+    /// a Gerrit owner is a project name prefix of any depth that the 256-character owner bound allows.</summary>
     public static int OwnerSegments(ForgeCredentialKind kind) => kind switch
     {
         ForgeCredentialKind.GitLabToken => 20,
         ForgeCredentialKind.AzureDevOpsToken => 2,
+        ForgeCredentialKind.GerritToken => 128,
         _ => 1
     };
 
@@ -437,6 +440,7 @@ public static class ForgeCredentialKinds
         ForgeCredentialKind.GiteaToken => "forge.gitea-token",
         ForgeCredentialKind.BitbucketCloudToken => "forge.bitbucket-cloud-token",
         ForgeCredentialKind.AzureDevOpsToken => "forge.azure-devops-token",
+        ForgeCredentialKind.GerritToken => "forge.gerrit-token",
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

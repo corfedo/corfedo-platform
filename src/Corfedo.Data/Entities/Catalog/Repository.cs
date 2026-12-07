@@ -1,8 +1,8 @@
 namespace Corfedo.Data.Entities.Catalog;
 
-public enum ForgeProvider { GitHub = 0, GitLab = 1, BitbucketCloud = 2, Gitea = 3, Forgejo = 4, AzureDevOps = 5, GenericGit = 6 }
+public enum ForgeProvider { GitHub = 0, GitLab = 1, BitbucketCloud = 2, Gitea = 3, Forgejo = 4, AzureDevOps = 5, GenericGit = 6, Gerrit = 7 }
 /// <summary>How a connection authenticates to its forge; the adapter registry maps each kind to its providers and secret purpose.</summary>
-public enum ForgeCredentialKind { GitHubApp = 0, GitHubToken = 1, GitLabToken = 2, GiteaToken = 3, BitbucketCloudToken = 4, AzureDevOpsToken = 5 }
+public enum ForgeCredentialKind { GitHubApp = 0, GitHubToken = 1, GitLabToken = 2, GiteaToken = 3, BitbucketCloudToken = 4, AzureDevOpsToken = 5, GerritToken = 6 }
 /// <summary>Classified outcome of a failed forge call; provider response bodies are never stored.</summary>
 public enum ForgeErrorCategory { CredentialRejected = 0, CredentialExpired = 1, InsufficientAccess = 2, NotFound = 3, RateLimited = 4, Unreachable = 5, InvalidResponse = 6 }
 public enum RepositoryLifecycle { Active, Deleting, Deleted }

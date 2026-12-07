@@ -46,6 +46,7 @@ describe('credentials', () => {
       expect(missingField(info.kind, values)).toBeUndefined();
     }
     expect(credential('GiteaToken', { username: ' alice ', token: ' t0k ' })).toEqual({ giteaToken: { username: 'alice', token: 't0k' } });
+    expect(credential('GerritToken', { username: ' robot ', token: ' a/b+c ' })).toEqual({ gerritToken: { username: 'robot', token: 'a/b+c' } });
     expect(credential('GitHubApp', { appId: '1', installationId: '2', privateKeyPem: 'KEY\n' }).gitHubApp?.privateKeyPem).toBe('KEY\n');
     expect(missingField('AzureDevOpsToken', { organization: 'acme', token: '  ' })?.name).toBe('token');
   });
@@ -80,7 +81,9 @@ describe('setup options', () => {
     ]);
   });
 
-  it('wait for the server URL of Gitea and Forgejo, the workspace of Bitbucket and the organization of Azure DevOps', () => {
+  it('wait for the server URL of Gitea, Forgejo and Gerrit, the workspace of Bitbucket and the organization of Azure DevOps', () => {
+    expect(links('gerrit')).toEqual([]);
+    expect(links('gerrit', { origin: 'https://gerrit.example.com/' })).toEqual(['https://gerrit.example.com/settings/#HTTPCredentials']);
     for (const id of ['gitea', 'forgejo'] as const) {
       expect(links(id)).toEqual([]);
       expect(instructions(option(id), values)[0].missing).toBe('Enter the server URL to get links to its settings pages.');
@@ -105,6 +108,7 @@ describe('origins', () => {
       ['GiteaToken', 'required'],
       ['BitbucketCloudToken', 'saas'],
       ['AzureDevOpsToken', 'saas'],
+      ['GerritToken', 'required'],
     ]);
     expect(kindInfo('GitLabToken').origin).toMatchObject({ cloud: 'https://gitlab.com', selfHosted: 'GitLab self-managed' });
   });

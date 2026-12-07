@@ -2597,7 +2597,7 @@ namespace Corfedo.Data.Migrations
                         {
                             t.HasCheckConstraint("forge_connection_error", "\"LastErrorCategory\" IS NULL OR (\"LastErrorCategory\" BETWEEN 0 AND 6 AND \"LastErrorAt\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("forge_connection_state", "\"Provider\" BETWEEN 0 AND 6 AND \"Revision\" > 0 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND \"CredentialKind\" BETWEEN 0 AND 5");
+                            t.HasCheckConstraint("forge_connection_state", "\"Provider\" BETWEEN 0 AND 7 AND \"Revision\" > 0 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND \"CredentialKind\" BETWEEN 0 AND 6");
 
                             t.HasCheckConstraint("forge_connection_sync", "octet_length(\"BudgetScope\") BETWEEN 1 AND 600 AND (\"ChangeCheckMinutes\" IS NULL OR \"ChangeCheckMinutes\" IN (15, 60, 360, 1440)) AND (\"DiscoveryMinutes\" IS NULL OR \"DiscoveryMinutes\" IN (60, 360, 1440)) AND (\"LastSyncSlice\" IS NULL OR \"LastSyncSlice\" BETWEEN 0 AND 1) AND (\"LastSyncTrigger\" IS NULL OR \"LastSyncTrigger\" BETWEEN 0 AND 1) AND (\"RevisionResolution\" IS NULL OR \"RevisionResolution\" BETWEEN 0 AND 1)");
                         });
@@ -2734,7 +2734,7 @@ namespace Corfedo.Data.Migrations
 
                             t.HasCheckConstraint("repository_global_id", "\"ExternalGlobalId\" IS NULL OR octet_length(\"ExternalGlobalId\") BETWEEN 1 AND 256");
 
-                            t.HasCheckConstraint("repository_identity", "\"RepositoryId\" > 0 AND \"Provider\" BETWEEN 0 AND 6 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND octet_length(\"ExternalRepositoryId\") BETWEEN 1 AND 256");
+                            t.HasCheckConstraint("repository_identity", "\"RepositoryId\" > 0 AND \"Provider\" BETWEEN 0 AND 7 AND octet_length(\"ForgeOrigin\") BETWEEN 1 AND 512 AND octet_length(\"ExternalRepositoryId\") BETWEEN 1 AND 256");
 
                             t.HasCheckConstraint("repository_state", "\"Lifecycle\" BETWEEN 0 AND 2 AND \"Visibility\" BETWEEN 0 AND 1 AND \"DesiredGeneration\" >= 0 AND \"Revision\" > 0");
                         });
