@@ -1,11 +1,11 @@
 <Project>
   <PropertyGroup>
     <!-- The platform's version: assemblies carry it, and a release tag must be v<Version>. -->
-    <Version>0.0.4</Version>
+    <Version>0.0.5</Version>
     <!-- Releases this release runs beside in a rolling update, separated by semicolons. The newest is the baseline that
          contracts/previous-release.txt holds and the contract check compares with. An empty list means an update to this release
          stops the running release first. -->
-    <CorfedoRunsBeside></CorfedoRunsBeside>
+    <CorfedoRunsBeside>0.0.4</CorfedoRunsBeside>
     <TargetFramework>net10.0</TargetFramework>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
     <Nullable>enable</Nullable>
