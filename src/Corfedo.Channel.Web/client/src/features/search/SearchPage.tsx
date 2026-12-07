@@ -7,6 +7,7 @@ import { useSecurityScope } from '../../app/context';
 import { useAskCorfedo } from '../../components/corfedo/AskCorfedo';
 import { fileReference, type ContextReference } from '../../components/corfedo/Context';
 import { PreviewHost, usePreview } from '../../components/corfedo/PreviewHost';
+import { ResizeHandle, usePanelWidth } from '../../components/corfedo/ResizeHandle';
 import { Brand, Failure } from '../../components/Primitives';
 import { tenantQuery } from '../access/queries';
 import { summaryQuery } from '../repositories/data/queries';
@@ -61,6 +62,9 @@ import { repositoryParam } from '../repositories/address';
 const askLimit = 20;
 /** Symbols offers "Look up one word instead" below this many results. */
 const fewSymbols = 5;
+const facetBounds = { initial: 264, min: 208, max: 480 };
+// The scroll column's width the results keep beside the facet column: its padding, the column gap and 648 px of results.
+const resultsMinWidth = 728;
 const editable = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], .cm-editor');
 
@@ -306,6 +310,9 @@ export function SearchPage() {
   const [facetColumn, facetsContinue] = useScrollsFurther();
   const xl = width >= 1024;
   const large = width >= 976;
+  const facetPanel = usePanelWidth('search-filters', facetBounds);
+  const facetMax = Math.max(facetBounds.min, Math.min(facetBounds.max, width - resultsMinWidth));
+  const facetWidth = Math.min(facetPanel.width, facetMax);
   const tablet = width >= 720;
   const notice = q && !syntax ? pageNotice(page, restarted === requestKey && !params.page, () => void results.refetch()) : undefined;
   const coverage = useMemo(() => (page ? coverageItems(page, tokens, counts) : []), [page, tokens, counts]);
@@ -443,34 +450,30 @@ export function SearchPage() {
           ) : results.isError ? (
             <Failure error={results.error} retry={() => void results.refetch()} />
           ) : (
-            // From 1280 px the facet column widens when repositories are named owner/name.
-            <div
-              className={cn(
-                'grid gap-x-8',
-                large &&
-                  (!xl
-                    ? 'grid-cols-[15.5rem_minmax(0,1fr)]'
-                    : qualified
-                      ? 'grid-cols-[20rem_minmax(0,1fr)]'
-                      : 'grid-cols-[16.5rem_minmax(0,1fr)]'),
-              )}
-            >
+            // The facet column keeps the width the user gives it, whatever the results name.
+            <div className="grid gap-x-8" style={large ? { gridTemplateColumns: `${facetWidth}px minmax(0,1fr)` } : undefined}>
               {/* The column fades out at the bottom while it scrolls further, so a cut-off list reads as one that continues. */}
               {large && (
-                <aside
-                  ref={facetColumn}
-                  style={facetFrame}
-                  aria-busy={stale || firstLoad || counting}
-                  className={cn(
-                    'sticky self-start overflow-y-auto pt-3 pb-3 scrollbar-thin',
-                    facetsContinue && 'mask-b-from-[calc(100%-3rem)]',
-                  )}
-                >
-                  {firstLoad ? (
-                    <FacetSkeleton />
-                  ) : (
-                    <div className={cn('transition-opacity duration-150', stale && 'opacity-60')}>{facets}</div>
-                  )}
+                <aside style={facetFrame} aria-busy={stale || firstLoad || counting} className="sticky flex flex-col self-start">
+                  <div
+                    ref={facetColumn}
+                    className={cn('min-h-0 overflow-y-auto pt-3 pb-3 scrollbar-thin', facetsContinue && 'mask-b-from-[calc(100%-3rem)]')}
+                  >
+                    {firstLoad ? (
+                      <FacetSkeleton />
+                    ) : (
+                      <div className={cn('transition-opacity duration-150', stale && 'opacity-60')}>{facets}</div>
+                    )}
+                  </div>
+                  <ResizeHandle
+                    label="Resize filters"
+                    edge="end"
+                    width={facetWidth}
+                    bounds={{ ...facetBounds, max: facetMax }}
+                    onResize={facetPanel.setWidth}
+                    onReset={facetPanel.reset}
+                    className="-right-5.5"
+                  />
                 </aside>
               )}
               <div className="grid min-w-0 content-start gap-3 pb-12">
