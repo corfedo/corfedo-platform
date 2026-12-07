@@ -13,23 +13,60 @@ public sealed record SearchExecutionPlan
     public IReadOnlyList<SearchExecutionGroup> Groups => Work.Select(x => x.Group).ToArray();
     // The repositories without a build or without a node serving it; they have no group.
     public required IReadOnlyList<long> UnavailableRepositories { get; init; }
+    // The rounds mode of the plan's work (SearchGroupWork.RoundsMode); false for a plan without work. Planning decides it once and
+    // stamps the same value on every work item: true when the strategy ranks modules, the plan has a group and every replica eligible
+    // for the read's groups serves the module ranking rounds. Every call and failover of the request keeps it. The mode alone does not
+    // run the rounds (RunsRankingRounds).
+    public bool RoundsMode => Work.Count > 0 && Work[0].RoundsMode;
+    // Whether the search runs the module ranking rounds before its search round: a request in the rounds mode over several groups whose
+    // strategy needs one module ranking across them. Otherwise it searches its groups in one wave.
+    public bool RunsRankingRounds => RoundsMode && Work.Count > 1 && Strategy.NeedsModuleRanking;
 
     // Records every group's engine attempts; used only when the caller asked for diagnostics and may see them.
     public SearchExecutionPlan WithDiagnostics() => this with { Work = [.. Work.Select(x => x with { Diagnostics = true })] };
 }
 
-/// <summary>One group's planned work: the nodes frozen at planning that may execute it and the strategy's prepared request.</summary>
+/// <summary>
+/// One group's planned work: the nodes frozen at planning that may execute it and the strategy's prepared request. Planning constructs
+/// it with the group, the request and the rounds mode, which stay fixed, and the group's replicas in the planned read; only whether it
+/// records diagnostics can change.
+/// </summary>
 public sealed record SearchGroupWork
 {
-    public required SearchExecutionGroup Group { get; init; }
-    public required IReadOnlySet<string> Nodes { get; init; }
-    public required PreparedSearchRequest Request { get; init; }
+    // The read the plan was created from and the group's replicas in it, computed once at construction.
+    private readonly (PreparedCodeRead Read, IReadOnlyList<EngineReadNode> Replicas) _planned;
+
+    // The work of the group in the read the plan is created from, given the group's eligible replicas in that read: they are its nodes.
+    internal SearchGroupWork(SearchExecutionGroup group, PreparedSearchRequest request, bool roundsMode, PreparedCodeRead read,
+        IReadOnlyList<EngineReadNode> eligible)
+    {
+        Group = group;
+        Request = request;
+        RoundsMode = roundsMode;
+        Nodes = eligible.Select(x => x.NodeId).ToHashSet(StringComparer.Ordinal);
+        _planned = (read, Qualified(eligible));
+    }
+
+    public SearchExecutionGroup Group { get; }
+    public IReadOnlySet<string> Nodes { get; }
+    public PreparedSearchRequest Request { get; }
     // Records the group's engine attempts.
     public bool Diagnostics { get; init; }
+    // The request's rounds mode, the same on every work item of the plan (SearchExecutionPlan.RoundsMode). In it the group's requests
+    // are scoped to the group, and a replica that does not serve the rounds is not eligible, on the first attempt and on every refreshed
+    // route, so no call of the request reaches a node that would ignore a supplied ranking.
+    public bool RoundsMode { get; }
+    // The prepared request of the module ranking rounds; only a request in the rounds mode has one.
+    internal PreparedRankingRequest Ranking => RoundsMode && Request is PreparedRankingRequest ranking ? ranking
+        : throw new InvalidOperationException("The group's request is not in the rounds mode.");
 
-    // The planned nodes the current read still qualifies for the group's exact pins.
-    public IReadOnlyList<EngineReadNode> Replicas(PreparedCodeRead current) =>
-        Array.AsReadOnly(Group.EligibleReplicas(current).Where(x => Nodes.Contains(x.NodeId)).ToArray());
+    // The planned nodes the current read still qualifies for the group's exact pins, in the request's rounds mode. For the very read the
+    // plan was created from they are the replicas computed at planning, one list every call shares.
+    public IReadOnlyList<EngineReadNode> Replicas(PreparedCodeRead current) => ReferenceEquals(current, _planned.Read) ? _planned.Replicas
+        : Qualified(Group.EligibleReplicas(current));
+
+    private IReadOnlyList<EngineReadNode> Qualified(IReadOnlyList<EngineReadNode> eligible) => Array.AsReadOnly(eligible
+        .Where(x => Nodes.Contains(x.NodeId) && (!RoundsMode || x.ServesRankingRounds)).ToArray());
 }
 
 /// <summary>One repository build of an execution group.</summary>
@@ -66,6 +103,8 @@ public sealed class SearchExecutionGroup
     internal bool Contains(FilePosition? file) => file is not null && file.RepositoryId <= long.MaxValue && _shards.TryGetValue(checked((long)file.RepositoryId), out var shards)
         && file.Partition < shards.Count;
     internal BuildPin Build(ulong repository) => _pins[repository].Clone();
+    // Whether the group pins the repository.
+    internal bool Holds(ulong repository) => _pins.ContainsKey(repository);
     internal ReadScope Scope() => new() { TenantId = EngineGuid.ToBytes(TenantId), RepositoryIds = { Builds.Select(x => (ulong)x.RepositoryId) } };
     // The pins of every build, in the order of Builds and Scope().
     internal BuildPins Pins() => _all.Clone();
@@ -105,11 +144,19 @@ public static class SearchExecutionGroups
     public static SearchExecutionPlan Create(PreparedCodeRead snapshot, ReplicaSelector selector, ReadBudget budget, SearchStrategy strategy)
     {
         var (groups, unavailable) = Partition(snapshot, selector, budget);
-        var work = groups.Select(group => new SearchGroupWork
-        {
-            Group = group, Request = strategy.Prepare(group, snapshot),
-            Nodes = group.EligibleReplicas(snapshot).Select(x => x.NodeId).ToHashSet(StringComparer.Ordinal)
-        }).ToArray();
+        return Plan(groups, unavailable, snapshot, strategy);
+    }
+
+    // The plan over the partitioned groups of the read: the rounds mode, each group's work with its prepared request and its replicas in
+    // the read, in the order of the groups.
+    internal static SearchExecutionPlan Plan(IReadOnlyList<SearchExecutionGroup> groups, IReadOnlyList<long> unavailable, PreparedCodeRead read,
+        SearchStrategy strategy)
+    {
+        var eligible = groups.Select(group => group.EligibleReplicas(read)).ToArray();
+        // One rounds mode for the whole request, stamped on every work item; the plan reads it from its work. Suppressed replicas count:
+        // a failover may still reach them. A plan without a group has no replica to serve the rounds.
+        var rounds = strategy.RanksModules && eligible.Length > 0 && eligible.All(replicas => replicas.All(x => x.ServesRankingRounds));
+        var work = groups.Select((group, i) => new SearchGroupWork(group, strategy.Prepare(group, read, rounds), rounds, read, eligible[i])).ToArray();
         return new() { Strategy = strategy, Work = Array.AsReadOnly(work), UnavailableRepositories = unavailable };
     }
 

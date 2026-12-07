@@ -4130,6 +4130,9 @@ type global::Corfedo.Contracts.Search.LookupScopeNamesRequest
   key 2 Limit int
 type global::Corfedo.Contracts.Search.LookupScopeNamesResponse
   key 0 Matches global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Search.ScopeNameSuggestion>
+enum global::Corfedo.Contracts.Search.ModuleRankingRound int
+  Statistics=0
+  Rank=1
 type global::Corfedo.Contracts.Search.OwnerNameSuggestion
   key 0 Name string required
   key 1 RepositoryCount int required
@@ -4299,6 +4302,7 @@ type global::Corfedo.Contracts.Search.SearchGroupDiagnostics
   key 0 Index int required
   key 1 Repositories int required
   key 2 Attempts global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Search.SearchAttemptDiagnostics>
+  key 3 Rounds global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Search.SearchRoundDiagnostics>?
 type global::Corfedo.Contracts.Search.SearchHistoryItem
   key 0 EntryId global::System.Guid required
   key 1 Query string required
@@ -4326,6 +4330,10 @@ type global::Corfedo.Contracts.Search.SearchPhaseTimes
   key 1 ExecuteUs long required
   key 2 CompleteUs long required
   key 3 TotalUs long required
+type global::Corfedo.Contracts.Search.SearchRoundDiagnostics
+  key 0 Round global::Corfedo.Contracts.Search.ModuleRankingRound required
+  key 1 Pass int required
+  key 2 Attempts global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Search.SearchAttemptDiagnostics>
 type global::Corfedo.Contracts.Search.SearchScope
   key 0 Repositories global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Search.RepositorySelector>?
   key 1 ContextIds global::System.Collections.Generic.IReadOnlyList<global::System.Guid>?
@@ -5247,6 +5255,7 @@ initialized global::Corfedo.Contracts.Search.SearchDiagnostics 1
 initialized global::Corfedo.Contracts.Search.SearchGroupDiagnostics 2
 initialized global::Corfedo.Contracts.Search.SearchHistoryItem 4
 initialized global::Corfedo.Contracts.Search.SearchHistorySelection 2
+initialized global::Corfedo.Contracts.Search.SearchRoundDiagnostics 2
 initialized global::Corfedo.Contracts.Search.SearchScope 2
 initialized global::Corfedo.Contracts.Search.TallyCodeResponse 1
 initialized global::Corfedo.Contracts.Search.TallyCodeResponse 2

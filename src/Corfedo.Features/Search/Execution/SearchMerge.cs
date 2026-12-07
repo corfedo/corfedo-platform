@@ -54,6 +54,7 @@ public sealed class SearchMerge
     private ByteString? _cutoff;
     private ByteString? _byteCutoff;
     private string[]? _unsearched;
+    private ulong _roundWork;
     private readonly ByteString? _searchAfter;
     private readonly SearchStrategy _strategy;
 
@@ -157,6 +158,10 @@ public sealed class SearchMerge
                 Execution = new() { PartialReasons = { reasons ?? [] } } })) throw InvalidPage();
     }
 
+    // The work of a validated answer of the module ranking rounds. Only its work counts in the page's execution summary: the examined
+    // artifacts and retained results are those of the groups' searches, and a validated answer has no partial reason.
+    internal void AddRoundWork(ulong workUnits) => _roundWork = checked(_roundWork + workUnits);
+
     // Final authority applies before the page is cut: results of repositories the caller lost take no part, and a group whose every
     // repository was lost holds no frontier. A group that keeps a repository keeps its frontier, which bounds the results of the
     // repositories it keeps. Filtering does not refill the page or change any engine group's frozen scope. The page holds the remaining
@@ -165,7 +170,8 @@ public sealed class SearchMerge
     // lost repository is signed: when the frontier lies in one, the page continues from its last delivered result, and without one from
     // the position it started at, or from the start of the order on a first page; the next page reads without the lost repositories.
     // The page is truncated when the byte allowance left out a result at or before the frontier, or when a group stopped on its output
-    // size where the page ends: its frontier is the page frontier, or neither has one.
+    // size where the page ends: its frontier is the page frontier, or neither has one. The page's work total is the work of the groups'
+    // pages and of the module ranking rounds; a page of a reduced scope has no execution summary.
     public MergedSearch Finish(IReadOnlySet<long> allowedRepositories, bool scopeReduced)
     {
         scopeReduced |= _plan.UnavailableRepositories.Concat(_plan.Groups.SelectMany(x => x.Builds).Select(x => x.RepositoryId))
@@ -178,7 +184,7 @@ public sealed class SearchMerge
         var winners = (frontier is null ? allowed : allowed.TakeWhile(x => SearchRankComparer.Instance.Compare(x.Position, frontier) <= 0)).ToArray();
         var selected = winners.GroupBy(x => x.GroupId).ToDictionary(x => x.Key, x => x.Count());
         var progress = new List<SearchGroupProgress>();
-        var execution = new ExecutionSummary();
+        var execution = new ExecutionSummary { WorkUnits = _roundWork };
         foreach (var item in _plan.Groups.Select(group => _groups.GetValueOrDefault(group.Id)
             ?? new Contribution { Group = group, Available = false, Failure = SearchCallFailure.Unavailable }))
         {

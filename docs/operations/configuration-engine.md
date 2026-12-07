@@ -95,6 +95,12 @@ Gateway process, so replicas multiply them; they imply no installation-wide quot
 | `ActivePerActor` / `QueuedPerActor` | 16 / 256 | same, at most the tenant limit |
 | `ActivePerNode` / `QueuedPerNode` | 64 / 1024 | same |
 
+When a search covers repositories on several search nodes, its results come in the same order as from one search node. This
+takes extra calls to those search nodes before the search. They share the search's deadline and work limit, and
+`ConcurrentGroups` limits how many run at once, as it does for the search. Repositories for which no search node answers these
+calls are reported unavailable for that search. While any of those search nodes runs an engine release that cannot rank with the
+others, as during a rolling update, results can come in a different order than from one search node.
+
 Actor identity is installation-wide; sessions cannot multiply its allowance. `Search:Tally` is the admission lane of `search.tally`,
 counted apart from `Search:Reads`, with the same keys and ranges and the defaults 64/256 requests, 16/64 per tenant, 2/4 per actor
 and 16/256 per node; its deadline, work and group concurrency come from `Search:Reads`.

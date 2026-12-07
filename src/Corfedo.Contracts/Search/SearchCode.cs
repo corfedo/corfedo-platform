@@ -161,7 +161,19 @@ public sealed record SearchGroupDiagnostics
     [Key(1)] public required int Repositories { get; init; }
     // In order; a failed transport attempt is followed by its failover.
     [Key(2)] public IReadOnlyList<SearchAttemptDiagnostics> Attempts { get; init; } = [];
+    // The group's calls in the module ranking rounds before its search, in order; null when the search ran no rounds.
+    [Key(3)] public IReadOnlyList<SearchRoundDiagnostics>? Rounds { get; init; }
 }
+[MessagePackObject]
+public sealed record SearchRoundDiagnostics
+{
+    [Key(0)] public required ModuleRankingRound Round { get; init; }
+    // The pass of the rank round, from 1: a pass that lost a group runs again. Always 1 for the statistics round.
+    [Key(1)] public required int Pass { get; init; }
+    // In order; a failed transport attempt is followed by its failover. Empty for a group that got no work in the round.
+    [Key(2)] public IReadOnlyList<SearchAttemptDiagnostics> Attempts { get; init; } = [];
+}
+public enum ModuleRankingRound { Statistics, Rank }
 [MessagePackObject]
 public sealed record SearchAttemptDiagnostics
 {

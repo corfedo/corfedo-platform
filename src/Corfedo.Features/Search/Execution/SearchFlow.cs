@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Corfedo.Contracts.Execution;
 using Corfedo.Contracts.Search;
 using Corfedo.Features.Search.Diagnostics;
@@ -63,6 +64,8 @@ public sealed class SearchFlow(CodeReads reads, ReadAuthority authority, ICurren
         var outcome = GatewayReadCompletedOutcome.Failed;
         CodeSearchPage? response = null;
         var repositoriesSearched = 0;
+        // The executor's module ranking rounds write how they ended; read in the event also when the execution throws.
+        var rankingRounds = new StrongBox<GatewayRankingRoundsOutcome>();
         SelectedSearchScope? selection = null;
         SearchFlowPlan? plan = null;
         try
@@ -157,7 +160,8 @@ public sealed class SearchFlow(CodeReads reads, ReadAuthority authority, ICurren
                 if (diagnostics) groups = groups.WithDiagnostics();
 
                 var prepared = Stopwatch.GetTimestamp();
-                using var execution = await executor.ExecuteAsync(groups, original, CodeReadLimits.MaximumHitBytes, budget, place, searchAfter);
+                using var execution = await executor.ExecuteAsync(groups, original, CodeReadLimits.MaximumHitBytes, budget, place, searchAfter,
+                    rankingRounds);
                 var executed = Stopwatch.GetTimestamp();
                 var completed = await completion.CompleteAsync(execution, groups, original, budget, previous);
                 selection = completed.Read.Selection;
@@ -224,7 +228,7 @@ public sealed class SearchFlow(CodeReads reads, ReadAuthority authority, ICurren
             // The event counts the hits a page delivers; a page that is not complete may have missed some.
             events.Publish(request.Kind, history, request.Continuation is null, false, request.History, outcome, response?.Results.Count ?? 0,
                 Stopwatch.GetElapsedTime(started), response?.Status != CodeSearchStatus.Complete, repositoriesSearched,
-                ScopeFeatures(request.Scope, plan?.Qualifiers ?? []));
+                ScopeFeatures(request.Scope, plan?.Qualifiers ?? []), rankingRoundsOutcome: rankingRounds.Value);
         }
     }
 

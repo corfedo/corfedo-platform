@@ -181,9 +181,9 @@ internal sealed class GatewaySearchScenario(ForgeTestFixture forge, EngineContro
         Assert.Contains(emptyNode, work.Nodes);
         var engine = forge.GatewayServices.GetRequiredService<EngineSearchCall>();
         var missing = await engine.ExecuteAsync(node, strategy.Request(work.Group, stale,
-            new() { DeadlineMs = 5000, MaxWorkUnits = budget.MaximumWorkUnits }), DateTime.UtcNow.AddSeconds(5), () => { }, default);
+            new() { DeadlineMs = 5000, MaxWorkUnits = budget.MaximumWorkUnits }, null, roundsMode: false), DateTime.UtcNow.AddSeconds(5), () => { }, default);
         Assert.Equal(EngineProtocol.SearchResponse.ResultOneofCase.MissingBuilds, missing.ResultCase);
-        using var response = await call.ExecuteAsync(work, stale, budget, admission, budget.Allocate(budget.MaximumWorkUnits));
+        using var response = await call.ExecuteAsync(work, stale, budget, admission, budget.Allocate(budget.MaximumWorkUnits), searchAfter: null, ranking: null);
         foreach (var lease in busy) lease.Dispose();
         Assert.NotNull(response.RefreshedAuthority);
         Assert.Equal(SearchCallFailure.None, response.Failure);

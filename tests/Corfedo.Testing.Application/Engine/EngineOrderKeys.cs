@@ -10,7 +10,8 @@ namespace Corfedo.Testing.Application.Engine;
 /// </summary>
 public static class EngineOrderKeys
 {
-    public const byte FileMatch = 1, FileName = 2, Repository = 3, Usage = 4, Symbol = 5;
+    // The projection bytes of the keys this helper builds. 6 is the engine's tally key, which this helper does not build.
+    public const byte FileMatch = 1, FileName = 2, Repository = 3, Usage = 4, Symbol = 5, Module = 7;
 
     public static ByteString File(long relevance, FilePosition file, uint moduleRank = 0, byte projection = FileMatch)
     {
@@ -48,6 +49,21 @@ public static class EngineOrderKeys
         BinaryPrimitives.WriteUInt64BigEndian(key.AsSpan(1), Inverted(relevance));
         Position(key.AsSpan(9), file);
         BinaryPrimitives.WriteUInt32BigEndian(key.AsSpan(25), symbolOrdinal);
+        return ByteString.CopyFrom(key);
+    }
+
+    // A module key of RankModules: byte 7, the score in 4 bytes ordered so that a higher score sorts first, the repository ID, then the
+    // directory's UTF-8 bytes.
+    public static ByteString Modules(float score, ulong repositoryId, string directory)
+    {
+        var bits = BitConverter.SingleToUInt32Bits(score);
+        var ordered = (bits & 0x8000_0000) != 0 ? ~bits : bits | 0x8000_0000;
+        var path = System.Text.Encoding.UTF8.GetBytes(directory);
+        var key = new byte[1 + 4 + 8 + path.Length];
+        key[0] = Module;
+        BinaryPrimitives.WriteUInt32BigEndian(key.AsSpan(1), ~ordered);
+        BinaryPrimitives.WriteUInt64BigEndian(key.AsSpan(5), repositoryId);
+        path.CopyTo(key.AsSpan(13));
         return ByteString.CopyFrom(key);
     }
 

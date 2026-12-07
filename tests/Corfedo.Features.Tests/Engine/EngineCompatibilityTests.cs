@@ -51,6 +51,17 @@ public class EngineCompatibilityTests
         Assert.Null(response.Selection);
     }
 
+    // A search node declares the module ranking rounds by listing version 2 beside version 1; registration still selects version 1.
+    [Fact]
+    public void Ranking_rounds_version_is_declared_but_never_selected()
+    {
+        var request = Request(NodeRole.Search); request.SupportedProtocolVersions.Add(2U);
+        var response = EngineCompatibility.Evaluate(request);
+        Assert.Equal(LifecycleDecision.Accepted, response.Decision); Assert.Equal(1U, response.Selection.ProtocolVersion);
+        Assert.True(EngineCompatibility.ServesRankingRounds([1, 2])); Assert.True(EngineCompatibility.ServesRankingRounds([2, 3]));
+        Assert.False(EngineCompatibility.ServesRankingRounds([1])); Assert.False(EngineCompatibility.ServesRankingRounds([1, 3]));
+    }
+
     public static IEnumerable<object[]> Rejections()
     {
         foreach (var role in new[] { NodeRole.Search, NodeRole.Indexer })

@@ -28,6 +28,14 @@ public static partial class EngineCompatibility
     /// </summary>
     public const int MinimumOutputRevision = 2;
     /// <summary>
+    /// The supported protocol version by which a search node declares the module ranking rounds: the <c>ModuleStatistics</c> and
+    /// <c>RankModules</c> calls and a <c>Search</c> that takes the ranking it is given. Registration still selects a version of
+    /// <see cref="SearchProtocolVersions"/>; this one is only read from the node's list. A node without it ignores a supplied ranking.
+    /// </summary>
+    public const int RankingRoundsProtocolVersion = 2;
+    /// <summary>Whether a search node with these supported protocol versions serves the module ranking rounds.</summary>
+    public static bool ServesRankingRounds(IEnumerable<long> supportedProtocolVersions) => supportedProtocolVersions.Contains(RankingRoundsProtocolVersion);
+    /// <summary>
     /// Validates a registration. Registration is the only place a node states its capabilities; placement and build claims admit work
     /// against the values stored from it.
     /// </summary>

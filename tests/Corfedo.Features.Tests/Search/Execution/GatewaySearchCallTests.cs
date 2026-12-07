@@ -51,7 +51,7 @@ public sealed class GatewaySearchCallTests
         using var preferFirst = f.Selector.Acquire([snapshot.Repositories[0].Replicas.Single(x => x.Node.NodeId == "call-b").Node]);
         using var budget = Budget(TestContext.Current.CancellationToken); using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var strategy = new TreeSearch(query, options); var plan = SearchExecutionGroups.Create(snapshot, f.Selector, budget, strategy); var work = Assert.Single(plan.Work); var cursor = EngineOrderKeys.File(3, new() { RepositoryId = 1 });
-        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), cursor);
+        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), cursor, ranking: null);
         Assert.NotNull(response.RefreshedAuthority);
         var first = Assert.Single(f.First.Requests); var second = Assert.Single(f.Second.Requests);
         Assert.Equal(first.Scope, second.Scope); Assert.Equal(first.Builds, second.Builds); Assert.Equal(first.Query, second.Query); Assert.Equal(first.Options, second.Options); Assert.Equal(cursor, second.After);
@@ -75,7 +75,7 @@ public sealed class GatewaySearchCallTests
         using var preferFirst = f.Selector.Acquire([snapshot.Repositories[0].Replicas.Single(x => x.Node.NodeId == "call-b").Node]);
         using var budget = Budget(TestContext.Current.CancellationToken); using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var plan = SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).WithDiagnostics();
-        using var response = await f.Call.ExecuteAsync(Assert.Single(plan.Work), snapshot, budget, admission, budget.Allocate(400));
+        using var response = await f.Call.ExecuteAsync(Assert.Single(plan.Work), snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
         Assert.Collection(response.Attempts,
             failed =>
             {
@@ -113,7 +113,7 @@ public sealed class GatewaySearchCallTests
         using var preferFirst = f.Selector.Acquire([snapshot.Repositories[0].Replicas.Single(x => x.Node.NodeId == "call-b").Node]);
         using var budget = Budget(TestContext.Current.CancellationToken); using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400));
+        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
         Assert.Equal(SearchCallFailure.Unavailable, response.Failure); Assert.Single(f.First.Requests); Assert.Empty(f.Second.Requests);
         Assert.Equal(600ul, budget.RemainingWorkUnits);
     }
@@ -130,7 +130,7 @@ public sealed class GatewaySearchCallTests
             f.First.OnCall = (_, _) => throw new RpcException(new(status, "Controlled engine failure."));
             using var budget = Budget(TestContext.Current.CancellationToken); using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
             var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-            using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400));
+            using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
             Assert.NotEqual(SearchCallFailure.None, response.Failure); Assert.Equal(600ul, budget.RemainingWorkUnits);
         }
         Assert.Equal(6, f.First.Requests.Count); Assert.Empty(f.Second.Requests);
@@ -147,7 +147,7 @@ public sealed class GatewaySearchCallTests
         using var budget = Budget(TestContext.Current.CancellationToken);
         using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1000));
+        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1000), searchAfter: null, ranking: null);
         Assert.NotNull(response.Page);
         Assert.Single(f.First.Requests);
         Assert.Equal(1000UL, Assert.Single(f.Second.Requests).Budget.MaxWorkUnits);
@@ -174,7 +174,7 @@ public sealed class GatewaySearchCallTests
         using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var plan = SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search());
         var work = Assert.Single(plan.Work);
-        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1000));
+        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1000), searchAfter: null, ranking: null);
         new SearchMerge(plan, 2 * 1024 * 1024).Add(work.Group, response.Page!);
         response.AccountValidatedPage();
         Assert.Equal(remaining, budget.RemainingWorkUnits);
@@ -193,7 +193,7 @@ public sealed class GatewaySearchCallTests
             Execution = new() { WorkUnits = 30, PartialReasons = { reason } } } });
         using var budget = Budget(TestContext.Current.CancellationToken); using var admission = await new ReadAdmission(new()).EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400));
+        using var response = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
         Assert.Null(response.Page); Assert.Equal(failure, response.Failure);
         Assert.Equal(failure == SearchCallFailure.Rejected ? [] : [reason], response.PartialReasons);
         Assert.Single(f.First.Requests.Concat(f.Second.Requests)); Assert.Equal(600ul, budget.RemainingWorkUnits);
@@ -210,7 +210,7 @@ public sealed class GatewaySearchCallTests
         using var cancellation = new CancellationTokenSource(); using var budget = Budget(cancellation.Token);
         var gate = new ReadAdmission(new()); using var admission = await gate.EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-        var pending = f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400));
+        var pending = f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         Assert.Empty(f.Second.Requests); Assert.Equal(600ul, budget.RemainingWorkUnits);
@@ -230,10 +230,10 @@ public sealed class GatewaySearchCallTests
         using var admission = await gate.EnterAsync(f.Serving.Tenant, f.Serving.Forge.Identity.Actor, budget);
         using var occupied = await admission.EnterNodeAsync("call-a");
         var work = Assert.Single(SearchExecutionGroups.Create(snapshot, f.Selector, budget, Search()).Work);
-        using var refused = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400));
+        using var refused = await f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(400), searchAfter: null, ranking: null);
         Assert.Equal(SearchCallFailure.ResourceLimit, refused.Failure); Assert.Equal(1000ul, budget.RemainingWorkUnits);
         Assert.Equal(FailureCode.ResourceExhausted, (await Assert.ThrowsAsync<OperationFailure>(() =>
-            f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1001)))).Code);
+            f.Call.ExecuteAsync(work, snapshot, budget, admission, budget.Allocate(1001), searchAfter: null, ranking: null))).Code);
         Assert.Equal(1000ul, budget.RemainingWorkUnits); Assert.Empty(f.First.Requests); Assert.Empty(f.Second.Requests);
     }
 

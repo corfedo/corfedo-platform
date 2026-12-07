@@ -9,6 +9,7 @@ using System.Data.Common;
 using Corfedo.Contracts.Execution;
 using Corfedo.Data.Context;
 using Corfedo.Data.Entities.Fleet;
+using Corfedo.Features.Search.Execution;
 using Corfedo.Features.Search.Reads;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -367,6 +368,29 @@ public sealed class GatewayRoutingSnapshotTests(ITestOutputHelper output)
         var failure = await Assert.ThrowsAsync<OperationFailure>(() => store.ReloadAsync(TestContext.Current.CancellationToken));
         Assert.Equal(FailureCode.ResourceExhausted, failure.Code);
         Assert.Empty(store.Capture(f.Tenant).Repositories);
+    }
+
+    // The capture reads each node's supported protocol versions into its routed replica, and a confirmation's refreshed route keeps it:
+    // a node listing version 2 serves the module ranking rounds, a node listing only version 1 does not, so a read over both runs in one wave.
+    [Fact]
+    public async Task Routed_replicas_carry_the_ranking_rounds_capability()
+    {
+        await using var f = await ServingFixture.CreateAsync(TestOperations.Register);
+        await using (var db = f.Forge.Identity.SystemDb())
+        { var policy = await db.ServingPolicies.SingleAsync(cancellationToken: TestContext.Current.CancellationToken); policy.ReplicaCount = 2; policy.Revision++; await db.SaveAuthorityAsync(); }
+        var nodes = new[] { await f.RegisterSearchAsync(), await f.RegisterSearchAsync("dev-search-2", protocolVersions: [1, 2]) };
+        var build = await f.AcceptAsync(); await f.ReconcileAsync(build);
+        foreach (var node in nodes) await f.ReportAsync(ServingFixture.Ready(await f.SnapshotAsync(node)));
+        Assert.True(await f.PublishAsync(build));
+        foreach (var node in nodes) await f.ReportAsync(ServingFixture.Ready(await f.SnapshotAsync(node)));
+        await AwaitReplicas(f, 2);
+        var read = await PrepareAsync(f, TestContext.Current.CancellationToken);
+        var confirmed = await f.Forge.GatewayReads.ConfirmAsync(new ConfirmCodeRead { Snapshot = read }, TestContext.Current.CancellationToken);
+        foreach (var current in new[] { read, confirmed })
+            Assert.Equal([("dev-search", false), ("dev-search-2", true)],
+                Assert.Single(current.Repositories).Replicas.Select(x => (x.Node.NodeId, x.Node.ServesRankingRounds)).OrderBy(x => x.NodeId, StringComparer.Ordinal));
+        using var budget = new ReadBudget(new() { Deadline = TimeSpan.FromMinutes(1), MaximumDeadline = TimeSpan.FromMinutes(1) }, null, null, TestContext.Current.CancellationToken);
+        Assert.False(SearchExecutionGroups.Create(read, new(), budget, new TreeSearch(new() { MatchAll = new() }, new() { PageSize = 20, SnippetBytes = 512 })).RoundsMode);
     }
 
     private static Task<PreparedCodeRead> PrepareAsync(ServingFixture f, CancellationToken ct = default) =>

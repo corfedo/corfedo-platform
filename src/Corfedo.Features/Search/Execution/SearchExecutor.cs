@@ -1,38 +1,53 @@
+using System.Runtime.CompilerServices;
 using Corfedo.Contracts.Execution;
 using Corfedo.Contracts.Search;
+using Corfedo.Features.Search.History;
 using Corfedo.Features.Search.Query;
 using Corfedo.Features.Search.Reads;
 using Google.Protobuf;
 
 namespace Corfedo.Features.Search.Execution;
 
-/// <summary>Executes every logical group in bounded waves, spending one request allowance and retaining only merge winners between waves.</summary>
+/// <summary>
+/// Executes every logical group in bounded waves, spending one request allowance and retaining only merge winners between waves. A search
+/// whose plan runs the module ranking rounds (<see cref="SearchExecutionPlan.RunsRankingRounds"/>) runs them first
+/// (<see cref="ModuleRankingRounds"/>); its search round then searches the groups of the ranking corpus, each with its own modules of the
+/// cut, or without a supplied ranking: every group when the groups' statistics parts differ or a node rejects a rank request, and the
+/// group left alone when only one remains in the ranking corpus. A Search request with a supplied ranking that would exceed the engine
+/// message limit fails the operation before the first wave. Each planned group's state in the request is one
+/// <see cref="SearchGroupExecution"/>.
+/// </summary>
 public sealed class SearchExecutor(SearchGroupCall call, ReadExecutionOptions limits)
 {
+    // The rounds write how they ended to rankingRounds, owned by the caller, so that the caller reads it also when the execution throws:
+    // for a plan that runs them, Unfinished from the start of the execution, before any check, and then their outcome; for a plan that
+    // does not run them it stays None. Without one the execution keeps its own.
     public async Task<SearchExecution> ExecuteAsync(SearchExecutionPlan plan, PreparedCodeRead snapshot, int maximumHitBytes,
-        ReadBudget budget, ReadAdmission.RequestLease admission, ByteString? searchAfter = null)
+        ReadBudget budget, ReadAdmission.RequestLease admission, ByteString? searchAfter = null,
+        StrongBox<GatewayRankingRoundsOutcome>? rankingRounds = null)
     {
+        rankingRounds ??= new();
+        if (plan.RunsRankingRounds) rankingRounds.Value = GatewayRankingRoundsOutcome.Unfinished;
         limits.Validate();
         budget.Check();
         var merge = new SearchMerge(plan, maximumHitBytes, searchAfter);
-        var pending = plan.Work;
-        var execution = new SearchExecution(snapshot, merge);
+        SearchGroupExecution[] groups = [.. plan.Work.Select((work, index) => new SearchGroupExecution(work, index))];
+        var execution = new SearchExecution(snapshot, merge, groups, rankingRounds);
         try
         {
-            for (var offset = 0; offset < pending.Count; offset += limits.ConcurrentGroups)
+            if (plan.RunsRankingRounds)
+                rankingRounds.Value = await new ModuleRankingRounds(call, limits, execution, merge, budget, admission).RankAsync(groups);
+            foreach (var group in groups) if (group.Ranking is { } ranking) group.Work.Ranking.CheckSearch(searchAfter, ranking);
+            SearchGroupExecution[] pending = plan.RunsRankingRounds ? [.. groups.Where(x => !x.Left)] : groups;
+            for (var offset = 0; offset < pending.Length; offset += limits.ConcurrentGroups)
             {
                 budget.Check();
                 // Reserve every primary in the wave before dispatch so failover cannot take another primary's share.
-                var share = budget.RemainingWorkUnits / (ulong)(pending.Count - offset);
+                var share = budget.RemainingWorkUnits / (ulong)(pending.Length - offset);
                 var wave = pending.Skip(offset).Take(limits.ConcurrentGroups).ToArray();
                 if (share == 0)
                 {
-                    foreach (var work in wave)
-                    {
-                        merge.Unavailable(work.Group, SearchCallFailure.ResourceLimit);
-                        if (work.Diagnostics) execution.Record(work.Group, []);
-                    }
-
+                    foreach (var group in wave) merge.Unavailable(group.Work.Group, SearchCallFailure.ResourceLimit);
                     continue;
                 }
 
@@ -47,8 +62,8 @@ public sealed class SearchExecutor(SearchGroupCall call, ReadExecutionOptions li
                     throw;
                 }
 
-                var tasks = wave.Select((work, index) => call.ExecuteAsync(work, execution.ConfirmationInput,
-                    budget, admission, allocations[index], searchAfter)).ToArray();
+                var tasks = wave.Select((group, index) => call.ExecuteAsync(group.Work, execution.ConfirmationInput,
+                    budget, admission, allocations[index], searchAfter, group.Ranking)).ToArray();
                 SearchGroupCallResult[] results;
                 try
                 {
@@ -64,7 +79,7 @@ public sealed class SearchExecutor(SearchGroupCall call, ReadExecutionOptions li
                 for (var index = 0; index < results.Length; index++)
                 {
                     execution.Own(results[index]);
-                    if (wave[index].Diagnostics) execution.Record(results[index].Group, results[index].Attempts);
+                    wave[index].Searched(results[index].Attempts);
                 }
 
                 // A query the engine does not run fails the operation like a parse error, with no page.
@@ -102,23 +117,25 @@ public sealed class SearchExecutor(SearchGroupCall call, ReadExecutionOptions li
 public sealed class SearchExecution : IDisposable
 {
     private readonly SearchMerge _merge;
+    private readonly IReadOnlyList<SearchGroupExecution> _groups;
     private readonly List<SearchGroupCallResult> _calls = [];
-    private List<SearchGroupDiagnostics>? _groups;
+    private readonly StrongBox<GatewayRankingRoundsOutcome> _rankingRounds;
     private bool _disposed;
     public PreparedCodeRead ConfirmationInput { get; private set; }
-    internal SearchExecution(PreparedCodeRead snapshot, SearchMerge merge)
+    // How the module ranking rounds ended; None when the search does not run them.
+    public GatewayRankingRoundsOutcome RankingRoundsOutcome => _rankingRounds.Value;
+    internal SearchExecution(PreparedCodeRead snapshot, SearchMerge merge, IReadOnlyList<SearchGroupExecution> groups,
+        StrongBox<GatewayRankingRoundsOutcome> rankingRounds)
     {
         ConfirmationInput = snapshot;
         _merge = merge;
+        _groups = groups;
+        _rankingRounds = rankingRounds;
     }
     internal void Own(SearchGroupCallResult result) => _calls.Add(result);
-    internal void Record(SearchExecutionGroup group, IReadOnlyList<SearchAttemptDiagnostics> attempts)
-    {
-        _groups ??= [];
-        _groups.Add(new() { Index = _groups.Count, Repositories = group.Builds.Select(x => x.RepositoryId).Distinct().Count(), Attempts = attempts });
-    }
-    // Every planned group in execution order with its engine attempts, when diagnostics were requested.
-    internal IReadOnlyList<SearchGroupDiagnostics> Groups => _groups ?? [];
+    // Every planned group whose work asks for diagnostics, in plan order, its index its position in the plan, with its search attempts and
+    // its attempts in each module ranking round and pass; a group that left the ranking corpus or got no work has no search attempt.
+    internal IReadOnlyList<SearchGroupDiagnostics> Groups => [.. _groups.Where(x => x.Work.Diagnostics).Select(x => x.Diagnostics())];
 
     // Private progress may be prepared before confirmation, but neither payload delivery nor replica success is authorized here.
     internal MergedSearch CaptureProgress()

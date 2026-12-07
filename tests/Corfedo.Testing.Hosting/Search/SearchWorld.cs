@@ -25,6 +25,10 @@ public static class SearchWorld
     {
         public ConcurrentQueue<SearchRequest> Requests { get; } = new();
         public Func<SearchRequest, ServerCallContext, Task<SearchResponse>>? OnCall { get; set; }
+        public ConcurrentQueue<ModuleStatisticsRequest> StatisticsRequests { get; } = new();
+        public Func<ModuleStatisticsRequest, ServerCallContext, Task<ModuleStatisticsResponse>>? OnStatistics { get; set; }
+        public ConcurrentQueue<RankModulesRequest> RankRequests { get; } = new();
+        public Func<RankModulesRequest, ServerCallContext, Task<RankModulesResponse>>? OnRank { get; set; }
         public ConcurrentQueue<TallyRequest> TallyRequests { get; } = new();
         public Func<TallyRequest, ServerCallContext, Task<TallyResponse>>? OnTally { get; set; }
         public ConcurrentQueue<SymbolLookupRequest> LookupRequests { get; } = new();
@@ -67,11 +71,29 @@ public static class SearchWorld
             state.TallyRequests.Enqueue(request.Clone());
             return state.OnTally?.Invoke(request, context) ?? Task.FromResult(new TallyResponse { Step = new() { Execution = new() { WorkUnits = 10 } } });
         }
+        // Without a handler a node's statistics part has no terms and a terms digest of the SHA-256 width.
+        public override Task<ModuleStatisticsResponse> ModuleStatistics(ModuleStatisticsRequest request, ServerCallContext context)
+        {
+            state.StatisticsRequests.Enqueue(request.Clone());
+            return state.OnStatistics?.Invoke(request, context) ?? Task.FromResult(new ModuleStatisticsResponse { Statistics = new()
+            {
+                Statistics = new() { Revision = 1, TermsDigest = ByteString.CopyFrom(new byte[32]), FieldTokens = { 0, 0, 0, 0 } },
+                Execution = new() { WorkUnits = 10 }
+            } });
+        }
+        // Without a handler a node ranks no module.
+        public override Task<RankModulesResponse> RankModules(RankModulesRequest request, ServerCallContext context)
+        {
+            state.RankRequests.Enqueue(request.Clone());
+            return state.OnRank?.Invoke(request, context) ?? Task.FromResult(new RankModulesResponse { Candidates = new() { Execution = new() { WorkUnits = 10 } } });
+        }
         public override Task<SearchResponse> Search(SearchRequest request, ServerCallContext context)
         {
             state.Requests.Enqueue(request.Clone());
+            // Without a handler a node uses a supplied ranking and states it, as a node of the module ranking rounds does.
             return state.OnCall?.Invoke(request, context) ?? Task.FromResult(new SearchResponse { Page = new()
-            { ResultType = request.Options.ResultType, Execution = new() { WorkUnits = 10 } } });
+            { ResultType = request.Options.ResultType, Execution = new() { WorkUnits = 10 },
+                ModuleRanking = request.ModuleRanking is null ? ModuleRankingSource.Node : ModuleRankingSource.Supplied } });
         }
     }
     // Controlled authenticated content responses exercise Gateway fences and transport; real Rust artifacts have a separate qualification gate.
@@ -120,11 +142,13 @@ public static class SearchWorld
         public Task<string> RepositoryNameAsync() => Serving.RepositoryNameAsync();
         /// <summary>
         /// Two engine search nodes serving one published build to the Gateway of a <see cref="ServingFixture"/>. <paramref name="configuration"/>
-        /// adds or changes the Gateway's settings values and <paramref name="overrides"/> replaces its externals.
+        /// adds or changes the Gateway's settings values and <paramref name="overrides"/> replaces its externals. With
+        /// <paramref name="rankingRounds"/> both nodes serve the module ranking rounds.
         /// </summary>
         public static async Task<CallFixture> CreateAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register,
             IReadOnlyDictionary<string, string?>? configuration = null, Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? overrides = null, TimeProvider? time = null,
-            Func<Corfedo.Engine.Protocol.V1.BuildAssignment, EngineArtifactFixture, Task<ArtifactReference[]>>? shardProducer = null, bool observeSessions = false)
+            Func<Corfedo.Engine.Protocol.V1.BuildAssignment, EngineArtifactFixture, Task<ArtifactReference[]>>? shardProducer = null, bool observeSessions = false,
+            bool rankingRounds = false)
         {
             var f = new CallFixture();
             try
@@ -135,7 +159,8 @@ public static class SearchWorld
                     gatewayOverrides: overrides, observeSessions: observeSessions);
                 await using (var db = f.Serving.Forge.Identity.SystemDb())
                 { var policy = await db.ServingPolicies.SingleAsync(); policy.ReplicaCount = 2; policy.Revision++; await db.SaveAuthorityAsync(); }
-                var firstNode = f.FirstNode = await f.Register("call-a", f._firstServer.Address); f.SecondNode = await f.Register("call-b", f._secondServer.Address);
+                var firstNode = f.FirstNode = await f.Register("call-a", f._firstServer.Address, rankingRounds);
+                f.SecondNode = await f.Register("call-b", f._secondServer.Address, rankingRounds);
                 var build = await f.Serving.AcceptAsync(shardProducer: shardProducer); await f.Serving.ReconcileAsync(build);
                 foreach (var node in new[] { firstNode, f.SecondNode }) await f.Serving.ReportAsync(ServingFixture.Ready(await f.Serving.SnapshotAsync(node)));
                 Assert.True(await f.Serving.PublishAsync(build));
@@ -288,9 +313,10 @@ public static class SearchWorld
         private Task<HttpsTestServer> Start(string nodeId, QueryState state) => TestSearchNodes.StartAsync(_certificates, nodeId,
             builder => builder.Services.AddSingleton(state),
             app => { app.MapGrpcService<QueryEndpoint>(); app.MapGrpcService<ContentEndpoint>(); });
-        private async Task<RegisterNodeRequest> Register(string id, Uri address)
+        private async Task<RegisterNodeRequest> Register(string id, Uri address, bool rankingRounds)
         {
             var node = EngineControlFixture.Registration(NodeRole.Search); node.Node.NodeId = id; node.AdvertisedEndpoint = address.AbsoluteUri.TrimEnd('/');
+            if (rankingRounds) node.SupportedProtocolVersions.Add(EngineCompatibility.RankingRoundsProtocolVersion);
             node.Search.MaxDiskBytes = node.Search.ManagedMemoryBytes = 1024 * 1024 * 1024;
             Assert.Equal(LifecycleDecision.Accepted, (await Serving.Control.Client.RegisterNodeAsync(node, Serving.Control.Headers(id, NodeRole.Search))).Decision);
             return node;
@@ -304,7 +330,8 @@ public static class SearchWorld
             _certificates.Dispose(); Directory.Delete(_directory, true);
         }
     }
-    public static async Task<CallFixture> FixtureAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register, ReadEvents captured, ReadExecutionOptions? limits = null, GatewayReadCompletedOptions? readEvents = null, Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? overrides = null, TimeProvider? time = null)
+    public static async Task<CallFixture> FixtureAsync(Action<IServiceCollection, Corfedo.Runtime.Execution.HostedOwners> register, ReadEvents captured, ReadExecutionOptions? limits = null, GatewayReadCompletedOptions? readEvents = null, Action<Microsoft.Extensions.Hosting.IHostApplicationBuilder>? overrides = null, TimeProvider? time = null,
+        bool rankingRounds = false)
     {
         var values = new Dictionary<string, string?>();
         foreach (var (key, value) in limits is null ? [] : ProfileHost.Values(limits)) values[key] = value;
@@ -315,7 +342,7 @@ public static class SearchWorld
             Corfedo.Troupe.Testing.TestOverrides.ReplaceForTest<SearchFlow>(builder, ProfileHost.Owner,
                 ServiceDescriptor.Scoped(provider => ActivatorUtilities.CreateInstance<SearchFlow>(provider, captured.Events(provider))));
             overrides?.Invoke(builder);
-        }, time: time);
+        }, time: time, rankingRounds: rankingRounds);
         f.First.OnCall = f.Second.OnCall = (request, _) => Task.FromResult(Page(request)); return f;
     }
     public static async Task WarmAsync(CallFixture f)

@@ -144,7 +144,8 @@ internal static class TenantRoutingCapture
                     if (shards.Any(shard => !parts.TryGetValue(shard.Ordinal, out var part) || part.Incarnation != node.Incarnation
                         || part.ReportedAssignment != part.AssignmentRevision || part.State != ObservedPlacementState.Ready)) continue;
                     replicas.Add(new() { Qualification = qualification, Node = new() { NodeId = node.NodeId, Incarnation = node.Incarnation, Endpoint = node.AdvertisedEndpoint,
-                        AuthorityRevision = node.AuthorityRevision, RevokedBefore = qualification.RevokedBefore },
+                        AuthorityRevision = node.AuthorityRevision, RevokedBefore = qualification.RevokedBefore,
+                        ServesRankingRounds = EngineCompatibility.ServesRankingRounds(node.SupportedProtocolVersions) },
                         Shards = Array.AsReadOnly(shards.Select(a => new ShardReadPin { ArtifactId = a.ArtifactId, Attempt = a.AttemptNumber,
                             Commit = build.PinnedCommit, Ordinal = a.Ordinal, PartitionCount = a.PartitionCount!.Value,
                             AssignmentRevision = parts[a.Ordinal].AssignmentRevision }).ToArray()) });

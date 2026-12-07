@@ -50,7 +50,8 @@ public sealed class UsageSearch : SearchStrategy
         return !Rune.IsDigit(Rune.GetRuneAt(name, 0));
     }
 
-    internal override PreparedSearchRequest Prepare(SearchExecutionGroup group, PreparedCodeRead read) => new Prepared(Request(group, new()));
+    // A usage search ranks no modules, so it never runs the module ranking rounds.
+    internal override PreparedSearchRequest Prepare(SearchExecutionGroup group, PreparedCodeRead read, bool roundsMode) => new Prepared(Request(group, new()));
     // Usage keys hold the projection byte 4 and the file position.
     internal override bool Continues(ByteString position) => SearchRankComparer.Valid(position) && position[0] == 4;
     internal override ByteString Start => SearchRankComparer.Start(4);

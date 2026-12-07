@@ -30,7 +30,7 @@ public sealed class SearchCodeResultTests
         var partial = new SearchExecutionGroup(read.Authority.TenantId, [routes[^2]]);
         var strategy = new TreeSearch(new() { MatchAll = new() }, new() { PageSize = 20 });
         var plan = new SearchExecutionPlan { Strategy = strategy, UnavailableRepositories = [routes[^1].RepositoryId],
-            Work = new[] { complete, partial }.Select(x => new SearchGroupWork { Group = x, Nodes = new HashSet<string>(), Request = strategy.Prepare(x, read) }).ToArray() };
+            Work = new[] { complete, partial }.Select(x => new SearchGroupWork(x, strategy.Prepare(x, read, false), false, read, [])).ToArray() };
         var page = SearchCodeResult.Map(new()
         {
             Read = read,

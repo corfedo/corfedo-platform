@@ -216,8 +216,9 @@ public sealed class GatewaySearchExecutorTests
                 Replicas = source.Replicas.Select(x => x with { Shards = shards }).ToArray() };
         }).ToArray();
         var snapshot = real with { Repositories = routes };
-        var work = routes.Select(route => Assert.Single(SearchExecutionGroups.Create(snapshot with { Repositories = [route] }, selector, budget, strategy).Work)).ToArray();
-        return (snapshot, new() { Strategy = strategy, Work = work, UnavailableRepositories = [] });
+        // One group per route, planned over the whole read.
+        return (snapshot, SearchExecutionGroups.Plan([.. routes.Select(route => Assert.Single(SearchExecutionGroups.Groups(snapshot with { Repositories = [route] },
+            selector, budget)))], [], snapshot, strategy));
     }
     private static SearchResponse Page(SearchRequest request, params long[] ranks) => new()
     {

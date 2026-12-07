@@ -90,7 +90,7 @@ public sealed class GatewayReadCompletedTests
         Publish(transport, browser, stamp, new() { Query = "preview" }, preview: true);
         foreach (var kind in new[] { GatewayReadCompletedKind.File, GatewayReadCompletedKind.FileSymbols, GatewayReadCompletedKind.DirectoryTree, GatewayReadCompletedKind.SourceChunks })
             publisher.Publish(transport.Services.GetRequiredService<GatewayReadCompletedQueue>(), kind, browser, stamp, null, true, false,
-                    SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 1, TimeSpan.Zero, repositoryId: 1);
+                    SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 1, TimeSpan.Zero, GatewayRankingRoundsOutcome.None, repositoryId: 1);
         Publish(transport, browser, stamp, new() { Query = "disabled" }, history: SearchHistoryRecording.Disabled);
         Publish(transport, browser with { Provenance = browser.Provenance with { RunId = Guid.NewGuid(), ToolInvocationId = Guid.NewGuid(), Channel = InvocationChannel.Ai } }, stamp, new() { Query = "run" });
         await Drained(publisher); Assert.Equal(0, publisher.FailedBatches);
@@ -132,7 +132,7 @@ public sealed class GatewayReadCompletedTests
         await using var check = f.TenantDb(authority.TenantId); Assert.Empty(await check.SearchHistoryEntries.ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    // A search event carries the input of its history; other reads carry none.
+    // A search event carries the input of its history and how its module ranking rounds ended; other reads carry neither.
     [Fact]
     public void Search_events_carry_history_input_and_other_reads_none()
     {
@@ -140,14 +140,18 @@ public sealed class GatewayReadCompletedTests
         var input = new SearchHistoryInput { Query = "needle" };
         using var publisher = new GatewayReadCompletedPublisher(new(), NullLogger<GatewayReadCompletedPublisher>.Instance);
         var queue = new GatewayReadCompletedQueue();
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(0, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(1, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(2, publisher.DroppedEvents);
-        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(2, publisher.DroppedEvents);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Failed, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.Unfinished);
+        Assert.Equal(2, publisher.DroppedEvents);
+        publisher.Publish(queue, GatewayReadCompletedKind.Usages, authority, null, null, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.Ranked);
+        Assert.Equal(3, publisher.DroppedEvents);
     }
 
     // A queue that no longer accepts events releases the reservation at once; concurrent publications into a queue nobody records stay within
@@ -159,11 +163,11 @@ public sealed class GatewayReadCompletedTests
         var input = new SearchHistoryInput { Query = "needle" }; var bytes = GatewayReadCompletedPublisher.EstimateBytes(authority, input);
         using var publisher = new GatewayReadCompletedPublisher(new() { MaximumRetainedBytes = bytes * 2 }, NullLogger<GatewayReadCompletedPublisher>.Instance);
         var closed = new GatewayReadCompletedQueue(); closed.Complete();
-        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(0, publisher.ReservedBytes); Assert.Equal(1, publisher.DroppedEvents);
         var queue = new GatewayReadCompletedQueue();
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
-            publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero))));
+            publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None))));
         Assert.Equal(bytes * 2, publisher.ReservedBytes); Assert.Equal(7, publisher.DroppedEvents);
         var queued = 0; while (queue.Reader.TryRead(out _)) queued++; Assert.Equal(2, queued);
     }
@@ -187,11 +191,11 @@ public sealed class GatewayReadCompletedTests
         });
         meter.Start();
         var closed = new GatewayReadCompletedQueue(); closed.Complete(); var queue = new GatewayReadCompletedQueue();
-        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
+        publisher.Publish(closed, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(0, publisher.ReservedBytes);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero);
-        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input with { Query = new string('x', 16385) }, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Invalid, 0, TimeSpan.Zero);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Success, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
+        publisher.Publish(queue, GatewayReadCompletedKind.Search, authority, null, input with { Query = new string('x', 16385) }, true, false, SearchHistoryRecording.Disabled, GatewayReadCompletedOutcome.Invalid, 0, TimeSpan.Zero, GatewayRankingRoundsOutcome.None);
         Assert.Equal(3, publisher.DroppedEvents); Assert.Equal(3, measurements.Count);
         foreach (var reason in new[] { "budget", "invalid", "publish_failed" }) Assert.Equal(1, measurements[reason]);
     }
@@ -226,7 +230,7 @@ public sealed class GatewayReadCompletedTests
         GatewayReadCompletedOutcome outcome = GatewayReadCompletedOutcome.Success, GatewayReadCompletedKind kind = GatewayReadCompletedKind.Search)
     {
         transport.Services.GetRequiredService<GatewayReadCompletedPublisher>().Publish(transport.Services.GetRequiredService<GatewayReadCompletedQueue>(),
-            kind, authority, access, input, firstPage, preview, history, outcome, 1, TimeSpan.FromMilliseconds(1));
+            kind, authority, access, input, firstPage, preview, history, outcome, 1, TimeSpan.FromMilliseconds(1), GatewayRankingRoundsOutcome.None);
     }
     private static Task Drained(GatewayReadCompletedPublisher publisher) => Eventual.UntilAsync(() => Task.FromResult(publisher.ReservedBytes == 0), "activity reservation release");
     private static async Task<AccessTransport> Start(IdentityFixture f, BatchFault fault, DatabaseCommandCapture commands, long bytes = 16L * 1024 * 1024)

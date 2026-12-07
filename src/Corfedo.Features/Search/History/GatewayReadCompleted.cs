@@ -11,6 +11,14 @@ public enum GatewayReadCompletedKind { Search, File, FileSymbols, DirectoryTree,
 public enum GatewayReadCompletedOutcome { Success, Partial, Unavailable, Invalid, Cancelled, Failed }
 [Flags]
 public enum GatewaySearchScopeFeatures { None = 0, Repositories = 1, Exclusions = 2, Contexts = 4, Directory = 8, Projections = 16 }
+// How a search's module ranking rounds ended. None: the search's plan does not run the rounds (SearchExecutionPlan.RunsRankingRounds), or
+// the search ended before the execution of its plan began, as when the flow fails between planning and the executor call. Unfinished: the
+// execution of a plan that runs the rounds began and the search ended before the rounds did. Ranked: the groups that search got a supplied
+// ranking, the empty one of a query without module text included. PartsDiffered: the groups search without a supplied ranking because their
+// statistics parts differ. FewerThanTwoGroups: fewer than two groups remained in the ranking corpus, so the one left, if any, searches
+// without a supplied ranking. RankRejected: an engine node rejected a rank request as invalid, so the rank round ended and the groups left
+// in the ranking corpus search without a supplied ranking.
+public enum GatewayRankingRoundsOutcome { None, Unfinished, Ranked, PartsDiffered, FewerThanTwoGroups, RankRejected }
 
 public sealed record GatewayReadCompletedOptions : ISettings
 {
@@ -44,6 +52,9 @@ public sealed record GatewayReadCompleted
     public long? RepositoryId { get; init; }
     public int RepositoriesSearched { get; init; }
     public GatewaySearchScopeFeatures ScopeFeatures { get; init; }
+    // How the search's module ranking rounds ended, also when the search failed: Unfinished when it failed during the rounds, how they
+    // ended when it failed after them. Other reads report None.
+    public GatewayRankingRoundsOutcome RankingRoundsOutcome { get; init; }
     public required TimeSpan Duration { get; init; }
     internal GatewayReadCompletedPublisher.Reservation? Retention { get; init; }
     public bool RecordsHistory => Search is not null && Access is { } access && access.TenantId == TenantId && access.ActorId == ActorId
@@ -88,7 +99,8 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
 
     public void Publish(GatewayReadCompletedQueue queue, GatewayReadCompletedKind kind, InvocationAuthority authority, AccessStamp? access, SearchHistoryInput? input,
         bool firstPage, bool preview, SearchHistoryRecording history, GatewayReadCompletedOutcome outcome, long resultCount, TimeSpan duration,
-        bool resultCountLowerBound = false, int repositoriesSearched = 0, GatewaySearchScopeFeatures scopeFeatures = GatewaySearchScopeFeatures.None, long? repositoryId = null)
+        GatewayRankingRoundsOutcome rankingRoundsOutcome, bool resultCountLowerBound = false, int repositoriesSearched = 0,
+        GatewaySearchScopeFeatures scopeFeatures = GatewaySearchScopeFeatures.None, long? repositoryId = null)
     {
         long bytes;
         // Invalid bounded input is counted separately from capacity and transport faults; no user data enters metric tags.
@@ -98,10 +110,12 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
             input?.Validate(recording: false);
             if (kind == GatewayReadCompletedKind.Search && (input is null || repositoryId is not null)
                 || kind != GatewayReadCompletedKind.Search && input is not null
+                || kind != GatewayReadCompletedKind.Search && rankingRoundsOutcome != GatewayRankingRoundsOutcome.None
                 // Addressed reads carry the repository once its name resolved; a read rejected before that has none.
                 || ((kind is GatewayReadCompletedKind.File or GatewayReadCompletedKind.FileSymbols or GatewayReadCompletedKind.DirectoryTree
                     or GatewayReadCompletedKind.SourceChunks) && repositoryId <= 0)
-                || !Enum.IsDefined(kind) || !Enum.IsDefined(outcome) || !Enum.IsDefined(history) || resultCount < 0 || duration < TimeSpan.Zero
+                || !Enum.IsDefined(kind) || !Enum.IsDefined(outcome) || !Enum.IsDefined(history) || !Enum.IsDefined(rankingRoundsOutcome)
+                || resultCount < 0 || duration < TimeSpan.Zero
                 || repositoriesSearched is < 0 or > CodeReadLimits.MaximumRepositories || ((int)scopeFeatures & ~31) != 0)
                 throw new InvalidOperationException("Invalid read event metadata.");
             bytes = EstimateBytes(authority, input);
@@ -140,7 +154,7 @@ public sealed class GatewayReadCompletedPublisher : IDisposable
                     ExcludedRepositoryIds = selection.ExcludedRepositoryIds.ToArray(), Directory = selection.Directory is null ? null : selection.Directory with { }
                 } }, FirstPage = firstPage, Preview = preview, History = history, Outcome = outcome,
                 ResultCount = resultCount, ResultCountLowerBound = resultCountLowerBound, RepositoriesSearched = repositoriesSearched,
-                ScopeFeatures = scopeFeatures, RepositoryId = repositoryId, Duration = duration, Retention = reservation
+                ScopeFeatures = scopeFeatures, RankingRoundsOutcome = rankingRoundsOutcome, RepositoryId = repositoryId, Duration = duration, Retention = reservation
             };
             if (!queue.TryWrite(message))
             {

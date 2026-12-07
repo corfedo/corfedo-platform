@@ -66,10 +66,12 @@ public sealed class ServingFixture : IAsyncDisposable
         }
         catch { await f.DisposeAsync(); throw; }
     }
+    /// <summary>Registers a search node; <paramref name="protocolVersions"/> replaces the protocol versions it lists, by default 1 only.</summary>
     public async Task<RegisterNodeRequest> RegisterSearchAsync(string id = "dev-search", ulong diskBytes = 1024 * 1024 * 1024,
-        ulong memoryBytes = 1024 * 1024 * 1024, uint assignments = 4096)
+        ulong memoryBytes = 1024 * 1024 * 1024, uint assignments = 4096, uint[]? protocolVersions = null)
     {
         var node = EngineControlFixture.Registration(NodeRole.Search); node.Node.NodeId = id;
+        if (protocolVersions is not null) { node.SupportedProtocolVersions.Clear(); node.SupportedProtocolVersions.Add(protocolVersions); }
         node.Search.MaxDiskBytes = diskBytes; node.Search.ManagedMemoryBytes = memoryBytes; node.Search.MaxAssignments = assignments;
         Assert.Equal(LifecycleDecision.Accepted, (await Control.Client.RegisterNodeAsync(node, Headers(id))).Decision);
         await SweepAsync();
