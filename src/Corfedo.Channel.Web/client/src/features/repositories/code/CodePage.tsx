@@ -192,9 +192,9 @@ export function CodePage() {
       requestAnimationFrame(() => symbolsFilter.current?.focus());
     } else setDrawer('symbols');
   };
-  // Following a tree entry keeps the page where it is, except that a page scrolled into the content returns to the top of the
-  // content, so the next file starts at its first line while the sticky tree stays under the pointer. Runs after the router has
-  // recorded the position of the entry being left, so Back still returns to it.
+  // Following a path in the tree, the listing or the breadcrumbs keeps the page where it is, except that a page scrolled into the
+  // content returns to the top of the content, so the next file or directory starts at its first line and the repository header
+  // stays scrolled away. Runs after the router has recorded the position of the entry being left, so Back still returns to it.
   const page = useRef<HTMLDivElement>(null);
   const { scroller } = usePageFrame();
   const keepPlace = () =>
@@ -323,7 +323,7 @@ export function CodePage() {
   ) : listing.isPending ? (
     <Loading>Loading files…</Loading>
   ) : (
-    <DirectoryListing repository={repository} commit={search.commit} path={path} pages={listing} />
+    <DirectoryListing repository={repository} commit={search.commit} path={path} pages={listing} onFollow={keepPlace} />
   );
   if (!settling) shown.current = content;
 
@@ -363,7 +363,7 @@ export function CodePage() {
             </TooltipTrigger>
             <TooltipContent>{wide ? (treeOpen ? 'Hide files' : 'Show files') : 'Files'}</TooltipContent>
           </Tooltip>
-          <Breadcrumbs repository={repository} path={path} commit={search.commit} />
+          <Breadcrumbs repository={repository} path={path} commit={search.commit} onFollow={keepPlace} />
           <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             <GitCommitHorizontalIcon className="size-4" aria-hidden="true" />
             <span className="sr-only">Commit </span>
@@ -488,8 +488,18 @@ function SymbolsPanel({
   );
 }
 
-/** The path from the repository root, each directory a link. */
-function Breadcrumbs({ repository, path, commit }: { repository: BrowserRepository; path: string; commit?: string }) {
+/** The path from the repository root, each directory a link; following one keeps the page in place and calls `onFollow`. */
+function Breadcrumbs({
+  repository,
+  path,
+  commit,
+  onFollow,
+}: {
+  repository: BrowserRepository;
+  path: string;
+  commit?: string;
+  onFollow: () => void;
+}) {
   const segments = path ? path.split('/') : [];
   const root = repository.name.slice(repository.name.lastIndexOf('/') + 1);
   return (
@@ -502,6 +512,8 @@ function Breadcrumbs({ repository, path, commit }: { repository: BrowserReposito
             commit={commit}
             aria-current={segments.length ? undefined : 'page'}
             className={segments.length ? 'link' : 'font-medium hover:underline'}
+            resetScroll={false}
+            onClick={onFollow}
           >
             {root}
           </CodeLink>
@@ -524,6 +536,8 @@ function Breadcrumbs({ repository, path, commit }: { repository: BrowserReposito
                     path={segments.slice(0, index + 1).join('/')}
                     commit={commit}
                     className="link"
+                    resetScroll={false}
+                    onClick={onFollow}
                   >
                     {segment}
                   </CodeLink>
@@ -548,17 +562,20 @@ type ListingRow =
 /**
  * A directory's entries in the server's order, subdirectories first; an empty listing for a path means nothing exists there in this
  * build. Only the rows in view of the page scroll render, and the next page loads once the row after the loaded entries renders.
+ * Following an entry keeps the page in place and calls `onFollow`.
  */
 function DirectoryListing({
   repository,
   commit,
   path,
   pages,
+  onFollow,
 }: {
   repository: BrowserRepository;
   commit?: string;
   path: string;
   pages: Listing;
+  onFollow: () => void;
 }) {
   const entries = pages.data?.pages.flatMap((page) => page.entries) ?? [];
   const rows: ListingRow[] = [
@@ -630,6 +647,8 @@ function DirectoryListing({
                   path={parentOf(path)}
                   commit={commit}
                   className={cn(line, 'font-mono text-code text-muted-foreground hover:bg-accent focus-visible:-outline-offset-2')}
+                  resetScroll={false}
+                  onClick={onFollow}
                 >
                   <FolderIcon className="size-4" aria-hidden="true" />
                   ..<span className="sr-only">Parent directory</span>
@@ -640,6 +659,8 @@ function DirectoryListing({
                   path={row.entry.path}
                   commit={commit}
                   className={cn(line, 'hover:bg-accent focus-visible:-outline-offset-2')}
+                  resetScroll={false}
+                  onClick={onFollow}
                 >
                   <FileTypeIcon path={row.entry.path} directory={row.entry.directory} />
                   <span className="min-w-0 flex-1 truncate font-mono text-code">{nameOf(row.entry.path)}</span>
