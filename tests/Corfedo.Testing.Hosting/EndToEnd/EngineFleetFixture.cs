@@ -44,7 +44,67 @@ public sealed class EngineFleetFixture : IAsyncDisposable
     public EngineSearchNodes Nodes { get; private set; } = null!;
     public RequestIndexBuildRequest Request { get; private set; } = null!;
     public Guid FirstBuild { get; private set; }
+    private EngineGitServer? _git;
+    private readonly Dictionary<long, long> _configurations = [];
+    /// <summary>The IDs of the test Git server's repositories, by name.</summary>
+    public IReadOnlyDictionary<string, long> Repositories { get; private set; } = new Dictionary<string, long>();
     private EngineFleetFixture(EngineTestInputs inputs) { Containers = new(inputs.WorkspaceRoot); }
+
+    /// <summary>
+    /// The fleet over repositories made from <paramref name="repositories"/> (name, then path and content) and served by a test Git
+    /// server, discovered on the server's origin and configured to build <c>main</c>. Control and the indexer run; the search nodes are not
+    /// started and nothing is built (<see cref="BuildAsync"/>).
+    /// </summary>
+    public static async Task<EngineFleetFixture> CreateAsync(EngineTestInputs inputs, Action<IServiceCollection, HostedOwners> register,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> repositories)
+    {
+        var fixture = new EngineFleetFixture(inputs);
+        try
+        {
+            var git = fixture._git = await EngineGitServer.StartAsync(inputs.ContainerHost, Path.Combine(fixture.Workspace, "git"), repositories);
+            var forge = fixture.Forge = await ForgeTestFixture.CreateAsync(register, origin: git.Origin);
+            var metadata = repositories.Keys.Select((name, index) => new GitHubRepository { ExternalRepositoryId = 1000 + index,
+                GlobalId = "R_" + (1000 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), FullName = name,
+                CloneUrl = git.Origin + "/" + name + ".git", Archived = false, Disabled = false, Fork = false,
+                Visibility = RepositoryVisibility.Public }).ToArray();
+            foreach (var item in metadata) forge.BuildRepositories[item.ExternalRepositoryId.ToString(System.Globalization.CultureInfo.InvariantCulture)] = item;
+            forge.Pages[1] = new() { Repositories = metadata, HasMore = false };
+            await forge.DiscoverAsync(await forge.CreateRuleAsync());
+            await forge.WaitForFeedAsync();
+            var listed = (await forge.Gateway(false).InvokeAsync(new ListRepositoriesRequest(), forge.Identity.Authority)).Repositories;
+            fixture.Repositories = metadata.ToDictionary(x => x.FullName,
+                x => Assert.Single(listed, r => r.Name == Corfedo.Contracts.Search.CodeRepositoryName.Canonical(git.Origin, x.FullName)).RepositoryId);
+            foreach (var id in fixture.Repositories.Values)
+                fixture._configurations[id] = (await forge.Gateway(false).InvokeAsync(new UpdateIndexConfigurationRequest { RepositoryId = id,
+                    ExpectedRevision = 1, RefSelector = "refs/heads/main", Settings = new() }, forge.Identity.Authority)).Configuration.Revision;
+            fixture.Engine = await EngineIndexerFixture.CreateAsync(inputs, forge, fleet: true, containers: fixture.Containers,
+                configure: builder => builder.TestServices(ProfileHost.Owner, services => services.AddSingleton(new EngineFleetReadinessTrace(fixture.Workspace))
+                    .Configure<Grpc.AspNetCore.Server.GrpcServiceOptions>(options => options.Interceptors.Add<EngineFleetReadinessTrace>())));
+            await fixture.Engine.StartWorkerAsync(git.Authority);
+            fixture.Nodes = new(inputs, fixture.Containers, fixture.Engine.Control, fixture._certificates);
+            return fixture;
+        }
+        catch { await fixture.DisposeAsync(); throw; }
+    }
+
+    /// <summary>Builds the test Git server's repository <paramref name="name"/> at its commit; returns the build once it is accepted.</summary>
+    public async Task<Guid> BuildAsync(string name)
+    {
+        var id = Repositories[name];
+        // The forge answers every revision request with this commit, which the build pins when it is requested.
+        Forge.Commit = _git!.Commits[name];
+        var build = (await Forge.Gateway(false).InvokeAsync(new RequestIndexBuildRequest { RepositoryId = id,
+            ExpectedConfigurationRevision = _configurations[id], IdempotencyKey = Guid.NewGuid() }, Forge.Identity.Authority)).Build;
+        Assert.Equal(_git.Commits[name], build.PinnedCommit);
+        await Eventual.UntilAsync(async () =>
+        {
+            await using var db = Forge.Identity.TenantDb();
+            var state = await db.IndexBuilds.Where(x => x.BuildId == build.BuildId).Select(x => x.State).SingleAsync();
+            Assert.NotEqual(IndexBuildState.Failed, state);
+            return state == IndexBuildState.Accepted;
+        }, $"accepted build of {name} from the test Git server", TimeSpan.FromMinutes(2));
+        return build.BuildId;
+    }
 
     public static async Task<EngineFleetFixture> CreateAsync(EngineTestInputs inputs, Action<IServiceCollection, HostedOwners> register)
     {
@@ -369,7 +429,11 @@ public sealed class EngineFleetFixture : IAsyncDisposable
             finally
             {
                 try { if (Forge is not null) await Forge.DisposeAsync(); }
-                finally { _certificates.Dispose(); }
+                finally
+                {
+                    try { if (_git is not null) await _git.DisposeAsync(); }
+                    finally { _certificates.Dispose(); }
+                }
             }
         }
     }

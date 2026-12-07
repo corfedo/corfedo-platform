@@ -46,20 +46,22 @@ public sealed class EngineIndexerFixture : IAsyncDisposable
     /// <summary>
     /// Starts the indexer as the test's user (<see cref="ContainerWorkspace.TestUser"/>), with its runtime directory bound from
     /// <see cref="RuntimeDirectory"/>, so faults can observe its durable outbox and the test can move and delete what it writes.
+    /// Git also trusts <paramref name="gitAuthority"/>, the authority of a test Git server.
     /// </summary>
-    public async Task StartWorkerAsync()
+    public async Task StartWorkerAsync(System.Security.Cryptography.X509Certificates.X509Certificate2? gitAuthority = null)
     {
         var config = Path.Combine(Workspace, "config");
         var roots = await Containers.ReadImageFileAsync(_inputs.Image, "/etc/ssl/certs/ca-certificates.crt");
         // Git reaches the forge through the image's roots and the test CA; Control's connection trusts only the test CA.
-        await File.WriteAllTextAsync(Path.Combine(config, "ca.crt"), roots + "\n" + Control.RootCertificate);
+        await File.WriteAllTextAsync(Path.Combine(config, "ca.crt"), roots + "\n" + Control.RootCertificate
+            + (gitAuthority is null ? "" : "\n" + gitAuthority.ExportCertificatePem() + "\n"));
         using (var certificates = new Corfedo.Testing.Transport.TestCertificates())
             await EngineNodeFiles.WriteAsync(config, certificates, "indexer", "dev-indexer", Control.RootCertificate);
         var endpoint = new UriBuilder(Control.Address) { Host = _inputs.ContainerHost }.Uri;
         Directory.CreateDirectory(RuntimeDirectory);
         ContainerWorkspace.ShareWritable(RuntimeDirectory);
         Worker = await Containers.StartAsync("worker", ContainerWorkspace.Container(_inputs.Image, 2048L << 20, ContainerWorkspace.TestUser)
-            .WithEnvironment("GIT_SSL_CAINFO", "/etc/corfedo/ca.crt")
+            .WithEnvironment("CORFEDO_GIT_CA_BUNDLE", "/etc/corfedo/ca.crt")
             .WithEnvironment(EngineNodeFiles.IndexerVariables(endpoint, maxPendingResults: 100))
             .WithBindMount(config, "/etc/corfedo", AccessMode.ReadOnly)
             .WithBindMount(Control.Artifacts.Root, "/artifacts")

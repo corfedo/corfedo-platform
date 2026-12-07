@@ -38,6 +38,7 @@ certificate SANs; no Docker socket mount or privileged container is needed. Engi
 | Features | `Indexing.EndToEnd.IndexerIndexingTests`, `IndexerCompletionTests`, `IndexerCapacityTests` | Indexer clone, index and upload, atomic acceptance and graceful stop; queue expiry, storage retry, response loss before and after receipt commit, killed-indexer recovery and competing-indexer capacity across restart |
 | Features | `Fleet.EndToEnd.EngineFleetTests` | Two search processes: exact shard READY, publication, retained coexistence, natural retirement, repair and canonical deletion and unload; credential rolls with incarnation fencing, old-token rejection in both directions, single-replica outage and a surviving complete copy |
 | Features | `Search.EndToEnd.GatewaySearchTests` | Core Gateway search execution against real engines |
+| Features | `Search.EndToEnd.ModuleRankingSearchTests` | Repositories from a test Git server on two search nodes, one replica: a paged search runs the module ranking rounds on every page and returns every file once, in the order of the same search on one node |
 | Features | `Search.EndToEnd.ClassicSubstringSearchTests` | Canonical queries through local and remote Gateways against a local engine binary (below) |
 | Channel.Api | `EndToEnd.PublicSearchTests` | The public API with its own indexing environment |
 | Channel.Mcp | `EndToEnd.McpSearchTests` | The official MCP SDK with its own indexing environment |
