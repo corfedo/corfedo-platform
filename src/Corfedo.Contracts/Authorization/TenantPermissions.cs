@@ -34,7 +34,8 @@ public enum TenantPermissions : ulong
     SearchDiagnosticsRead = 1UL << 29,
     AgentTracesRead = 1UL << 30,
     WorkspaceContextsWrite = 1UL << 31,
+    DirectoryRead = 1UL << 32,
     ActiveAll = ServiceAccountsRead | ServiceAccountsWrite | MembersRead | MembersWrite | GroupsRead | GroupsWrite | SignInRead | SignInWrite | SettingsRead | SettingsWrite | SourcesRead | SourcesWrite | ClientApplicationsRead | ClientApplicationsWrite | SearchHistoryRead | SearchHistoryWrite | SearchDiagnosticsRead | AgentTracesRead
         | IntegrationsRead | IntegrationsWrite | AuditRead
-        | AiInvoke | AiManage | ConversationsRead | ConversationsWrite | SavedContextsRead | SavedContextsWrite | WorkspaceContextsWrite
+        | AiInvoke | AiManage | ConversationsRead | ConversationsWrite | SavedContextsRead | SavedContextsWrite | WorkspaceContextsWrite | DirectoryRead
 }

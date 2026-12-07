@@ -1,6 +1,9 @@
 using Corfedo.Contracts.Access;
+using Corfedo.Contracts.Authorization;
 using Corfedo.Contracts.Execution;
+using Corfedo.Data.Entities.Catalog;
 using Corfedo.Data.Entities.Identity;
+using Corfedo.Testing.Catalog;
 using Corfedo.Testing.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,22 +62,90 @@ public sealed class DirectorySearchTests
     }
 
     [Fact]
-    public async Task Every_active_member_may_search_and_invalid_requests_are_rejected()
+    public async Task Administrators_and_administrative_roles_may_search_plain_members_may_not_and_invalid_requests_are_rejected()
     {
         await using var fixture = await AccessTestData.AdministratorAsync();
         await SeedAsync(fixture);
-        await using (var db = fixture.TenantDb())
+        var roles = new[] { TenantRole.AccessManager, TenantRole.AiAdministrator, TenantRole.AuditReader }.ToDictionary(x => x, _ => Guid.NewGuid());
+        await using (var db = fixture.SystemDb())
         {
-            (await db.Memberships.SingleAsync(x => x.ActorId == fixture.Actor, Ct)).Role = MembershipRole.Member;
+            (await db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.TenantId == fixture.Tenant, Ct)).BaseRepositoryRole = BaseRepositoryRole.Reader;
+            foreach (var (role, actor) in roles)
+            {
+                db.Actors.Add(new Actor { ActorId = actor });
+                db.Memberships.Add(new TenantMembership { TenantId = fixture.Tenant, ActorId = actor });
+                db.ActorGrants.Add(new() { TenantId = fixture.Tenant, ActorId = actor, Role = role });
+            }
             await db.SaveChangesAsync(Ct);
         }
         await using var transport = await AccessTransport.StartAsync(fixture, TestOperations.Register);
-        Assert.NotEmpty((await transport.Local.InvokeAsync(new SearchDirectoryRequest { Query = "bu" }, fixture.Authority, Ct)).Entries);
+        var search = new SearchDirectoryRequest { Query = "bu" };
+        InvocationAuthority As(Guid actor) => fixture.Authority with { ActorId = actor, ContinuityId = Guid.NewGuid() };
+
+        // A plain member who reads every repository through the base role still cannot list the workspace's members and groups.
+        Assert.Equal(FailureCode.PermissionDenied,
+            (await Assert.ThrowsAsync<OperationFailure>(async () => await transport.Local.InvokeAsync(search, As(fixture.OtherActor), Ct))).Code);
+        Assert.NotEmpty((await transport.Local.InvokeAsync(search, fixture.Authority, Ct)).Entries);
+        foreach (var actor in roles.Values)
+            Assert.NotEmpty((await transport.Local.InvokeAsync(search, As(actor), Ct)).Entries);
         foreach (var invalid in new[] { new SearchDirectoryRequest { Kinds = DirectoryKinds.None }, new SearchDirectoryRequest { Kinds = (DirectoryKinds)8 },
                      new SearchDirectoryRequest { Limit = 101 }, new SearchDirectoryRequest { Query = new string('a', 101) },
                      new SearchDirectoryRequest { Query = "a\nb" }, new SearchDirectoryRequest { Cursor = "" } })
             Assert.Equal(FailureCode.InvalidArgument,
                 (await Assert.ThrowsAsync<OperationFailure>(async () => await transport.Local.InvokeAsync(invalid, fixture.Authority, Ct))).Code);
+    }
+
+    [Fact]
+    public async Task Repository_administrators_find_users_and_groups_to_add_on_their_repository_only()
+    {
+        await using var fixture = await AccessTestData.AdministratorAsync();
+        var world = await SeedAsync(fixture);
+        var (administered, other) = (await CatalogTestData.AddRepositoryAsync(fixture), await CatalogTestData.AddRepositoryAsync(fixture, external: "43"));
+        await using (var db = fixture.SystemDb())
+        {
+            (await db.Tenants.IgnoreQueryFilters().SingleAsync(x => x.TenantId == fixture.Tenant, Ct)).BaseRepositoryRole = BaseRepositoryRole.Reader;
+            db.RepositoryActorGrants.Add(new() { TenantId = fixture.Tenant, RepositoryId = administered, ActorId = world.Builder, Role = RepositoryRole.Admin });
+            await db.SaveChangesAsync(Ct);
+        }
+        await using var transport = await AccessTransport.StartAsync(fixture, TestOperations.Register);
+        var gateway = transport.Local;
+        var administrator = fixture.Authority with { ActorId = world.Builder, ContinuityId = Guid.NewGuid() };
+        var reader = fixture.Authority with { ActorId = fixture.OtherActor, ContinuityId = Guid.NewGuid() };
+        async Task<FailureCode> FailsAsync(SearchRepositoryCandidatesRequest request, InvocationAuthority caller) =>
+            (await Assert.ThrowsAsync<OperationFailure>(async () => await gateway.InvokeAsync(request, caller, Ct))).Code;
+
+        // Users and groups only, matched and ordered as the directory does.
+        var found = await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = administered, Query = " BU " }, administrator, Ct);
+        Assert.Equal([(DirectoryEntryKind.User, world.Builder, "Bob_Builder"), (DirectoryEntryKind.Group, world.Builders, "Builders")],
+            found.Entries.Select(x => (x.Kind, x.Id, x.Name)));
+        Assert.Equal([world.Builders], (await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = administered, Query = "bu",
+            Kinds = DirectoryKinds.Groups }, administrator, Ct)).Entries.Select(x => x.Id));
+
+        // Pages cover what the directory lists for users and groups, in its order, and cursors stay with their own operation.
+        var entries = new List<DirectoryEntry>();
+        string? cursor = null;
+        do
+        {
+            var page = await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = administered, Limit = 2, Cursor = cursor }, administrator, Ct);
+            entries.AddRange(page.Entries);
+            cursor = page.NextCursor;
+        } while (cursor is not null);
+        var directory = await gateway.InvokeAsync(new SearchDirectoryRequest { Kinds = DirectoryKinds.Users | DirectoryKinds.Groups }, fixture.Authority, Ct);
+        Assert.Equal(directory.Entries.Select(x => x.Id).Take(4), entries.Select(x => x.Id).Take(4));
+        Assert.Equal(directory.Entries.Select(x => x.Id).Order(), entries.Select(x => x.Id).Order());
+        var directoryCursor = (await gateway.InvokeAsync(new SearchDirectoryRequest { Kinds = DirectoryKinds.Users | DirectoryKinds.Groups, Limit = 1 },
+            fixture.Authority, Ct)).NextCursor;
+        Assert.Equal(FailureCode.InvalidArgument, await FailsAsync(new() { RepositoryId = administered, Cursor = directoryCursor }, administrator));
+
+        // The repository administrator is a plain member elsewhere: no directory, no other repository. A reader cannot search.
+        Assert.Equal(FailureCode.PermissionDenied, (await Assert.ThrowsAsync<OperationFailure>(async () =>
+            await gateway.InvokeAsync(new SearchDirectoryRequest(), administrator, Ct))).Code);
+        Assert.Equal(FailureCode.PermissionDenied, await FailsAsync(new() { RepositoryId = other }, administrator));
+        Assert.Equal(FailureCode.PermissionDenied, await FailsAsync(new() { RepositoryId = administered }, reader));
+        Assert.NotEmpty((await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = other }, fixture.Authority, Ct)).Entries);
+
+        foreach (var kinds in new[] { DirectoryKinds.None, DirectoryKinds.ServiceAccounts, DirectoryKinds.All })
+            Assert.Equal(FailureCode.InvalidArgument, await FailsAsync(new() { RepositoryId = administered, Kinds = kinds }, administrator));
     }
 
     private sealed record World(Guid Builder, Guid Robot, Guid Builders, Guid Unnamed);

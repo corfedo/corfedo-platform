@@ -23,14 +23,15 @@ public static class RoleExpansion
         TenantRole.AccessManager => new() { Tenant = TenantPermissions.MembersRead | TenantPermissions.MembersWrite
             | TenantPermissions.GroupsRead | TenantPermissions.GroupsWrite
             | TenantPermissions.ClientApplicationsRead | TenantPermissions.ClientApplicationsWrite
-            | TenantPermissions.ServiceAccountsRead | TenantPermissions.ServiceAccountsWrite | TenantPermissions.SignInRead },
+            | TenantPermissions.ServiceAccountsRead | TenantPermissions.ServiceAccountsWrite | TenantPermissions.SignInRead
+            | TenantPermissions.DirectoryRead },
         TenantRole.RepositoryAdministrator => new() { Repository = Of(RepositoryRole.Admin),
             Tenant = TenantPermissions.SourcesRead | TenantPermissions.SourcesWrite },
         TenantRole.RepositoryReader => new() { Repository = Of(RepositoryRole.Reader) },
         TenantRole.SecurityManager => new() { Repository = Of(RepositoryRole.SecurityReader) | RepositoryPermissions.SecurityWrite },
         // Holders may also use every AI profile; profile availability checks the role itself.
-        TenantRole.AiAdministrator => new() { Tenant = TenantPermissions.AiManage | TenantPermissions.AgentTracesRead },
-        TenantRole.AuditReader => new() { Tenant = TenantPermissions.AuditRead },
+        TenantRole.AiAdministrator => new() { Tenant = TenantPermissions.AiManage | TenantPermissions.AgentTracesRead | TenantPermissions.DirectoryRead },
+        TenantRole.AuditReader => new() { Tenant = TenantPermissions.AuditRead | TenantPermissions.DirectoryRead },
         TenantRole.IntegrationAdministrator => new() { Tenant = TenantPermissions.IntegrationsRead | TenantPermissions.IntegrationsWrite },
         _ => DelegatedPermissions.None
     };

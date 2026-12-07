@@ -3,6 +3,7 @@ using Corfedo.Contracts.Execution;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,11 +11,13 @@ namespace Corfedo.Channel.Web;
 
 public static partial class WebApiEndpoints
 {
-    // Repository access routes: a repository's bindings and sources, binding changes, one member's explanation and the base role.
+    // Repository access routes: a repository's bindings and sources, binding changes, the users and groups to add, one member's explanation
+    // and the base role.
     private static void MapRepositoryAccess(RouteGroupBuilder secured)
     {
         secured.MapGet("/repositories/{repositoryId}/access", RepositoryAccess).WithName("browserRepositoryAccess");
         secured.MapPost("/repositories/{repositoryId}/access", ChangeRepositoryAccess).WithName("browserChangeRepositoryAccess");
+        secured.MapGet("/repositories/{repositoryId}/access/candidates", RepositoryCandidates).WithName("browserRepositoryCandidates");
         secured.MapGet("/repositories/{repositoryId}/access/{actorId:guid}", ExplainRepositoryAccess).WithName("browserExplainRepositoryAccess");
         secured.MapPost("/settings/base-repository-role", SetBaseRepositoryRole).WithName("browserSetBaseRepositoryRole");
     }
@@ -45,6 +48,19 @@ public static partial class WebApiEndpoints
         }, WebApiSecurity.Authority(context), cancellationToken);
         return TypedResults.Ok(new BrowserRepositoryAccessChanged { RepositoryId = BrowserMapping.Revision(result.RepositoryId),
             AccessRevision = BrowserMapping.Revision(result.AccessRevision) });
+    }
+
+    // Omitted kinds search users and groups.
+    private static async Task<Ok<BrowserDirectoryPage>> RepositoryCandidates(string repositoryId, [FromQuery(Name = "q")] string? query,
+        [FromQuery(Name = "kind")] BrowserDirectoryKind[]? kinds, string? cursor, int? limit, HttpContext context,
+        [FromKeyedServices(PlatformRole.Web)] IGateway gateway, CancellationToken cancellationToken)
+    {
+        var page = await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest
+        {
+            RepositoryId = BrowserMapping.Revision(repositoryId), Query = query, Kinds = DirectoryKindsOf(kinds, SearchRepositoryCandidatesRequest.Candidates),
+            Cursor = cursor, Limit = limit ?? 50
+        }, WebApiSecurity.Authority(context), cancellationToken);
+        return TypedResults.Ok(DirectoryPage(page.Entries, page.NextCursor));
     }
 
     private static async Task<Ok<BrowserRepositoryAccessExplanation>> ExplainRepositoryAccess(string repositoryId, Guid actorId, HttpContext context,

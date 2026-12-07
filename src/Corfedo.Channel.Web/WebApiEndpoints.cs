@@ -307,23 +307,25 @@ public static partial class WebApiEndpoints
         [FromQuery(Name = "kind")] BrowserDirectoryKind[]? kinds, string? cursor, int? limit, HttpContext context,
         [FromKeyedServices(PlatformRole.Web)] IGateway gateway, CancellationToken cancellationToken)
     {
-        var selected = kinds is not { Length: > 0 } ? DirectoryKinds.All : kinds.Aggregate(DirectoryKinds.None, (all, kind) => all | kind switch
+        var page = await gateway.InvokeAsync(
+            new SearchDirectoryRequest { Query = query, Kinds = DirectoryKindsOf(kinds, DirectoryKinds.All), Cursor = cursor, Limit = limit ?? 50 },
+            WebApiSecurity.Authority(context), cancellationToken);
+        return TypedResults.Ok(DirectoryPage(page.Entries, page.NextCursor));
+    }
+
+    private static DirectoryKinds DirectoryKindsOf(BrowserDirectoryKind[]? kinds, DirectoryKinds omitted) =>
+        kinds is not { Length: > 0 } ? omitted : kinds.Aggregate(DirectoryKinds.None, (all, kind) => all | kind switch
         {
             BrowserDirectoryKind.User => DirectoryKinds.Users,
             BrowserDirectoryKind.ServiceAccount => DirectoryKinds.ServiceAccounts,
             _ => DirectoryKinds.Groups
         });
-        var page = await gateway.InvokeAsync(
-            new SearchDirectoryRequest { Query = query, Kinds = selected, Cursor = cursor, Limit = limit ?? 50 },
-            WebApiSecurity.Authority(context), cancellationToken);
-        return TypedResults.Ok(new BrowserDirectoryPage
-        {
-            Entries = page.Entries
-                .Select(x => new BrowserDirectoryEntry { Kind = (BrowserDirectoryKind)x.Kind, Id = x.Id, Name = x.Name })
-                .ToArray(),
-            NextCursor = page.NextCursor
-        });
-    }
+
+    private static BrowserDirectoryPage DirectoryPage(IReadOnlyList<DirectoryEntry> entries, string? nextCursor) => new()
+    {
+        Entries = entries.Select(x => new BrowserDirectoryEntry { Kind = (BrowserDirectoryKind)x.Kind, Id = x.Id, Name = x.Name }).ToArray(),
+        NextCursor = nextCursor
+    };
 
     private static async Task<Ok<BrowserAccessChanged>> ChangeMember(Guid actorId,
         BrowserMemberChange request, HttpContext context, [FromKeyedServices(PlatformRole.Web)] IGateway gateway,

@@ -71,5 +71,5 @@ public sealed record DelegatedPermissions
         | TenantPermissions.AiInvoke | TenantPermissions.AiManage | TenantPermissions.AuditRead | TenantPermissions.UsageRead
         | TenantPermissions.SearchHistoryRead | TenantPermissions.SearchHistoryWrite | TenantPermissions.SavedContextsRead | TenantPermissions.SavedContextsWrite
         | TenantPermissions.ConversationsRead | TenantPermissions.ConversationsWrite | TenantPermissions.SearchDiagnosticsRead
-        | TenantPermissions.AgentTracesRead | TenantPermissions.WorkspaceContextsWrite;
+        | TenantPermissions.AgentTracesRead | TenantPermissions.WorkspaceContextsWrite | TenantPermissions.DirectoryRead;
 }

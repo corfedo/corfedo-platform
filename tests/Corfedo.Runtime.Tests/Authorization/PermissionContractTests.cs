@@ -13,7 +13,7 @@ public sealed class PermissionContractTests
     public void Active_permissions_exclude_deferred_operations()
     {
         Assert.Equal(511UL, (ulong)RepositoryPermissions.ActiveAll);
-        Assert.Equal(4_290_510_799UL, (ulong)TenantPermissions.ActiveAll);
+        Assert.Equal(8_585_478_095UL, (ulong)TenantPermissions.ActiveAll);
         DelegatedPermissions.ActiveAll.Validate();
     }
 
@@ -38,14 +38,16 @@ public sealed class PermissionContractTests
         Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.MembersRead | TenantPermissions.MembersWrite
             | TenantPermissions.GroupsRead | TenantPermissions.GroupsWrite
             | TenantPermissions.ClientApplicationsRead | TenantPermissions.ClientApplicationsWrite
-            | TenantPermissions.ServiceAccountsRead | TenantPermissions.ServiceAccountsWrite | TenantPermissions.SignInRead }, RoleExpansion.Of(TenantRole.AccessManager));
+            | TenantPermissions.ServiceAccountsRead | TenantPermissions.ServiceAccountsWrite | TenantPermissions.SignInRead | TenantPermissions.DirectoryRead },
+            RoleExpansion.Of(TenantRole.AccessManager));
         Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.SourcesRead | TenantPermissions.SourcesWrite,
             Repository = RepositoryPermissions.ActiveAll }, RoleExpansion.Of(TenantRole.RepositoryAdministrator));
         Assert.Equal(new DelegatedPermissions { Repository = RoleExpansion.Of(RepositoryRole.Reader) }, RoleExpansion.Of(TenantRole.RepositoryReader));
         Assert.Equal(new DelegatedPermissions { Repository = RepositoryPermissions.MetadataRead | RepositoryPermissions.DependenciesRead
             | RepositoryPermissions.SecurityRead | RepositoryPermissions.SecurityWrite }, RoleExpansion.Of(TenantRole.SecurityManager));
-        Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.AiManage | TenantPermissions.AgentTracesRead }, RoleExpansion.Of(TenantRole.AiAdministrator));
-        Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.AuditRead }, RoleExpansion.Of(TenantRole.AuditReader));
+        Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.AiManage | TenantPermissions.AgentTracesRead | TenantPermissions.DirectoryRead },
+            RoleExpansion.Of(TenantRole.AiAdministrator));
+        Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.AuditRead | TenantPermissions.DirectoryRead }, RoleExpansion.Of(TenantRole.AuditReader));
         Assert.Equal(new DelegatedPermissions { Tenant = TenantPermissions.IntegrationsRead | TenantPermissions.IntegrationsWrite },
             RoleExpansion.Of(TenantRole.IntegrationAdministrator));
         Assert.Equal(DelegatedPermissions.None, RoleExpansion.Of((TenantRole)99));

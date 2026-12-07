@@ -7544,6 +7544,62 @@ export type BrowserChangeRepositoryAccessResponses = {
 
 export type BrowserChangeRepositoryAccessResponse = BrowserChangeRepositoryAccessResponses[keyof BrowserChangeRepositoryAccessResponses];
 
+export type BrowserRepositoryCandidatesData = {
+    body?: never;
+    path: {
+        repositoryId: string;
+    };
+    query?: {
+        q?: string;
+        kind?: Array<BrowserDirectoryKind>;
+        cursor?: string;
+        limit?: number | string;
+    };
+    url: '/web-api/repositories/{repositoryId}/access/candidates';
+};
+
+export type BrowserRepositoryCandidatesErrors = {
+    /**
+     * Bad Request
+     */
+    400: BrowserFailure;
+    /**
+     * Unauthorized
+     */
+    401: BrowserFailure;
+    /**
+     * Forbidden
+     */
+    403: BrowserFailure;
+    /**
+     * Not Found
+     */
+    404: BrowserFailure;
+    /**
+     * Conflict
+     */
+    409: BrowserFailure;
+    /**
+     * Service Unavailable
+     */
+    503: BrowserFailure;
+    /**
+     * Gateway Timeout
+     */
+    504: BrowserFailure;
+};
+
+export type BrowserRepositoryCandidatesError = BrowserRepositoryCandidatesErrors[keyof BrowserRepositoryCandidatesErrors];
+
+export type BrowserRepositoryCandidatesResponses = {
+    /**
+     * OK
+     */
+    200: BrowserDirectoryPage;
+};
+
+export type BrowserRepositoryCandidatesResponse = BrowserRepositoryCandidatesResponses[keyof BrowserRepositoryCandidatesResponses];
+
 export type BrowserExplainRepositoryAccessData = {
     body?: never;
     path: {

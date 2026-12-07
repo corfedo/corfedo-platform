@@ -335,6 +335,8 @@ public sealed class WebApiTests(BrowserHosts hosts) : IClassFixture<BrowserHosts
         var unknownRepository = f.TenantPath + "/repositories/999999/access";
         using (var repositoryAccess = await f.Get(unknownRepository)) Assert.Equal(HttpStatusCode.Forbidden, repositoryAccess.StatusCode);
         using (var explained = await f.Get(unknownRepository + $"/{session.ActorId}")) Assert.Equal(HttpStatusCode.Forbidden, explained.StatusCode);
+        using (var candidates = await f.Get(unknownRepository + "/candidates?q=manifest&kind=User&kind=Group&limit=5"))
+            Assert.Equal(HttpStatusCode.Forbidden, candidates.StatusCode);
         using (var repositoryChanged = await f.Post(unknownRepository, new BrowserRepositoryAccessChange { ExpectedAccessRevision = "1",
             Add = [new() { Kind = BrowserAccessSubjectKind.User, Id = session.ActorId, Role = BrowserGroupRepositoryRole.Reader }] }, session.AntiforgeryToken))
             Assert.Equal(HttpStatusCode.Forbidden, repositoryChanged.StatusCode);
