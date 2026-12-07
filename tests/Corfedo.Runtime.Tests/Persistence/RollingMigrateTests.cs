@@ -164,11 +164,11 @@ public sealed class RollingMigrateTests
         await AssertRowAsync(database, "1.1.0", ["1.1.0", "1.0.0"]);
         await SchemaMigration.AssertCompatibleAsync(new(database.ConnectionString), Ct, N);
 
-        // A build of release 1.1.0 without the newest migration migrated the database.
-        var newest = await ScalarAsync<string>(database, """
-            SELECT format('(%L, %L)', "MigrationId", "ProductVersion") FROM system."__EFMigrationsHistory" ORDER BY "MigrationId" DESC LIMIT 1
+        // A build of release 1.1.0 without the migration that creates the release table, and the migrations after it, migrated the database.
+        var removed = await ScalarAsync<string>(database, $"""
+            SELECT string_agg(format('(%L, %L)', "MigrationId", "ProductVersion"), ', ') FROM system."__EFMigrationsHistory" WHERE "MigrationId" >= '{SchemaReleaseMigration}'
             """);
-        await ExecuteAsync(database, NewestMigrationRemoved);
+        await ExecuteAsync(database, $"""DELETE FROM system."__EFMigrationsHistory" WHERE "MigrationId" >= '{SchemaReleaseMigration}'""");
         var before = await StateAsync(database);
 
         var refused = await MigrateAsync(database, MigrateMode.Rolling, N, role);
@@ -188,7 +188,7 @@ public sealed class RollingMigrateTests
         await AssertStartRefusedAsync(database, N);
 
         // The product migrations are this build's, and the grants and data steps of the failed migrate did not run.
-        await ExecuteAsync(database, $"""INSERT INTO system."__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES {newest}""");
+        await ExecuteAsync(database, $"""INSERT INTO system."__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES {removed}""");
         var refusedStart = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             SchemaMigration.AssertCompatibleAsync(new(database.ConnectionString), Ct, N));
         Assert.Equal("The database was migrated by release 1.1.0 and allows release 1.0.0 to start; release 1.1.0 cannot run on it.",
@@ -350,6 +350,9 @@ public sealed class RollingMigrateTests
         await migrate;
         await AssertRowAsync(database, "1.1.0", ["1.1.0", "1.0.0"]);
     }
+
+    // The migration that creates system.schema_release.
+    private const string SchemaReleaseMigration = "20261205104833_SchemaRelease";
 
     // The migration history of a build without the newest migration.
     private const string NewestMigrationRemoved =
