@@ -46,7 +46,9 @@ describe('credentials', () => {
       expect(missingField(info.kind, values)).toBeUndefined();
     }
     expect(credential('GiteaToken', { username: ' alice ', token: ' t0k ' })).toEqual({ giteaToken: { username: 'alice', token: 't0k' } });
-    expect(credential('GerritToken', { username: ' robot ', token: ' a/b+c ' })).toEqual({ gerritToken: { username: 'robot', token: 'a/b+c' } });
+    expect(credential('GerritToken', { username: ' robot ', token: ' a/b+c ' })).toEqual({
+      gerritToken: { username: 'robot', token: 'a/b+c' },
+    });
     expect(credential('GitHubApp', { appId: '1', installationId: '2', privateKeyPem: 'KEY\n' }).gitHubApp?.privateKeyPem).toBe('KEY\n');
     expect(missingField('AzureDevOpsToken', { organization: 'acme', token: '  ' })?.name).toBe('token');
   });
