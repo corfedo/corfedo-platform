@@ -7579,16 +7579,6 @@
             }
           },
           {
-            "name": "kind",
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/BrowserDirectoryKind"
-              }
-            }
-          },
-          {
             "name": "cursor",
             "in": "query",
             "schema": {

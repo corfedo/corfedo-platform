@@ -1032,9 +1032,8 @@ type global::Corfedo.Contracts.Access.SearchDirectoryResponse
 type global::Corfedo.Contracts.Access.SearchRepositoryCandidatesRequest
   key 0 RepositoryId long required
   key 1 Query string?
-  key 2 Kinds global::Corfedo.Contracts.Access.DirectoryKinds
-  key 3 Cursor string?
-  key 4 Limit int
+  key 2 Cursor string?
+  key 3 Limit int
 type global::Corfedo.Contracts.Access.SearchRepositoryCandidatesResponse
   key 0 Entries global::System.Collections.Generic.IReadOnlyList<global::Corfedo.Contracts.Access.DirectoryEntry> required
   key 1 NextCursor string?
@@ -5107,8 +5106,7 @@ initialized global::Corfedo.Contracts.Access.ListMembersRequest 0
 initialized global::Corfedo.Contracts.Access.ListRecentAuditChangesRequest 0
 initialized global::Corfedo.Contracts.Access.SearchDirectoryRequest 1
 initialized global::Corfedo.Contracts.Access.SearchDirectoryRequest 3
-initialized global::Corfedo.Contracts.Access.SearchRepositoryCandidatesRequest 2
-initialized global::Corfedo.Contracts.Access.SearchRepositoryCandidatesRequest 4
+initialized global::Corfedo.Contracts.Access.SearchRepositoryCandidatesRequest 3
 initialized global::Corfedo.Contracts.Access.SetGroupRolesRequest 1
 initialized global::Corfedo.Contracts.Access.SignInConfigurationInput 2
 initialized global::Corfedo.Contracts.Access.SignInConfigurationInput 5

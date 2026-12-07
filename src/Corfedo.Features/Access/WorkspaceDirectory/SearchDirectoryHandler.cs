@@ -28,7 +28,7 @@ public sealed class SearchDirectoryHandler(CorfedoDbContext db, ICurrentActor ca
     // The candidates do not depend on the repository; the listing keeps cursors of the two operations apart.
     public async ValueTask<SearchRepositoryCandidatesResponse> Handle(SearchRepositoryCandidatesRequest request, CancellationToken cancellationToken)
     {
-        var (entries, next) = await SearchAsync("repository-candidates", request.Query, request.Kinds, request.Cursor, request.Limit, cancellationToken);
+        var (entries, next) = await SearchAsync("repository-candidates", request.Query, DirectoryKinds.Users | DirectoryKinds.Groups, request.Cursor, request.Limit, cancellationToken);
         return new() { Entries = entries, NextCursor = next };
     }
 

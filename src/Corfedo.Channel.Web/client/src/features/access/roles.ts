@@ -61,8 +61,8 @@ export const tenantRoleHints: Record<BrowserGroupTenantRole, string> = {
   RepositoryReader: 'Reader on every repository.',
   SecurityManager: 'Dependencies and security findings on every repository, with triage and without code.',
   AiAdministrator:
-    'AI providers, profiles and spending limits, every profile, every run as far as the workspace allows, and reading the names of members and groups.',
-  AuditReader: 'The audit log and the names of members and groups.',
+    'AI providers, profiles and spending limits, every profile, every run as far as the workspace allows, and member and group names.',
+  AuditReader: 'The audit log and member and group names.',
   IntegrationAdministrator: 'Integrations such as Slack, with their access, profile and channels.',
 };
 

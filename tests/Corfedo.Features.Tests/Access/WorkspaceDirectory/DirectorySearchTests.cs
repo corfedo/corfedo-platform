@@ -118,8 +118,6 @@ public sealed class DirectorySearchTests
         var found = await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = administered, Query = " BU " }, administrator, Ct);
         Assert.Equal([(DirectoryEntryKind.User, world.Builder, "Bob_Builder"), (DirectoryEntryKind.Group, world.Builders, "Builders")],
             found.Entries.Select(x => (x.Kind, x.Id, x.Name)));
-        Assert.Equal([world.Builders], (await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = administered, Query = "bu",
-            Kinds = DirectoryKinds.Groups }, administrator, Ct)).Entries.Select(x => x.Id));
 
         // Pages cover what the directory lists for users and groups, in its order, and cursors stay with their own operation.
         var entries = new List<DirectoryEntry>();
@@ -143,9 +141,25 @@ public sealed class DirectorySearchTests
         Assert.Equal(FailureCode.PermissionDenied, await FailsAsync(new() { RepositoryId = other }, administrator));
         Assert.Equal(FailureCode.PermissionDenied, await FailsAsync(new() { RepositoryId = administered }, reader));
         Assert.NotEmpty((await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = other }, fixture.Authority, Ct)).Entries);
+    }
 
-        foreach (var kinds in new[] { DirectoryKinds.None, DirectoryKinds.ServiceAccounts, DirectoryKinds.All })
-            Assert.Equal(FailureCode.InvalidArgument, await FailsAsync(new() { RepositoryId = administered, Kinds = kinds }, administrator));
+    [Fact]
+    public async Task Repository_maintainers_may_not_search_candidates()
+    {
+        await using var fixture = await AccessTestData.AdministratorAsync();
+        var world = await SeedAsync(fixture);
+        var repository = await CatalogTestData.AddRepositoryAsync(fixture);
+        await using (var db = fixture.SystemDb())
+        {
+            db.RepositoryActorGrants.Add(new() { TenantId = fixture.Tenant, RepositoryId = repository, ActorId = world.Builder, Role = RepositoryRole.Maintainer });
+            await db.SaveChangesAsync(Ct);
+        }
+        await using var transport = await AccessTransport.StartAsync(fixture, TestOperations.Register);
+        var maintainer = fixture.Authority with { ActorId = world.Builder, ContinuityId = Guid.NewGuid() };
+
+        // Maintainer reads the repository's administration but does not change it.
+        Assert.Equal(FailureCode.PermissionDenied, (await Assert.ThrowsAsync<OperationFailure>(async () =>
+            await transport.Local.InvokeAsync(new SearchRepositoryCandidatesRequest { RepositoryId = repository }, maintainer, Ct))).Code);
     }
 
     private sealed record World(Guid Builder, Guid Robot, Guid Builders, Guid Unnamed);

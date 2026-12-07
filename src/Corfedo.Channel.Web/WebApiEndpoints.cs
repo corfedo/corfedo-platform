@@ -308,13 +308,13 @@ public static partial class WebApiEndpoints
         [FromKeyedServices(PlatformRole.Web)] IGateway gateway, CancellationToken cancellationToken)
     {
         var page = await gateway.InvokeAsync(
-            new SearchDirectoryRequest { Query = query, Kinds = DirectoryKindsOf(kinds, DirectoryKinds.All), Cursor = cursor, Limit = limit ?? 50 },
+            new SearchDirectoryRequest { Query = query, Kinds = DirectoryKindsOf(kinds), Cursor = cursor, Limit = limit ?? 50 },
             WebApiSecurity.Authority(context), cancellationToken);
         return TypedResults.Ok(DirectoryPage(page.Entries, page.NextCursor));
     }
 
-    private static DirectoryKinds DirectoryKindsOf(BrowserDirectoryKind[]? kinds, DirectoryKinds omitted) =>
-        kinds is not { Length: > 0 } ? omitted : kinds.Aggregate(DirectoryKinds.None, (all, kind) => all | kind switch
+    private static DirectoryKinds DirectoryKindsOf(BrowserDirectoryKind[]? kinds) =>
+        kinds is not { Length: > 0 } ? DirectoryKinds.All : kinds.Aggregate(DirectoryKinds.None, (all, kind) => all | kind switch
         {
             BrowserDirectoryKind.User => DirectoryKinds.Users,
             BrowserDirectoryKind.ServiceAccount => DirectoryKinds.ServiceAccounts,

@@ -30,8 +30,12 @@ public sealed record SearchDirectoryRequest : IOperation<SearchDirectoryResponse
     [Key(1)] public DirectoryKinds Kinds { get; init; } = DirectoryKinds.All;
     [Key(2)] public string? Cursor { get; init; }
     [Key(3)] public int Limit { get; init; } = 50;
-    public void Validate() => DirectorySearchRules.Validate(Query, Kinds, DirectoryKinds.All, Cursor, Limit,
-        "Choose users, service accounts, groups or a combination.");
+    public void Validate()
+    {
+        if (Kinds == DirectoryKinds.None || (Kinds & ~DirectoryKinds.All) != 0)
+            throw new OperationFailure(FailureCode.InvalidArgument, "Choose users, service accounts, groups or a combination.");
+        DirectorySearchRules.Validate(Query, Cursor, Limit);
+    }
 }
 
 /// <summary>
@@ -45,31 +49,26 @@ public sealed record SearchDirectoryRequest : IOperation<SearchDirectoryResponse
 [MessagePackObject]
 public sealed record SearchRepositoryCandidatesRequest : IOperation<SearchRepositoryCandidatesResponse>
 {
-    public const DirectoryKinds Candidates = DirectoryKinds.Users | DirectoryKinds.Groups;
-
     [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
     [RepositoryTarget]
     [Key(0)] public required long RepositoryId { get; init; }
     [Key(1)] public string? Query { get; init; }
-    [Key(2)] public DirectoryKinds Kinds { get; init; } = Candidates;
-    [Key(3)] public string? Cursor { get; init; }
-    [Key(4)] public int Limit { get; init; } = 50;
+    [Key(2)] public string? Cursor { get; init; }
+    [Key(3)] public int Limit { get; init; } = 50;
     public void Validate()
     {
         RepositoryAccessRules.Repository(RepositoryId);
-        DirectorySearchRules.Validate(Query, Kinds, Candidates, Cursor, Limit, "Choose users, groups or both.");
+        DirectorySearchRules.Validate(Query, Cursor, Limit);
     }
 }
 
 internal static class DirectorySearchRules
 {
-    public static void Validate(string? query, DirectoryKinds kinds, DirectoryKinds allowed, string? cursor, int limit, string kindsMessage)
+    public static void Validate(string? query, string? cursor, int limit)
     {
         if (query is { Length: > SearchDirectoryRequest.MaximumQueryLength } || query?.Any(char.IsControl) == true)
             throw new OperationFailure(FailureCode.InvalidArgument,
                 $"A query has at most {SearchDirectoryRequest.MaximumQueryLength} characters without control characters.");
-        if (kinds == DirectoryKinds.None || (kinds & ~allowed) != 0)
-            throw new OperationFailure(FailureCode.InvalidArgument, kindsMessage);
         if (cursor is { Length: 0 or > SearchDirectoryRequest.MaximumCursorLength })
             throw new OperationFailure(FailureCode.InvalidArgument, "Use a cursor from a previous page.");
         if (limit is < 1 or > SearchDirectoryRequest.MaximumLimit)

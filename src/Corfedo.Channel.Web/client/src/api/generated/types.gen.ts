@@ -7551,7 +7551,6 @@ export type BrowserRepositoryCandidatesData = {
     };
     query?: {
         q?: string;
-        kind?: Array<BrowserDirectoryKind>;
         cursor?: string;
         limit?: number | string;
     };

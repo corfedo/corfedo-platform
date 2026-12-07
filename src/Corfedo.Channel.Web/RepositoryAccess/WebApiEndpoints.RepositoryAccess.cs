@@ -50,15 +50,12 @@ public static partial class WebApiEndpoints
             AccessRevision = BrowserMapping.Revision(result.AccessRevision) });
     }
 
-    // Omitted kinds search users and groups.
     private static async Task<Ok<BrowserDirectoryPage>> RepositoryCandidates(string repositoryId, [FromQuery(Name = "q")] string? query,
-        [FromQuery(Name = "kind")] BrowserDirectoryKind[]? kinds, string? cursor, int? limit, HttpContext context,
-        [FromKeyedServices(PlatformRole.Web)] IGateway gateway, CancellationToken cancellationToken)
+        string? cursor, int? limit, HttpContext context, [FromKeyedServices(PlatformRole.Web)] IGateway gateway, CancellationToken cancellationToken)
     {
         var page = await gateway.InvokeAsync(new SearchRepositoryCandidatesRequest
         {
-            RepositoryId = BrowserMapping.Revision(repositoryId), Query = query, Kinds = DirectoryKindsOf(kinds, SearchRepositoryCandidatesRequest.Candidates),
-            Cursor = cursor, Limit = limit ?? 50
+            RepositoryId = BrowserMapping.RepositoryId(repositoryId), Query = query, Cursor = cursor, Limit = limit ?? 50
         }, WebApiSecurity.Authority(context), cancellationToken);
         return TypedResults.Ok(DirectoryPage(page.Entries, page.NextCursor));
     }
