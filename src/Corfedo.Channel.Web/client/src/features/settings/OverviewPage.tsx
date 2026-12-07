@@ -128,7 +128,7 @@ export function OverviewPage() {
     ...new Set(
       (sources.data ?? []).flatMap((connection) => {
         const option = sourceOptions.find((item) => item.provider === connection.provider);
-        return option && 'mark' in option ? [option.mark as MarkName] : [];
+        return option ? [option.mark] : [];
       }),
     ),
   ];

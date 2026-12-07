@@ -100,6 +100,8 @@ const providerMarks: Record<string, MarkName> = {
   Gitea: 'gitea',
   Forgejo: 'forgejo',
   BitbucketCloud: 'bitbucket',
+  AzureDevOps: 'azure-devops',
+  Gerrit: 'gerrit',
 };
 /** The forge logo for a repository's provider; providers without a mark use a generic icon. */
 export const providerMark = (provider: string): MarkName | undefined => providerMarks[provider];

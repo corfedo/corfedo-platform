@@ -4,7 +4,7 @@ import { kindInfo } from './kinds';
 
 /**
  * One way to add a connection: a forge with one credential kind. Options are the tiles of the picker and the setup pages under
- * `/settings/sources/new/:option`; `mark` is the forge's logo, or none where a Lucide icon stands in.
+ * `/settings/sources/new/:option`; `mark` is the forge's logo.
  */
 export type SourceOption = {
   id: string;
@@ -12,7 +12,7 @@ export type SourceOption = {
   line: string;
   kind: BrowserForgeCredentialKind;
   provider: BrowserForgeProvider;
-  mark?: MarkName;
+  mark: MarkName;
 };
 
 /** Setup options in the order the picker shows them. */
@@ -63,9 +63,17 @@ export const sourceOptions = [
     title: 'Azure DevOps',
     kind: 'AzureDevOpsToken',
     provider: 'AzureDevOps',
+    mark: 'azure-devops',
     line: 'A personal access token scoped to one organization.',
   },
-  { id: 'gerrit', title: 'Gerrit', kind: 'GerritToken', provider: 'Gerrit', line: 'An access token on your Gerrit server.' },
+  {
+    id: 'gerrit',
+    title: 'Gerrit',
+    kind: 'GerritToken',
+    provider: 'Gerrit',
+    mark: 'gerrit',
+    line: 'An access token on your Gerrit server.',
+  },
 ] as const satisfies readonly SourceOption[];
 
 export type SetupOption = (typeof sourceOptions)[number];

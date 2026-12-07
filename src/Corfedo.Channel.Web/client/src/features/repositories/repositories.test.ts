@@ -96,7 +96,11 @@ describe('directory rows', () => {
       inProgress(entry({ build: { state: 'Failed' } })),
       inProgress(entry()),
     ]).toEqual([true, false, false]);
-    expect([providerMark('GitHub'), providerMark('AzureDevOps'), providerMark('GenericGit')]).toEqual(['github', undefined, undefined]);
+    expect([providerMark('AzureDevOps'), providerMark('Gerrit'), providerMark('GenericGit')]).toEqual([
+      'azure-devops',
+      'gerrit',
+      undefined,
+    ]);
     expect(shortCommit('1f3a9c2e5b7d')).toBe('1f3a9c2');
   });
   it('counts Searchable alone as searchable in the summary', () => {

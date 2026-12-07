@@ -7,7 +7,6 @@ import {
   CheckCircle2Icon,
   CircleSlashIcon,
   ClockIcon,
-  GitBranchIcon,
   KeyRoundIcon,
   Loader2Icon,
   WifiOffIcon,
@@ -39,7 +38,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
 
 export function KindIcon({ kind, className }: { kind: BrowserForgeCredentialKind; className?: string }) {
   const Icon = kindInfo(kind).icon === 'app' ? AppWindowIcon : KeyRoundIcon;
@@ -48,11 +46,7 @@ export function KindIcon({ kind, className }: { kind: BrowserForgeCredentialKind
 
 /** The forge's logo for a setup option, or a Lucide icon in the foreground color where the option has no mark. */
 export function OptionIcon({ option, className }: { option: SourceOption; className?: string }) {
-  return option.mark ? (
-    <BrandMark mark={option.mark} className={className} />
-  ) : (
-    <GitBranchIcon className={cn('shrink-0 text-foreground', className)} aria-hidden="true" />
-  );
+  return <BrandMark mark={option.mark} className={className} />;
 }
 
 /** The connection's state, plus a transient failure that does not change it. */

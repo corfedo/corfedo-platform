@@ -20,11 +20,12 @@ The client contains SVG path data copied from the following projects.
 Simple Icons 16.35.0 (https://simpleicons.org, npm package simple-icons)
 Licensed under CC0-1.0, which requires no notice; listed for provenance.
 Marks: Claude Code, Claude, Cursor, GitHub, GitLab, Gitea, Forgejo, Bitbucket,
-Anthropic, DeepSeek, OpenRouter, Okta, Google, OpenID, Authentik.
+Gerrit, Anthropic, DeepSeek, OpenRouter, Okta, Google, OpenID, Authentik.
 
 Lobe Icons 1.95.1 (https://github.com/lobehub/lobe-icons, npm package
 @lobehub/icons-static-svg)
-Marks: Codex, Antigravity, GitHub Copilot, Kiro, Goose, OpenAI, Microsoft.
+Marks: Codex, Antigravity, GitHub Copilot, Kiro, Goose, OpenAI, Microsoft,
+Amazon Bedrock, Vertex AI, Microsoft Foundry (icons/azureai.svg).
 
 MIT License
 
@@ -81,6 +82,11 @@ Licensed under the Creative Commons Attribution 4.0 International License
 (CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/). The path data is
 used unmodified.
 Marks: Visual Studio Code.
+
+Azure DevOps icon by Microsoft
+(https://commons.wikimedia.org/wiki/File:Azure_DevOps_icon.svg), in the
+public domain; the path data is used with a single fill colour.
+Marks: Azure DevOps.
 
 File and language icons
 -----------------------

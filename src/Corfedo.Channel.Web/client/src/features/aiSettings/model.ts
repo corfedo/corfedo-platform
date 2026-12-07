@@ -236,6 +236,9 @@ export const providerMarks: Partial<Record<BrowserAiProviderKind, MarkName>> = {
   DeepSeek: 'deepseek',
   OpenRouter: 'openrouter',
   Gemini: 'google',
+  Bedrock: 'amazon-bedrock',
+  Foundry: 'microsoft-foundry',
+  Vertex: 'vertex-ai',
 };
 
 export const providerOptionSlugs = providerOptions.map((option) => option.slug);

@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BracesIcon, CloudIcon, ExternalLinkIcon, Loader2Icon } from 'lucide-react';
+import { BracesIcon, ExternalLinkIcon, Loader2Icon } from 'lucide-react';
 import {
   browserCreateAiProvider,
   browserTestAiProvider,
@@ -36,12 +36,11 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 
-/** The provider's logo; the cloud services and an OpenAI-compatible endpoint show a generic icon. */
+/** The provider's logo; an OpenAI-compatible endpoint shows a generic icon. */
 export function ProviderIcon({ kind, className = 'size-6' }: { kind: BrowserAiProviderKind; className?: string }) {
   const mark = providerMarks[kind];
   if (mark) return <BrandMark mark={mark} className={className} />;
-  const Icon = kind === 'Bedrock' || kind === 'Foundry' || kind === 'Vertex' ? CloudIcon : BracesIcon;
-  return <Icon className={cn('shrink-0 text-foreground', className)} aria-hidden="true" />;
+  return <BracesIcon className={cn('shrink-0 text-foreground', className)} aria-hidden="true" />;
 }
 
 const providersLink = (
