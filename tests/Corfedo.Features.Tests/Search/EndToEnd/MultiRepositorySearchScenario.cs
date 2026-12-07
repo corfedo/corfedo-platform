@@ -40,7 +40,7 @@ internal static class MultiRepositorySearchScenario
                 .Prepend(new RepositoryNameSelector { Name = "octokit/octokit.net" }).ToArray() }
         };
         var query = new SearchCodeRequest { Query = "file:(?:^|/)README[^/]*$", Options = new() { PageSize = 100, SnippetBytes = 0 } };
-        ulong partialBudget = 0;
+        ulong workBudget = 0;
         foreach (var remote in new[] { false, true })
         {
             var gateway = forge.Search(remote);
@@ -55,30 +55,43 @@ internal static class MultiRepositorySearchScenario
             }
             // Only C# files declare this namespace, so the group serving octokit.net verifies far more candidates than the other group, whatever
             // the placement.
-            var partialQuery = query with { Query = "\"namespace Octokit\"" };
+            var namespaceQuery = query with { Query = "\"namespace Octokit\"" };
             var groupWork = new List<ulong>();
             foreach (var group in plan.Groups)
             {
                 var scope = new SearchScope { Repositories = group.Builds.Select(x => (RepositorySelector)new RepositoryIdSelector { RepositoryId = x.RepositoryId }).ToArray() };
-                var complete = (await gateway.InvokeAsync(partialQuery with { Scope = scope }, forge.Identity.Authority)).Page;
+                var complete = (await gateway.InvokeAsync(namespaceQuery with { Scope = scope }, forge.Identity.Authority)).Page;
                 Assert.Equal(CodeSearchStatus.Complete, complete.Status);
                 groupWork.Add(complete.Execution!.WorkUnits);
             }
-            // The gateway gives each group half of the budget. The cheaper group completes on half of min + max only when the costs are far
-            // apart, because forked engine meters draw work in chunks and retained hits hold their output units, so a run needs more than it reports.
+            // The gateway gives each group half of min + max. The cheaper group completes on its half only when the costs are far apart,
+            // because forked engine meters draw work in chunks and retained hits hold their output units, so a run needs more than it reports.
+            // The expensive group stops on its work limit after committed results and returns its next, so it stays continuable: every
+            // repository counts as complete, the page ends at that group's frontier before it fills, and the continuation reads the group on.
             Assert.True(groupWork.Min() > 0 && groupWork.Max() >= checked(groupWork.Min() * 3),
                 "The two real execution groups must have strongly different work costs: " + string.Join(", ", groupWork));
-            partialBudget = checked(groupWork.Min() + groupWork.Max());
-            var partial = (await gateway.InvokeAsync(partialQuery with { Scope = scopes[0], Options = query.Options! with { MaximumWorkUnits = partialBudget } }, forge.Identity.Authority)).Page;
-            Assert.True(partial.Status == CodeSearchStatus.Partial && partial.Coverage.Complete > 0 && partial.Coverage.Partial > 0,
-                System.Text.Json.JsonSerializer.Serialize(new { remote, groupWork, partialBudget, partial.Status, partial.Coverage, partial.Repositories, partial.Execution }));
-            Assert.Contains(SearchPartialReason.WorkLimit, partial.Execution!.PartialReasons);
-            Assert.True(partial.Execution.WorkUnits <= partialBudget);
+            workBudget = checked(groupWork.Min() + groupWork.Max());
+            var stopped = plan.Groups[groupWork.IndexOf(groupWork.Max())].Builds.Select(x => x.RepositoryId).ToHashSet();
+            var limited = namespaceQuery with { Scope = scopes[0], Options = query.Options! with { MaximumWorkUnits = workBudget } };
+            var first = (await gateway.InvokeAsync(limited, forge.Identity.Authority)).Page;
+            Assert.True(first.Status == CodeSearchStatus.Complete && first.Coverage.Complete == 3 && first.Repositories.Count == 0
+                && first.Execution!.PartialReasons.Contains(SearchPartialReason.WorkLimit) && first.Continuation is not null,
+                System.Text.Json.JsonSerializer.Serialize(new { remote, groupWork, workBudget, first.Status, first.Coverage, first.Repositories, first.Execution,
+                    Results = first.Results.Count, Continued = first.Continuation is not null }));
+            Assert.True(first.Execution.WorkUnits <= workBudget);
+            Assert.InRange(first.Results.Count, 1, query.Options!.PageSize!.Value - 1);
+            var next = (await gateway.InvokeAsync(limited with { Continuation = first.Continuation }, forge.Identity.Authority)).Page;
+            Assert.True(next.Status == CodeSearchStatus.Complete && next.Coverage.Complete == 3 && next.Execution!.WorkUnits <= workBudget,
+                System.Text.Json.JsonSerializer.Serialize(new { remote, workBudget, next.Status, next.Coverage, next.Repositories, next.Execution }));
+            Assert.Contains(next.Results, x => stopped.Contains(((CodeFileSearchResult)x).Source.RepositoryId));
+            Assert.Empty(first.Results.Select(Identity).Intersect(next.Results.Select(Identity)));
         }
         return new { repositories = new[] { new { name = "octokit/octokit.net", commit = Corfedo.Testing.Hosting.EndToEnd.EngineIndexerFixture.RepositoryCommit } }
                 .Concat(Additional.Select(x => new { name = x.Name, commit = x.Commit })).ToArray(), served = 3, nodes = 2, groups = plan.Groups.Count,
-            no_node_covers_all_builds = true, glob_and_unqualified_names = true, partial_group_with_complete_groups = true,
-            partial_work_budget = partialBudget, placements = read.Repositories.Select(x => new { repository = x.RepositoryId, build = x.BuildId,
+            no_node_covers_all_builds = true, glob_and_unqualified_names = true, work_limited_group_continues = true,
+            work_budget = workBudget, placements = read.Repositories.Select(x => new { repository = x.RepositoryId, build = x.BuildId,
                 node = Assert.Single(x.Replicas).Node.NodeId, shards = x.Shards.Count }).ToArray() };
     }
+    private static string Identity(CodeSearchResult result)
+    { var hit = Assert.IsType<CodeFileSearchResult>(result); return $"{hit.Source.Repository}@{hit.Source.Revision}:{hit.Path}"; }
 }
