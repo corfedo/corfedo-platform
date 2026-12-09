@@ -1,4 +1,5 @@
 using Corfedo.Data.Context;
+using Corfedo.Data.Entities.System;
 using Corfedo.Runtime.Audit;
 using Corfedo.Identity.ClientConnections;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,6 +56,37 @@ public sealed class AuthorizationLockTests : IAsyncLifetime
         Assert.True(result.Succeeded, result.Error);
         Assert.Equal(0, await ValidCredentialsAsync(issued.Authorization));
         Assert.Equal("invalid_grant", (await OAuthClient.RefreshAsync(_client, result.RefreshToken!)).Error);
+    }
+
+    [Fact]
+    public async Task Two_concurrent_presentations_of_a_used_refresh_token_record_one_replay_revocation()
+    {
+        var issued = await Flows.AuthorizeAsync(_world, _issuer, _world.Identity.Tenant);
+        Assert.True((await OAuthClient.RefreshAsync(_client, issued.RefreshToken)).Succeeded);
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = _world.Identity.SystemDb();
+        var connection = db.ClientConnections.IgnoreQueryFilters().AsNoTracking().Where(x => x.ClientConnectionId == issued.Connection);
+        var before = await connection.Select(x => x.Revision).SingleAsync(ct);
+        var other = await _world.StartIssuerAsync();
+        using var otherClient = other.Client();
+        _observer.AfterLock = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _observer.ReleaseLock = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = OAuthClient.RefreshAsync(_client, issued.RefreshToken);
+        await _observer.AfterLock.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        var second = OAuthClient.RefreshAsync(otherClient, issued.RefreshToken);
+        await _world.WaitForBlockedTransactionAsync();
+        Assert.False(second.IsCompleted, "The second presentation must wait for the first one's locks.");
+        _observer.AfterLock = null;
+        _observer.ReleaseLock.SetResult();
+        Assert.Equal(["invalid_grant", "invalid_grant"], (await Task.WhenAll(first, second)).Select(x => x.Error));
+        // The first presentation revoked the family; the second found the authorization revoked under the lock and changed nothing.
+        Assert.Equal(Statuses.Revoked, (await db.Set<OpenIddictEntityFrameworkCoreAuthorization<Guid>>().AsNoTracking()
+            .SingleAsync(x => x.Id == issued.Authorization, ct)).Status);
+        Assert.Equal(before + 1, await connection.Select(x => x.Revision).SingleAsync(ct));
+        Assert.Equal([before + 1], await db.ChangeFeed.IgnoreQueryFilters().Where(x => x.Kind == ChangeKind.ClientConnection
+            && x.Key == issued.Connection.ToString() && x.Revision > before).Select(x => x.Revision).ToListAsync(ct));
+        Assert.Equal(1, await db.AuditEvents.IgnoreQueryFilters().CountAsync(x => x.Action == "oauth.connection.replay_revoked"
+            && x.SubjectKey == issued.Connection.ToString(), ct));
     }
 
     [Fact]

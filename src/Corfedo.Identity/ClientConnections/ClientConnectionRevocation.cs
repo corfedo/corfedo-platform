@@ -47,6 +47,24 @@ public sealed class ClientConnectionRevocation(CorfedoDbContext db, IOpenIddictA
         // False here includes a failed write validation; it is never reported as a successful revocation.
         if (!await authorizations.TryRevokeAsync(authorization, cancellationToken)) throw new OperationFailure(FailureCode.Unavailable, "The authorization could not be revoked.");
         await tokens.RevokeByAuthorizationIdAsync(connection.AuthorizationId.ToString("D"), cancellationToken);
+        await RecordAsync(connection, authorization, source, cause, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Records the revocation of a locked connection whose authorization and credentials the framework already revoked in this transaction:
+    /// the connection revision, change feed and audit, as <see cref="RevokeLockedAsync"/> records them, without revoking again.
+    /// </summary>
+    public async Task RecordRevokedLockedAsync(ClientConnection connection, AuditSource source, ConnectionRevocationCause cause, CancellationToken cancellationToken)
+    {
+        var authorization = await authorizations.FindByIdAsync(connection.AuthorizationId.ToString("D"), cancellationToken)
+            ?? throw new InvalidOperationException("The revoked authorization is missing.");
+        await RecordAsync(connection, authorization, source, cause, cancellationToken);
+    }
+
+    private async Task RecordAsync(ClientConnection connection, object authorization, AuditSource source, ConnectionRevocationCause cause,
+        CancellationToken cancellationToken)
+    {
         connection.Revision = checked(connection.Revision + 1);
         ChangeFeed.Record(db, ChangeKind.ClientConnection, connection.TenantId, connection.ClientConnectionId, connection.Revision);
         var interactive = connection.Kind == ClientConnectionKind.Interactive;
@@ -55,7 +73,6 @@ public sealed class ClientConnectionRevocation(CorfedoDbContext db, IOpenIddictA
             .For(AuditRef.ClientConnection(connection.ClientConnectionId, interactive ? clientName : connection.Label), new() { Cause = cause })
             .With(AuditReferenceRole.Owner, AuditRef.Actor(connection.ActorId));
         audit.Append(db, source.ForTenant(connection.TenantId), interactive ? entry.With(AuditReferenceRole.Client, AuditRef.Client(connection.ClientId, clientName)) : entry);
-        return true;
     }
 
     /// <summary>

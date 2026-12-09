@@ -1,5 +1,7 @@
+using Corfedo.Contracts.Execution;
 using Corfedo.Data.Context;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Corfedo.Identity.OAuth.Issuer;
@@ -22,24 +24,26 @@ public interface IOAuthPipelineObserver
 /// </summary>
 public sealed class OAuthRequestTransaction(CorfedoDbContext db, OAuthSettings options)
 {
+    private IDbContextTransaction? _transaction;
+
     public CorfedoDbContext Db { get; } = db;
     public Guid? LockedAuthorizationId { get; private set; }
-    // Set when the framework saved a token or authorization change in this request, such as replay revocation of a family.
-    public bool FrameworkChangeSaved { get; private set; }
 
-    public void ObserveFrameworkChanges() => Db.ChangeTracker.StateChanged += (_, args) =>
-    {
-        if (args.OldState == EntityState.Modified && args.NewState == EntityState.Unchanged
-            && args.Entry.Entity is OpenIddictEntityFrameworkCoreToken<Guid> or OpenIddictEntityFrameworkCoreAuthorization<Guid>) FrameworkChangeSaved = true;
-    };
+    /// <summary>
+    /// Set when the framework revoked the locked authorization, valid until then, in this request: its replay handling of a code or refresh
+    /// token presented again.
+    /// </summary>
+    public bool FrameworkRevokedLockedAuthorization { get; private set; }
+
+    /// <summary>
+    /// The first framework write in this request that failed. The framework logs such a failure and continues, so the request must not
+    /// commit what it wrote.
+    /// </summary>
+    public OperationFailure? FrameworkWriteFailure { get; private set; }
 
     public async Task BeginAsync(CancellationToken cancellationToken)
     {
-        if (Db.Database.CurrentTransaction is null)
-        {
-            ObserveFrameworkChanges();
-            await Db.Database.BeginTransactionAsync(cancellationToken);
-        }
+        if (Db.Database.CurrentTransaction is null) _transaction = await Db.Database.BeginTransactionAsync(cancellationToken);
     }
 
     /// <summary>
@@ -67,7 +71,20 @@ public sealed class OAuthRequestTransaction(CorfedoDbContext db, OAuthSettings o
         await Db.Database.ExecuteSqlInterpolatedAsync($"SELECT set_config('lock_timeout', {milliseconds}, true)", cancellationToken);
     }
 
-    public bool InTransaction => Db.Database.CurrentTransaction is not null;
+    /// <summary>Whether the transaction this request began is open. Other work in the same scope runs in its own transactions.</summary>
+    public bool InTransaction => _transaction is not null && Db.Database.CurrentTransaction == _transaction;
+
+    /// <summary>Notes a framework revocation of an authorization that was valid; only the locked one in an open request transaction counts.</summary>
+    internal void NoteFrameworkRevocation(Guid authorizationId)
+    {
+        if (InTransaction && authorizationId == LockedAuthorizationId) FrameworkRevokedLockedAuthorization = true;
+    }
+
+    /// <summary>Notes a failed framework write; it fails the request only when it happened in an open request transaction.</summary>
+    internal void NoteFrameworkWriteFailure(string message, Exception? cause = null)
+    {
+        if (InTransaction) FrameworkWriteFailure ??= cause is null ? new(FailureCode.Unavailable, message) : new(FailureCode.Unavailable, message, cause);
+    }
 
     public async Task SaveAsync()
     {

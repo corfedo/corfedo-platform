@@ -13,14 +13,14 @@ using static OpenIddict.Server.OpenIddictServerEvents;
 namespace Corfedo.Identity.OAuth.Issuer;
 
 /// <summary>
-/// The supported-hook integration with the OAuth framework: parent-row locking for codes and refresh tokens, checked
-/// redemption, atomic client-assertion replay consumption and commit-before-response for every protocol response.
+/// The supported-hook integration with the OAuth framework: parent-row locking for codes and refresh tokens, atomic
+/// client-assertion replay consumption and commit-before-response for every protocol response. The framework redeems the
+/// presented code or refresh token itself, under the held lock.
 /// </summary>
-internal sealed class OAuthPipeline(OAuthRequestTransaction transaction, IOpenIddictTokenManager tokens,
+internal sealed class OAuthPipeline(OAuthRequestTransaction transaction,
     OAuthSettings options, TimeProvider time, ClientConnectionRevocation revocation, AuditLog audit, IOAuthPipelineObserver? observer = null) :
     IOpenIddictServerHandler<ValidateTokenContext>, IOpenIddictServerHandler<ProcessAuthenticationContext>,
-    IOpenIddictServerHandler<ProcessSignInContext>, IOpenIddictServerHandler<ApplyTokenResponseContext>,
-    IOpenIddictServerHandler<ApplyAuthorizationResponseContext>
+    IOpenIddictServerHandler<ApplyTokenResponseContext>, IOpenIddictServerHandler<ApplyAuthorizationResponseContext>
 {
     public async ValueTask HandleAsync(ValidateTokenContext context)
     {
@@ -84,33 +84,27 @@ internal sealed class OAuthPipeline(OAuthRequestTransaction transaction, IOpenId
         if (inserted != 1) context.Reject(Errors.InvalidClient);
     }
 
-    public async ValueTask HandleAsync(ProcessSignInContext context)
-    {
-        if (!context.Request.IsRefreshTokenGrantType() && !context.Request.IsAuthorizationCodeGrantType()) return;
-        var authentication = context.Transaction.GetProperty<ProcessAuthenticationContext>(typeof(ProcessAuthenticationContext).FullName!)!;
-        var presented = context.Request.IsRefreshTokenGrantType() ? authentication.RefreshTokenPrincipal! : authentication.AuthorizationCodePrincipal!;
-        var token = presented.GetTokenId() is { } id ? await tokens.FindByIdAsync(id, context.CancellationToken) : null;
-        if (token is null || !await tokens.TryRedeemAsync(token, context.CancellationToken)) context.Reject(Errors.InvalidGrant);
-    }
-
     public ValueTask HandleAsync(ApplyTokenResponseContext context) => new(FinalizeAsync(context.Transaction, context.Response));
     public ValueTask HandleAsync(ApplyAuthorizationResponseContext context) => new(FinalizeAsync(context.Transaction, context.Response));
 
     /// <summary>
     /// Commits the request's authority changes before the adapter writes anything. A success response is issuance: if
     /// the client has gone, nothing is delivered and the transaction rolls back. An error response is a decided denial
-    /// whose side effects, such as replay revocation of a family, commit even when the client has gone.
+    /// whose side effects, such as replay revocation of a family, commit even when the client has gone. A framework
+    /// write that failed fails the request before anything is saved, so the whole transaction rolls back.
     /// </summary>
     private async Task FinalizeAsync(OpenIddictServerTransaction request, OpenIddictResponse response)
     {
         if (!transaction.InTransaction) return;
         var success = string.IsNullOrEmpty(response.Error);
         var aborted = request.GetHttpRequest()?.HttpContext.RequestAborted ?? CancellationToken.None;
-        if (!success && transaction.LockedAuthorizationId is { } locked && transaction.FrameworkChangeSaved)
+        var failure = transaction.FrameworkWriteFailure;
+        if (!success && transaction.LockedAuthorizationId is { } locked && (transaction.FrameworkRevokedLockedAuthorization || failure is not null))
         {
             if (observer is not null) await observer.BeforeReplayRevocationAsync(aborted);
-            await RecordRevocationAsync(locked, request.GetHttpRequest()?.HttpContext);
+            if (failure is null) await RecordRevocationAsync(locked, request.GetHttpRequest()?.HttpContext);
         }
+        if (failure is not null) throw failure;
         await transaction.SaveAsync();
         if (observer is not null) await observer.BeforeCommitAsync(success, aborted);
         if (success) aborted.ThrowIfCancellationRequested();
@@ -119,8 +113,9 @@ internal sealed class OAuthPipeline(OAuthRequestTransaction transaction, IOpenId
     }
 
     /// <summary>
-    /// Framework replay handling revoked credentials; announce it so warmed Gateways and ingress see the change. The revocation is an automatic
-    /// safeguard: the system actor revokes it, and the connection presenting the token is the credential.
+    /// Framework replay handling revoked the locked authorization and its credentials; record and announce it so warmed Gateways and ingress
+    /// see the change. The revocation is an automatic safeguard: the system actor revokes it, and the connection presenting the token is the
+    /// credential.
     /// </summary>
     private async Task RecordRevocationAsync(Guid authorization, HttpContext? http)
     {
@@ -129,6 +124,6 @@ internal sealed class OAuthPipeline(OAuthRequestTransaction transaction, IOpenId
         if (connection is null) return;
         var source = AuditSource.OAuth(await audit.SystemActorAsync(db, CancellationToken.None), connection.TenantId,
             http?.RequestOrigin(), AuditCredentialKind.ClientConnection, connection.ClientConnectionId);
-        await revocation.RevokeLockedAsync(connection, source, ConnectionRevocationCause.Replay, CancellationToken.None);
+        await revocation.RecordRevokedLockedAsync(connection, source, ConnectionRevocationCause.Replay, CancellationToken.None);
     }
 }

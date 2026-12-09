@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using OpenIddict.EntityFrameworkCore.Models;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -50,7 +51,10 @@ public sealed class OAuthIssuer : IComponent
                 .AddScoped<Corfedo.Identity.OAuth.Issuer.Interaction.BrowserSignIn>().AddScoped<ClientMetadataResolution>()
                 .AddScoped<ClientMetadataResolution.CachedRequest>()
                 .AddSingleton<NewClientLimits>().AddSingleton<ClientMetadataMetrics>().AddSingleton(p => new ClientMetadataFetcher(p.GetRequiredService<ClientMetadataOptions>()));
-            services.AddOpenIddict().AddServer(server =>
+            // The issuer's managers note framework revocations and failed framework writes on the request transaction (OAuthPipeline).
+            services.AddOpenIddict().AddCore(core => core
+                .ReplaceAuthorizationManager<OpenIddictEntityFrameworkCoreAuthorization<Guid>, IssuerAuthorizationManager>()
+                .ReplaceTokenManager<OpenIddictEntityFrameworkCoreToken<Guid>, IssuerTokenManager>()).AddServer(server =>
             {
                 // No static issuer: each workspace host is its own issuer (WorkspaceIssuer).
                 // OpenIddict takes endpoint paths relative to the issuer, without the leading slash.
@@ -111,7 +115,6 @@ public sealed class OAuthIssuer : IComponent
                 server.AddEventHandler<HandleConfigurationRequestContext>(builder => builder.UseScopedHandler<ClientMetadataResolution>()
                     .SetOrder(Discovery.AttachAdditionalMetadata.Descriptor.Order - 400));
                 server.AddEventHandler<HandleTokenRequestContext>(builder => builder.UseScopedHandler<IssueClientTokens>());
-                server.AddEventHandler<ProcessSignInContext>(builder => builder.UseScopedHandler<OAuthPipeline>().SetOrder(RedeemTokenEntry.Descriptor.Order - 500));
                 server.AddEventHandler<ProcessSignInContext>(builder => builder.UseInlineHandler(context =>
                 {
                     if (context.AccessTokenPrincipal is { } token && context.Principal is { } principal

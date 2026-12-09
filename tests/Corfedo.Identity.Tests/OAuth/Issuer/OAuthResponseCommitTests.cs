@@ -198,4 +198,35 @@ public sealed class OAuthResponseCommitTests : IAsyncLifetime
         Assert.True((await OAuthClient.RefreshAsync(client, winner.RefreshToken!)).Succeeded);
     }
 
+    [Fact]
+    public async Task A_failed_token_write_during_replay_revocation_rolls_back_the_whole_decision()
+    {
+        var failure = new FailingWrites(x => x is OpenIddictEntityFrameworkCoreToken<Guid>);
+        var issuer = await _world.StartIssuerAsync(overrides: builder => builder.InterceptProductDatabase(failure));
+        var issued = await Flows.AuthorizeAsync(_world, issuer, _world.Identity.Tenant);
+        using var client = issuer.Client();
+        var winner = await OAuthClient.RefreshAsync(client, issued.RefreshToken);
+        Assert.True(winner.Succeeded, winner.Error);
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = _world.Identity.SystemDb();
+        var family = db.Set<OpenIddictEntityFrameworkCoreToken<Guid>>().AsNoTracking().Where(x => x.Authorization!.Id == issued.Authorization)
+            .OrderBy(x => x.Id).Select(x => new { x.Id, x.Status, x.ConcurrencyToken });
+        var connection = db.ClientConnections.IgnoreQueryFilters().AsNoTracking().Where(x => x.ClientConnectionId == issued.Connection);
+        var feed = db.ChangeFeed.IgnoreQueryFilters().Where(x => x.Key == issued.Connection.ToString());
+        var tokens = await family.ToListAsync(ct);
+        var before = (Revision: await connection.Select(x => x.Revision).SingleAsync(ct), Feed: await feed.CountAsync(ct));
+
+        failure.Enabled = true;
+        // The framework revokes the authorization, fails to revoke one of its tokens, logs the failure and continues.
+        Assert.Equal(HttpStatusCode.InternalServerError, (await OAuthClient.RefreshAsync(client, issued.RefreshToken)).Status);
+        Assert.True(failure.Fired);
+        failure.Enabled = false;
+
+        Assert.Equal(Statuses.Valid, (await db.Set<OpenIddictEntityFrameworkCoreAuthorization<Guid>>().AsNoTracking()
+            .SingleAsync(x => x.Id == issued.Authorization, ct)).Status);
+        Assert.Equal(tokens, await family.ToListAsync(ct));
+        Assert.Equal(before, (await connection.Select(x => x.Revision).SingleAsync(ct), await feed.CountAsync(ct)));
+        Assert.Equal(0, await AuditAsync("oauth.connection.replay_revoked"));
+        Assert.True((await OAuthClient.RefreshAsync(client, winner.RefreshToken!)).Succeeded);
+    }
 }
