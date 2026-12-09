@@ -546,7 +546,7 @@
         "dependencies": {
           "Corfedo.Contracts": "[0.0.6, )",
           "Corfedo.Data": "[0.0.6, )",
-          "Corfedo.Engine.Protocol": "[0.0.5, 0.0.5]",
+          "Corfedo.Engine.Protocol": "[0.0.6, 0.0.6]",
           "Corfedo.Identity": "[0.0.6, )",
           "Corfedo.Runtime": "[0.0.6, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
@@ -641,9 +641,9 @@
       },
       "Corfedo.Engine.Protocol": {
         "type": "CentralTransitive",
-        "requested": "[0.0.5, 0.0.5]",
-        "resolved": "0.0.5",
-        "contentHash": "BK2DVXcg+CUNVnEKjEwQO0pcXeOhvQrkru0VZ2XRG9K0DqedJVkt3VslMYV1zTtMdmzakF29gJ0fW62w/l1DIg==",
+        "requested": "[0.0.6, 0.0.6]",
+        "resolved": "0.0.6",
+        "contentHash": "d+cGzf3UnL5m1tnpdGqePDIqpvBYI+4dH55n5FS09k4efpJt/Za5nTX2VCNy7DSnvOtR2GJHBKwACp/L0cdh5A==",
         "dependencies": {
           "Google.Protobuf": "3.36.2",
           "Grpc.Core.Api": "2.83.0"
