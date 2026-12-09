@@ -17,7 +17,7 @@ FROM scratch AS engine-protocol
 # Replaced by the `nuget-config` build context (a folder holding a NuGet.Config) to restore through other package sources, such as
 # a registry that holds releases before they are published. Its NuGet.Config replaces the committed one; lock files still apply.
 FROM scratch AS nuget-config
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:fe0fd4e93bd2fbb47c883b7a6369e5c8d3db8bf01cdc5981f6ee35fbdf3ff4fb AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /source
 ARG DOTNET_GCHeapHardLimit=""
 # Empty: Corfedo.Engine.Protocol comes from nuget.org at the pinned release with locked restore. A version: the package
@@ -72,7 +72,7 @@ COPY --exclude=Corfedo.Channel.Web/client src/ src/
 RUN publish-host
 COPY --from=frontend /wwwroot src/Corfedo.Channel.Web/wwwroot
 RUN publish-host
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:bfd912c83295ce66d4b706ebb8541b9f14259b0e76fbb88b2751f58ce2399d2e AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
 LABEL org.opencontainers.image.licenses="FSL-1.1-ALv2"
 # tini runs as PID 1: the kernel ignores SIGABRT sent by PID 1 to itself, so .NET as PID 1 cannot end after an unhandled exception.
 # The platform and the engine run as the same UID/GID 10001, so either can delete artifacts the other writes on a shared volume.
