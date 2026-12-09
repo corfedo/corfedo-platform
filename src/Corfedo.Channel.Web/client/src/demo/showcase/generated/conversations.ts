@@ -8,8 +8,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000001",
     "title": "Compare how tokio, fastify and gin implement graceful shutdown. Show the releva…",
-    "createdAt": "2026-11-08T21:26:18.836069+00:00",
-    "lastActivityAt": "2026-11-08T21:26:18.836069+00:00",
+    "createdAt": "2026-12-07T20:33:08.393932+00:00",
+    "lastActivityAt": "2026-12-07T20:33:08.393932+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -20,7 +20,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000001",
      "ordinal": 1,
      "text": "Compare how tokio, fastify and gin implement graceful shutdown. Show the relevant code in each and how in-flight requests are drained.",
-     "createdAt": "2026-11-08T21:26:18.836069+00:00",
+     "createdAt": "2026-12-07T20:33:08.393932+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 4,
      "profileName": "Default",
@@ -33,13 +33,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000001",
-       "createdAt": "2026-11-08T21:26:18.836069+00:00",
-       "completedAt": "2026-11-08T21:26:57.449149+00:00",
+       "createdAt": "2026-12-07T20:33:08.393932+00:00",
+       "completedAt": "2026-12-07T20:33:48.171403+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 77,
-       "answer": "# Graceful shutdown in tokio, fastify and gin\n\nAll three delegate the draining to a primitive. None of them has one built-in \"drain\" routine. In gin's case I found only documentation, not source code. I did not search tokio's runtime shutdown internals or gin's `Run` methods.\n\n## tokio: `CancellationToken` and `TaskTracker`\n\ntokio has no HTTP server. Its graceful-shutdown pattern is an [example](cite:c4:1-120) built from two `tokio-util` types: a `CancellationToken` that tells tasks to stop, and a `TaskTracker` that waits for them.\n\n```rust\nlet token = CancellationToken::new();\nlet tracker = TaskTracker::new();\nloop {\n    tokio::select! {\n        result = listener.accept() => {\n            ...\n            let token = token.clone();\n            tracker.spawn(handle_connection(socket, addr, token));\n        }\n        _ = tokio::signal::ctrl_c() => { break; }\n    }\n}\ntoken.cancel();\ntracker.close();\ntracker.wait().await;\n```\n\n**How in-flight work is drained:**\n1. Each connection runs as a tracked task. On Ctrl+C the accept loop breaks, so no new connections are accepted.\n2. `token.cancel()` fires. Each `handle_connection` runs a `select!` between the echo loop and `token.cancelled()`. When the token fires, it sends \"server shutting down\" to the client with a 1-second timeout, then returns.\n3. `tracker.close()` marks the tracker as closed. [`wait()`](cite:c13:299-327) completes only when the tracker is both closed and empty.\n4. Internally, [`add_task` and `drop_task`](cite:c13:258-285) adjust a counter held in the state's upper bits, with the closed flag in the low bit. When the last task of a closed tracker drops (`state == 3`), `notify_now` wakes the waiters.\n\nIn this example the token cancels connections rather than letting them finish. Tasks that should finish their own work would not select on the token.\n\n## fastify: `fastify.close()` on top of Node's `server.close()`\n\nThe shutdown sequence is registered as an [`onClose` handler in fastify.js](cite:c26:408-450). The documented order is in the [Server.md lifecycle](cite:c16:1497-1537):\n\n1. **Mark closing.** It sets `kState.closing = true` and calls `router.closeRoutes()`. New requests get `Connection: close`. If `return503OnClosing` is set, the [route handler](cite:c20:486-510) short-circuits with a 503 JSON body. Server.md's diagram says \"new requests receive 503\" unconditionally, but the code only does this under that option.\n2. **`preClose` hooks run** while in-flight requests continue. They are meant for closing things Node can't track, such as WebSockets. [Server.md](cite:c16:1539-1542) says these would otherwise block `server.close()`.\n3. **Connection draining**, controlled by `forceCloseConnections`:\n   - `\"idle\"` closes idle keep-alive connections only.\n   - `true` calls `closeAllConnections()`, or destroys the tracked sockets on older Node.\n   - `false` leaves idle connections to time out.\n4. **`instance.server.close(...)`.** It stops accepting new TCP connections. Per the docs, Node waits for in-flight requests to finish before it invokes the callback.\n5. **`onClose` hooks run**, then the callback or promise resolves.\n\n[Secondary bound servers](cite:c15:190-203) are closed after the main server closes, so they don't close before `preClose` finishes.\n\n## gin: plain `http.Server.Shutdown`\n\nIn the files I found, gin has no shutdown code of its own. Its [docs](cite:c1:2393-2453) tell users to wrap the router in an `http.Server` and call `Shutdown`:\n\n```go\nsrv := &http.Server{Addr: \":8080\", Handler: router}\ngo func() {\n    if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) { ... }\n}()\nquit := make(chan os.Signal, 1)\nsignal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)\n<-quit\nctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)\ndefer cancel()\nif err := srv.Shutdown(ctx); err != nil { log.Fatal(\"Server forced to shutdown:\", err) }\n```\n\n**How in-flight requests are drained:** `ListenAndServe` runs in a goroutine, and the main goroutine blocks on a signal channel. `Shutdown(ctx)` is documented to give in-flight requests until the 5-second context expires. If it expires, `Shutdown` returns an error and the program exits. The `net/http` internals are outside the indexed repo, so I haven't read how `Shutdown` tracks connections.\n\n## Comparison\n\n| | tokio | fastify | gin |\n|---|---|---|---|\n| Where it lives | Example using `tokio-util` | Core (`fastify.js`, `lib/route.js`) | Docs pattern over `net/http` |\n| Stop accepting | Break out of the accept loop | `server.close()` | `srv.Shutdown` |\n| Signal to workers | `CancellationToken` | `closing` flag, `Connection: close`, optional 503 | The `Shutdown` call itself |\n| Wait for in-flight work | `TaskTracker::wait()` | `server.close()` callback | `Shutdown` returns |\n| Timeout | A 1-second timeout on the farewell message only | None built in; `forceCloseConnections` forces closure | Caller's `context.WithTimeout` |\n| Extension points | Your own tasks | `preClose` and `onClose` hooks | None |",
+       "lastEventSequence": 113,
+       "answer": "Only fastify has graceful shutdown built into the framework. Gin hands the job to Go's `net/http`. Tokio is not an HTTP server, so it only provides primitives, and its repository shows the pattern in an example.\n\n## Summary\n\n| | **tokio** | **fastify** | **gin** |\n|---|---|---|---|\n| Where it lives | An example (`examples/graceful-shutdown.rs`) using `CancellationToken` and `TaskTracker`. Both come from `tokio_util`. | Framework code: `fastify.close()`. | Not in gin. The user calls `http.Server.Shutdown(ctx)` from the standard library. |\n| Trigger | `tokio::signal::ctrl_c()` inside `select!` | The user calls `fastify.close()` | `signal.Notify` for SIGINT/SIGTERM, then `srv.Shutdown` |\n| Stop accepting | Break out of the accept loop | `server.close()` after a `closing` flag is set | Done inside `http.Server.Shutdown`. I didn't read that code. |\n| Drain in-flight work | `tracker.wait().await` | Node's `server.close()` callback fires once requests finish. Idle keep-alive sockets are closed. | `Shutdown` waits until `ctx` expires. |\n| Timeout | A 1 s timeout on the farewell write only | None in the `close()` code I read. `forceCloseConnections: true` destroys connections. | The caller's `context.WithTimeout` (5 s in the docs) |\n\n## Tokio\n\nTokio has no HTTP layer. [The example](cite:c4:1-21) pairs a `CancellationToken`, which tells tasks to stop, with a `TaskTracker`, which waits for them to finish:\n\n```rust\nlet token = CancellationToken::new();\nlet tracker = TaskTracker::new();\n\nloop {\n    tokio::select! {\n        result = listener.accept() => {\n            ...\n            let token = token.clone();\n            tracker.spawn(handle_connection(socket, addr, token));\n        }\n        _ = tokio::signal::ctrl_c() => { break; }\n    }\n}\n\ntoken.cancel();\ntracker.close();\ntracker.wait().await;\n```\n([lines 34-75](cite:c4:34-75))\n\nHow in-flight work is drained:\n- **Stop accepting:** the `ctrl_c` branch breaks the accept loop, so no new connections are taken.\n- **Track tasks:** every connection runs through `tracker.spawn`. `tracker.close()` marks that no more tasks will be added, and `tracker.wait()` completes when all tracked tasks have ended.\n- **Cancel per connection:** [`handle_connection`](cite:c4:77-86) runs `echo` and `token.cancelled()` in a `select!`. On cancellation it calls `notify_shutdown`, which writes a notice under a 1 s `time::timeout`. A slow client therefore can't hold up shutdown ([lines 110-120](cite:c4:110-120)).\n\nIn this example, cancelling the token interrupts the connection immediately. The task is not left to finish its work. A server that wants to finish in-flight requests would have to avoid cancelling those tasks and only wait on the tracker.\n\nSeparately, the runtime's own shutdown does not drain work. Its [documented steps](cite:c13) say workers keep removing tasks from `OwnedTasks` until it is empty, and the queues are then emptied. I only saw an excerpt of that file, so I haven't traced it in detail.\n\n## Fastify\n\nFastify implements this in `fastify.close()`. The code is an `onClose` hook registered at `preReady` in [fastify.js](cite:c29:408-453):\n\n```js\nfastify.onClose((instance, done) => {\n  fastify[kState].closing = true\n  router.closeRoutes()\n\n  hookRunnerApplication('preClose', fastify[kAvvioBoot], fastify, function () {\n    if (fastify[kState].listening) {\n      if (forceCloseConnections === 'idle' && options.serverFactory) {\n        instance.server.closeIdleConnections()\n      } else if (serverHasCloseAllConnections && forceCloseConnections === true) {\n        instance.server.closeAllConnections()\n      } else if (forceCloseConnections === true) {\n        for (const conn of fastify[kKeepAliveConnections]) { conn.destroy() ... }\n      }\n    }\n    if (serverHasCloseHttp2Sessions) instance.server.closeHttp2Sessions()\n    ...\n    instance.server.close(function (err) { ... done() })\n  })\n})\n```\n\nThe [documented lifecycle](cite:c15:1497-1518) has six steps:\n1. The server is flagged as closing.\n2. `preClose` hooks run while requests are still being processed.\n3. Connections are drained according to `forceCloseConnections`.\n4. `server.close()` stops accepting TCP connections. Node waits for in-flight requests before calling back.\n5. `onClose` hooks run, once everything has completed.\n6. The callback or the returned Promise resolves.\n\nHow in-flight requests are handled:\n- **`closing` flag:** `closeRoutes()` sets `closing = true` in [lib/route.js](cite:c19:121). A request that still reaches `routeHandler` gets `Connection: close`. With `return503OnClosing` (default `true`, [line 110](cite:c19:110)) it also gets an immediate JSON 503. The comment explains why: `server.close()` and `closeIdleConnections()` only reap idle sockets, so pipelined or keep-alive requests can still arrive ([lines 486-510](cite:c19:486-510)).\n- **`forceCloseConnections`:** the default is `'idle'` when Node supports `closeIdleConnections`, otherwise `false` ([server.js lines 126-138](cite:c14:126-138)). `'idle'` closes idle keep-alive sockets and lets active requests finish. `true` destroys everything. `false` leaves idle sockets to expire through `keepAliveTimeout`.\n- **Secondary bindings:** secondary servers (extra addresses from the DNS lookup) are closed on the main server's `close` event. This keeps them from closing before the `preClose` hooks finish ([lines 189-207](cite:c14:189-207)).\n\n## Gin\n\nGin has no shutdown code of its own. `Engine.Run` builds a local `http.Server` and calls [`ListenAndServe`](cite:c34:566-583). The server variable is not exposed, so `Run` gives you no handle to shut down.\n\nThe [documented approach](cite:c1:2391-2454) is to build your own `http.Server` with the gin engine as its `Handler` and call the standard library's `Shutdown`:\n\n```go\nsrv := &http.Server{Addr: \":8080\", Handler: router}\n\ngo func() {\n  if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {\n    log.Printf(\"listen: %s\\n\", err)\n  }\n}()\n\nquit := make(chan os.Signal, 1)\nsignal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)\n<-quit\n\nctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)\ndefer cancel()\nif err := srv.Shutdown(ctx); err != nil {\n  log.Fatal(\"Server forced to shutdown:\", err)\n}\n```\n\nHow in-flight requests are handled:\n- **Where draining happens:** it is entirely in `http.Server.Shutdown`. The doc comment says the context tells the server \"it has 5 seconds to finish the request it is currently handling.\" The `net/http` source isn't indexed here, so I'm relying on that comment and on the doc's link to `Shutdown`.\n- **Nothing gin-specific:** I searched gin for `Shutdown(` and `RegisterOnShutdown` and found only this doc example. Gin has no in-flight request tracking or 503 shedding.\n- **Timeout:** if the context expires first, `Shutdown` returns an error and the example calls `log.Fatal`.\n\n## Takeaways\n\n- **Fastify** gives you the most out of the box: a `closing` flag, 503 load-shedding, hooks, and configurable connection reaping. The cost is that there is no built-in deadline.\n- **Gin** relies on Go's standard library and puts the timeout in your hands through the context.\n- **Tokio** gives you the building blocks, and you write the loop yourself. Its example cancels connections instead of letting requests finish.",
        "evidence": [
         {
          "key": "c1",
@@ -87,7 +87,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/io/async_write.rs",
+         "path": "tokio/src/io/util/shutdown.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -97,7 +97,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/runtime/blocking/shutdown.rs",
+         "path": "tokio/src/io/async_write.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -107,7 +107,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/io/util/shutdown.rs",
+         "path": "tokio/src/runtime/blocking/shutdown.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -117,7 +117,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/net/unix/stream.rs",
+         "path": "tokio/src/runtime/blocking/pool.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -127,7 +127,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/net/unix/split_owned.rs",
+         "path": "tokio/src/runtime/blocking/sharded.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -137,7 +137,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/net/tcp/stream.rs",
+         "path": "tokio/src/net/unix/datagram/socket.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -147,7 +147,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/net/unix/split.rs",
+         "path": "tokio/src/runtime/io/scheduled_io.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -157,7 +157,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio/src/process/mod.rs",
+         "path": "tokio/src/runtime/io/registration_set.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -167,7 +167,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "1",
          "repositoryName": "github.com/tokio-rs/tokio",
          "revision": "695a07dd5e5baae82eb8b6931afa61029cd9b854",
-         "path": "tokio-util/src/task/task_tracker.rs",
+         "path": "tokio/src/runtime/scheduler/multi_thread/worker.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -177,7 +177,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/hooks.d.ts",
+         "path": "lib/server.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -187,7 +187,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/server.js",
+         "path": "docs/Reference/Server.md",
          "advisoryId": null,
          "findingId": null
         },
@@ -197,7 +197,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "docs/Reference/Server.md",
+         "path": "types/hooks.d.ts",
          "advisoryId": null,
          "findingId": null
         },
@@ -207,7 +207,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "docs/Guides/Ecosystem.md",
+         "path": "types/server-factory.d.ts",
          "advisoryId": null,
          "findingId": null
         },
@@ -217,7 +217,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/server-factory.d.ts",
+         "path": "lib/request.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -227,7 +227,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/request.js",
+         "path": "lib/route.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -237,7 +237,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/route.js",
+         "path": "types/request.d.ts",
          "advisoryId": null,
          "findingId": null
         },
@@ -247,7 +247,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/request.d.ts",
+         "path": "lib/log-controller.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -257,7 +257,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/log-controller.js",
+         "path": "types/utils.d.ts",
          "advisoryId": null,
          "findingId": null
         },
@@ -267,7 +267,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/utils.d.ts",
+         "path": "docs/Guides/Ecosystem.md",
          "advisoryId": null,
          "findingId": null
         },
@@ -277,7 +277,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "docs/Reference/Hooks.md",
+         "path": "lib/handle-request.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -287,7 +287,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/instance.d.ts",
+         "path": "fastify.d.ts",
          "advisoryId": null,
          "findingId": null
         },
@@ -297,7 +297,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "fastify.js",
+         "path": "lib/hooks.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -307,7 +307,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/hooks.js",
+         "path": "lib/errors.js",
          "advisoryId": null,
          "findingId": null
         },
@@ -317,7 +317,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "docs/Reference/Errors.md",
+         "path": "docs/Reference/Hooks.md",
          "advisoryId": null,
          "findingId": null
         },
@@ -327,220 +327,357 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "13",
          "repositoryName": "github.com/fastify/fastify",
          "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "docs/Reference/Lifecycle.md",
+         "path": "fastify.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c30",
+         "kind": "source",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "test/close-pipelining.test.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c31",
+         "kind": "source",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "test/close.test.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c32",
+         "kind": "source",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "test/http2/closing.test.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c33",
+         "kind": "source",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "test/types/fastify.tst.ts",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c34",
+         "kind": "source",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "gin.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c35",
+         "kind": "source",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "ginS/gins.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c36",
+         "kind": "source",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "gin_integration_test.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c37",
+         "kind": "source",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "CHANGELOG.md",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "ccda87cf-c4e9-43c5-8ff5-db45ba4f4842",
+         "toolInvocationId": "3567cfb6-bb1c-43cb-8156-5c75bbf0740b",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 50,
-         "startedAt": "2026-11-08T21:26:22.555134+00:00",
-         "completedAt": "2026-11-08T21:26:22.670434+00:00",
+         "startedAt": "2026-12-07T20:33:09.953631+00:00",
+         "completedAt": "2026-12-07T20:33:09.967813+00:00",
          "subagent": false,
          "arguments": "{}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "cf439c72-2781-44dc-baee-434027bc5879",
+         "toolInvocationId": "8a1eef68-3f96-4dbe-98ba-c93df174af5b",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 3,
-         "startedAt": "2026-11-08T21:26:25.651697+00:00",
-         "completedAt": "2026-11-08T21:26:25.676108+00:00",
+         "startedAt": "2026-12-07T20:33:11.435173+00:00",
+         "completedAt": "2026-12-07T20:33:11.456382+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"tokio\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "2f093d60-ed8b-4af2-9513-333a41cf5a11",
+         "toolInvocationId": "4f79fe64-5248-4e4a-87fa-cf85b44b2ad7",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:25.651697+00:00",
-         "completedAt": "2026-11-08T21:26:25.692444+00:00",
+         "startedAt": "2026-12-07T20:33:11.435173+00:00",
+         "completedAt": "2026-12-07T20:33:11.450262+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"fastify\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "f2b15a44-15c2-484c-bb83-bedad399e26a",
+         "toolInvocationId": "fdd91d9f-d868-4de2-9b64-7ce80546fce2",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 18,
-         "startedAt": "2026-11-08T21:26:25.651697+00:00",
-         "completedAt": "2026-11-08T21:26:25.692444+00:00",
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:33:11.435173+00:00",
+         "completedAt": "2026-12-07T20:33:11.464491+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"gin\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "b83c3629-536f-47b6-b650-f95a0604ff4e",
+         "toolInvocationId": "49087e91-f631-45c2-b671-399c72d39743",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:26:29.255316+00:00",
-         "completedAt": "2026-11-08T21:26:29.390956+00:00",
+         "startedAt": "2026-12-07T20:33:14.086111+00:00",
+         "completedAt": "2026-12-07T20:33:14.113511+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"graceful shutdown wait for in-flight connections\", \"repositories\": [\"github.com/tokio-rs/tokio\"]}",
+         "arguments": "{\"query\": \"graceful shutdown\", \"repositories\": [\"github.com/tokio-rs/tokio\"]}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "29ce22da-e208-45bf-b4ed-a915f57bfd5c",
+         "toolInvocationId": "a3dd277e-95bc-4cc0-bcff-b7d50be313f1",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:26:29.255316+00:00",
-         "completedAt": "2026-11-08T21:26:29.390956+00:00",
+         "resultCount": 15,
+         "startedAt": "2026-12-07T20:33:14.086111+00:00",
+         "completedAt": "2026-12-07T20:33:14.122267+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"close server graceful shutdown in-flight requests\", \"repositories\": [\"github.com/fastify/fastify\"]}",
+         "arguments": "{\"query\": \"close server graceful close in-flight requests\", \"repositories\": [\"github.com/fastify/fastify\"], \"limit\": 15}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "6c6df9b4-16b0-4dc1-bd6e-5f2e7cba65c4",
+         "toolInvocationId": "b48f4eba-4cf3-4217-81e9-2e4dcca7b241",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 3,
-         "startedAt": "2026-11-08T21:26:29.255316+00:00",
-         "completedAt": "2026-11-08T21:26:29.341519+00:00",
+         "startedAt": "2026-12-07T20:33:14.086111+00:00",
+         "completedAt": "2026-12-07T20:33:14.105187+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"Shutdown graceful\", \"repositories\": [\"github.com/gin-gonic/gin\"]}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "138ccaf1-bfb8-4451-a6f1-82b7def0a4d5",
+         "toolInvocationId": "cc6297d7-14c5-482d-a1a9-05d8d4978cab",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:35.354113+00:00",
-         "completedAt": "2026-11-08T21:26:35.44555+00:00",
+         "startedAt": "2026-12-07T20:33:17.395454+00:00",
+         "completedAt": "2026-12-07T20:33:17.41863+00:00",
          "subagent": false,
          "arguments": "{\"repository\": \"github.com/tokio-rs/tokio\", \"path\": \"examples/graceful-shutdown.rs\"}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "54f7664a-f940-46af-b1aa-008021ff5c6f",
+         "toolInvocationId": "28ab019a-f4f6-4263-835d-8768992ceee2",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:35.354113+00:00",
-         "completedAt": "2026-11-08T21:26:35.538163+00:00",
+         "startedAt": "2026-12-07T20:33:17.395454+00:00",
+         "completedAt": "2026-12-07T20:33:17.41863+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"lib/server.js\", \"start_line\": 120, \"end_line\": 215}",
+         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"lib/server.js\", \"start_line\": 120, \"end_line\": 310}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "47b5eab3-340f-4546-894e-c6e3c5b88ef4",
+         "toolInvocationId": "29ade8f2-a622-45c3-9a42-c2af8d56048e",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:35.354113+00:00",
-         "completedAt": "2026-11-08T21:26:35.490566+00:00",
+         "startedAt": "2026-12-07T20:33:17.395454+00:00",
+         "completedAt": "2026-12-07T20:33:17.413386+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"lib/route.js\", \"start_line\": 484, \"end_line\": 515}",
+         "arguments": "{\"repository\": \"github.com/gin-gonic/gin\", \"path\": \"docs/doc.md\", \"start_line\": 2390, \"end_line\": 2465}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "a184533a-0035-42c0-bd44-7b04dd9e6d37",
+         "toolInvocationId": "f369eb8b-9b65-4b0c-a392-be19f5a8d187",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:35.354113+00:00",
-         "completedAt": "2026-11-08T21:26:35.399619+00:00",
+         "startedAt": "2026-12-07T20:33:17.395454+00:00",
+         "completedAt": "2026-12-07T20:33:17.425463+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/gin-gonic/gin\", \"path\": \"docs/doc.md\", \"start_line\": 2390, \"end_line\": 2460}",
+         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"lib/route.js\", \"start_line\": 460, \"end_line\": 530}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "36910c66-9d2e-4c19-8fe5-f60c0444b452",
+         "toolInvocationId": "82590223-16dd-489a-9ccb-25d7ba0676e5",
+         "name": "search_code",
+         "kind": "core",
+         "state": "failed",
+         "errorCode": "invalid_argument",
+         "resultCount": null,
+         "startedAt": "2026-12-07T20:33:19.891075+00:00",
+         "completedAt": "2026-12-07T20:33:19.90837+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"preClose closeIdleConnections closeRoutes server.close onClose\", \"repositories\": [\"github.com/fastify/fastify\"], \"file\": \"^fastify\\\\.js$\"}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "bdec0ad2-0e0c-4b3a-b1d3-bf611f39e8e4",
+         "name": "search_code",
+         "kind": "core",
+         "state": "failed",
+         "errorCode": "invalid_argument",
+         "resultCount": null,
+         "startedAt": "2026-12-07T20:33:19.891075+00:00",
+         "completedAt": "2026-12-07T20:33:19.912961+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"return503OnClosing\", \"repositories\": [\"github.com/fastify/fastify\"], \"file\": \"^(lib|fastify)\"}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "fb09e0cf-255f-4bbc-b412-7712f05c3b6a",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:26:35.354113+00:00",
-         "completedAt": "2026-11-08T21:26:35.58723+00:00",
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:33:22.012884+00:00",
+         "completedAt": "2026-12-07T20:33:22.031498+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"closeRoutes\\\" OR \\\"preClose\\\" OR \\\"closeIdleConnections\\\"\", \"repositories\": [\"github.com/fastify/fastify\"], \"limit\": 10}",
-         "stepNumber": 4
+         "arguments": "{\"query\": \"\\\"closeIdleConnections\\\" file:^fastify\\\\.js$\", \"repositories\": [\"github.com/fastify/fastify\"]}",
+         "stepNumber": 6
         },
         {
-         "toolInvocationId": "1cb473aa-89a7-40aa-85ae-57c70e9d7f5e",
+         "toolInvocationId": "40443306-48cf-4f50-8781-dd2106b8c857",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 8,
+         "startedAt": "2026-12-07T20:33:22.012884+00:00",
+         "completedAt": "2026-12-07T20:33:22.036141+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"return503OnClosing\\\"\", \"repositories\": [\"github.com/fastify/fastify\"]}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "314cdd13-8e97-4c52-a2e7-f9e178f040e3",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:40.079354+00:00",
-         "completedAt": "2026-11-08T21:26:40.113029+00:00",
+         "startedAt": "2026-12-07T20:33:25.288492+00:00",
+         "completedAt": "2026-12-07T20:33:25.307851+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"fastify.js\", \"start_line\": 404, \"end_line\": 450}",
-         "stepNumber": 5
+         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"fastify.js\", \"start_line\": 380, \"end_line\": 460}",
+         "stepNumber": 7
         },
         {
-         "toolInvocationId": "bf78176b-4cbe-40b8-9e56-16e560143b54",
+         "toolInvocationId": "4187dabb-b3a6-4cf5-a1a3-894f4c92c13a",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:40.079354+00:00",
-         "completedAt": "2026-11-08T21:26:40.191938+00:00",
+         "startedAt": "2026-12-07T20:33:25.288492+00:00",
+         "completedAt": "2026-12-07T20:33:25.303212+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"docs/Reference/Server.md\", \"start_line\": 1495, \"end_line\": 1545}",
-         "stepNumber": 5
+         "arguments": "{\"repository\": \"github.com/fastify/fastify\", \"path\": \"docs/Reference/Server.md\", \"start_line\": 1470, \"end_line\": 1530}",
+         "stepNumber": 7
         },
         {
-         "toolInvocationId": "1491fae7-1f1f-4391-9f36-ca66fcc315c4",
+         "toolInvocationId": "88f4d5f5-c3f2-47b3-b2d4-c31be18ea862",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:33:25.288492+00:00",
+         "completedAt": "2026-12-07T20:33:25.312181+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"Shutdown func Server gin RunTLS Run http.ListenAndServe\", \"repositories\": [\"github.com/gin-gonic/gin\"], \"limit\": 5}",
+         "stepNumber": 7
+        },
+        {
+         "toolInvocationId": "40f6c0e8-467c-4bd6-bb0b-b0302385120a",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:26:40.079354+00:00",
-         "completedAt": "2026-11-08T21:26:40.152667+00:00",
+         "startedAt": "2026-12-07T20:33:27.957696+00:00",
+         "completedAt": "2026-12-07T20:33:27.973653+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/tokio-rs/tokio\", \"path\": \"tokio-util/src/task/task_tracker.rs\", \"start_line\": 255, \"end_line\": 330}",
-         "stepNumber": 5
+         "arguments": "{\"repository\": \"github.com/gin-gonic/gin\", \"path\": \"gin.go\", \"start_line\": 560, \"end_line\": 590}",
+         "stepNumber": 8
+        },
+        {
+         "toolInvocationId": "d9d8ab29-2097-4dc3-b874-b4da81499363",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:33:27.957696+00:00",
+         "completedAt": "2026-12-07T20:33:27.978982+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"Shutdown(\\\" OR \\\"RegisterOnShutdown\\\"\", \"repositories\": [\"github.com/gin-gonic/gin\"], \"limit\": 10}",
+         "stepNumber": 8
         }
        ],
        "steps": [
         {
-         "stepNumber": 2,
-         "text": "Let me check whether these three repositories are indexed."
-        },
-        {
-         "stepNumber": 3,
-         "text": "All three are indexed. I'll search each for its shutdown code."
-        },
-        {
-         "stepNumber": 4,
-         "text": "I'll read the key files in each repository."
+         "stepNumber": 5,
+         "text": "Now the fastify close implementation itself."
         }
        ],
        "profileId": "a0c0a200-0000-4000-8000-000000000001",
@@ -559,8 +696,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000002",
     "title": "Review error handling across our HTTP servers: compare how axum, express, fasti…",
-    "createdAt": "2026-11-08T21:27:00.477937+00:00",
-    "lastActivityAt": "2026-11-08T21:27:00.477937+00:00",
+    "createdAt": "2026-12-07T20:33:49.385501+00:00",
+    "lastActivityAt": "2026-12-07T20:33:49.385501+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -571,7 +708,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000002",
      "ordinal": 1,
      "text": "Review error handling across our HTTP servers: compare how axum, express, fastify, gin, aspnetcore and spring-boot turn an unhandled handler error into a response, with the code for each.",
-     "createdAt": "2026-11-08T21:27:00.477937+00:00",
+     "createdAt": "2026-12-07T20:33:49.385501+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 5,
      "profileName": "Default",
@@ -584,126 +721,26 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000002",
-       "createdAt": "2026-11-08T21:27:00.477937+00:00",
-       "completedAt": "2026-11-08T21:27:12.921909+00:00",
+       "createdAt": "2026-12-07T20:33:49.385501+00:00",
+       "completedAt": "2026-12-07T20:34:05.740306+00:00",
        "status": "terminal",
        "outcome": "cost_cap_reached",
        "failureCategory": null,
-       "lastEventSequence": 35,
+       "lastEventSequence": 47,
        "answer": null,
        "evidence": [
         {
          "key": "c1",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "recovery.go",
+         "kind": "directory",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "lib",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c2",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "recovery_test.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c3",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "docs/doc.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c4",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "CHANGELOG.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c5",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "benchmarks_test.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c6",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "routes_test.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c7",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "middleware_test.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c8",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "README.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c9",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "gin_test.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c10",
-         "kind": "source",
-         "repositoryId": "18",
-         "repositoryName": "github.com/gin-gonic/gin",
-         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
-         "path": "gin.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c11",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "examples/error/index.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c12",
          "kind": "source",
          "repositoryId": "12",
          "repositoryName": "github.com/expressjs/express",
@@ -713,17 +750,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c13",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "examples/error-pages/index.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c14",
+         "key": "c3",
          "kind": "source",
          "repositoryId": "12",
          "repositoryName": "github.com/expressjs/express",
@@ -733,377 +760,77 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c15",
+         "key": "c4",
          "kind": "source",
          "repositoryId": "12",
          "repositoryName": "github.com/expressjs/express",
          "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "examples/error-pages/views/500.ejs",
+         "path": "package.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c16",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "examples/web-service/index.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c17",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "lib/response.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c18",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "examples/error-pages/views/error_header.ejs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c19",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "test/express.json.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c20",
-         "kind": "source",
-         "repositoryId": "12",
-         "repositoryName": "github.com/expressjs/express",
-         "revision": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
-         "path": "lib/request.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c21",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerMiddlewareImpl.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c22",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerMiddleware.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c23",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/Server/src/Circuits/RemoteRenderer.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c24",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/WebAssembly/WebAssembly/src/Rendering/WebAssemblyRenderer.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c25",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/Components/src/RenderTree/Renderer.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c26",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerExtensions.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c27",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerOptions.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c28",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Middleware/Diagnostics/test/UnitTests/ExceptionHandlerMiddlewareTest.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c29",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Mvc/shared/Mvc.Core.TestCommon/CommonResourceInvokerTest.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c30",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/WebView/WebView/src/Services/WebViewRenderer.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c31",
-         "kind": "source",
+         "key": "c5",
+         "kind": "directory",
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/error_handling/mod.rs",
+         "path": "axum/src/error_handling",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c32",
+         "key": "c6",
          "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/response/into_response.rs",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "recovery.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c33",
+         "key": "c7",
          "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/routing/method_routing.rs",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "recovery_test.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c34",
+         "key": "c8",
          "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/response/into_response_parts.rs",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "gin.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c35",
+         "key": "c9",
          "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/routing/route.rs",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "benchmarks_test.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c36",
+         "key": "c10",
          "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/response/mod.rs",
+         "repositoryId": "18",
+         "repositoryName": "github.com/gin-gonic/gin",
+         "revision": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+         "path": "CHANGELOG.md",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c37",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/handler/mod.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c38",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/docs/error_handling.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c39",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/routing/mod.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c40",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/handler/service.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c41",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/error-handler.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c42",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/reply.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c43",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/log-controller.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c44",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/hooks.d.ts",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c45",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "fastify.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c46",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/errors.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c47",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/route.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c48",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "lib/context.js",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c49",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/route.d.ts",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c50",
-         "kind": "source",
-         "repositoryId": "13",
-         "repositoryName": "github.com/fastify/fastify",
-         "revision": "8c0f699144187dab3b600a626829c31368762256",
-         "path": "types/type-provider.d.ts",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c51",
-         "kind": "source",
-         "repositoryId": "113",
-         "repositoryName": "github.com/spring-projects/spring-boot",
-         "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "core/spring-boot/src/main/java/org/springframework/boot/web/servlet/support/ErrorPageFilter.java",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c52",
+         "key": "c11",
          "kind": "source",
          "repositoryId": "113",
          "repositoryName": "github.com/spring-projects/spring-boot",
@@ -1113,37 +840,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c53",
+         "key": "c12",
          "kind": "source",
          "repositoryId": "113",
          "repositoryName": "github.com/spring-projects/spring-boot",
          "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "core/spring-boot/src/main/java/org/springframework/boot/web/servlet/support/ErrorPageFilterConfiguration.java",
+         "path": "module/spring-boot-webmvc/src/test/java/org/springframework/boot/webmvc/autoconfigure/error/BasicErrorControllerIntegrationTests.java",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c54",
+         "key": "c13",
          "kind": "source",
          "repositoryId": "113",
          "repositoryName": "github.com/spring-projects/spring-boot",
          "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "core/spring-boot/src/main/java/org/springframework/boot/web/servlet/support/SpringBootServletInitializer.java",
+         "path": "module/spring-boot-webmvc/src/test/java/org/springframework/boot/webmvc/autoconfigure/error/BasicErrorControllerDirectMockMvcTests.java",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c55",
+         "key": "c14",
          "kind": "source",
          "repositoryId": "113",
          "repositoryName": "github.com/spring-projects/spring-boot",
          "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "documentation/spring-boot-docs/src/main/kotlin/org/springframework/boot/docs/web/servlet/springmvc/errorhandling/errorpageswithoutspringmvc/MyErrorPagesConfiguration.kt",
+         "path": "module/spring-boot-webmvc/src/test/java/org/springframework/boot/webmvc/autoconfigure/error/BasicErrorControllerMockMvcTests.java",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c56",
+         "key": "c15",
          "kind": "source",
          "repositoryId": "113",
          "repositoryName": "github.com/spring-projects/spring-boot",
@@ -1153,221 +880,399 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c57",
+         "key": "c16",
          "kind": "source",
-         "repositoryId": "113",
-         "repositoryName": "github.com/spring-projects/spring-boot",
-         "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "documentation/spring-boot-docs/src/main/java/org/springframework/boot/docs/web/servlet/springmvc/errorhandling/errorpageswithoutspringmvc/MyErrorPagesConfiguration.java",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerMiddlewareImpl.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c58",
+         "key": "c17",
          "kind": "source",
-         "repositoryId": "113",
-         "repositoryName": "github.com/spring-projects/spring-boot",
-         "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "core/spring-boot/src/main/java/org/springframework/boot/web/error/ErrorPage.java",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerExtensions.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c59",
+         "key": "c18",
          "kind": "source",
-         "repositoryId": "113",
-         "repositoryName": "github.com/spring-projects/spring-boot",
-         "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "core/spring-boot/src/main/java/org/springframework/boot/web/error/ErrorPageRegistrarBeanPostProcessor.java",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerMiddleware.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c60",
+         "key": "c19",
          "kind": "source",
-         "repositoryId": "113",
-         "repositoryName": "github.com/spring-projects/spring-boot",
-         "revision": "39b546e7425ecd5e4fc4325bf33974d43a62d1a2",
-         "path": "integration-test/spring-boot-integration-tests/src/test/java/org/springframework/boot/web/servlet/support/ErrorPageFilterIntegrationTests.java",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "src/Components/Web/src/Forms/EditContextFieldClassExtensions.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "src/Testing/src/ShortClassNameAttribute.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/error_handling/mod.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "13",
+         "repositoryName": "github.com/fastify/fastify",
+         "revision": "8c0f699144187dab3b600a626829c31368762256",
+         "path": "lib/error-handler.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/extract/matched_path.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/routing/method_routing.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/extract/ws.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/routing/mod.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/response/sse.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c28",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/routing/strip_prefix.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c29",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/handler/service.rs",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "45a7349d-aa32-40de-9197-cd7044e86ad3",
+         "toolInvocationId": "cb6bfb45-c782-4005-b5bb-fea048a8c6b6",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 50,
-         "startedAt": "2026-11-08T21:27:03.017263+00:00",
-         "completedAt": "2026-11-08T21:27:03.030184+00:00",
+         "startedAt": "2026-12-07T20:33:50.885611+00:00",
+         "completedAt": "2026-12-07T20:33:50.89709+00:00",
          "subagent": false,
          "arguments": "{}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "09167244-ac06-4b6d-a23c-f08b69acce25",
+         "toolInvocationId": "96cacfca-933c-477b-b33f-71fcdd08ce09",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.921544+00:00",
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.070316+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"axum\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "037a772a-e068-455e-99c5-a4ff1e341567",
+         "toolInvocationId": "1abcaf54-9157-46da-a6cf-3454c712840f",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.939309+00:00",
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.074014+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"express\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "a50c70da-fbcc-47a7-9def-b033f069482c",
+         "toolInvocationId": "8d01d4b9-2145-44e4-b5b1-986e653423e4",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.939309+00:00",
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.074014+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"fastify\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "9805d1e9-de4c-4875-897d-4203fcd9060a",
+         "toolInvocationId": "d408ccc5-e100-4477-a6e8-deaab2f7275d",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 18,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.939309+00:00",
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.074014+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"gin\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "e70acc9d-ee9a-422e-b8c9-50f42381c2ea",
+         "toolInvocationId": "32628246-cd55-4b21-831a-78ccbd824042",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.939309+00:00",
+         "resultCount": 2,
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.074014+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"aspnetcore\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "a9ba75fb-a171-4432-bb89-08a2820b6c42",
+         "toolInvocationId": "6a36fe3b-4f98-48c8-9047-11d4ea945afc",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:06.896714+00:00",
-         "completedAt": "2026-11-08T21:27:06.939309+00:00",
+         "startedAt": "2026-12-07T20:33:53.056675+00:00",
+         "completedAt": "2026-12-07T20:33:53.074014+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"spring-boot\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "ed64d8b9-9a9c-40ce-942f-446c40ef2efd",
-         "name": "search_code",
+         "toolInvocationId": "dc04f11f-fc9f-4e1c-a543-28721e1fc54a",
+         "name": "list_tree",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.820128+00:00",
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.418312+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"IntoResponse for Infallible, HandleError, CatchPanic unhandled handler error into response\", \"repositories\": [\"tokio-rs/axum\"]}",
+         "arguments": "{\"repository\": \"tokio-rs/axum\", \"directory\": \"axum/src/error_handling\"}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "cb990337-fe5f-4fbe-b0ff-4e9ce193c0fe",
+         "toolInvocationId": "c2b69cb4-7003-4a6c-8d56-627961619c78",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.742193+00:00",
+         "resultCount": 3,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.418312+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"finalhandler default error handler status 500 err.status\", \"repositories\": [\"expressjs/express\"]}",
+         "arguments": "{\"query\": \"finalhandler\", \"repositories\": [\"expressjs/express\"], \"limit\": 5}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "3a24ffe0-3654-4b14-ad44-4c58e138e529",
-         "name": "search_code",
+         "toolInvocationId": "31087f49-c73f-4a45-956c-a881290d55fd",
+         "name": "list_tree",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.859107+00:00",
+         "resultCount": 31,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.411926+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"handleError default error handler 500 reply error serialization\", \"repositories\": [\"fastify/fastify\"]}",
+         "arguments": "{\"repository\": \"fastify/fastify\", \"directory\": \"lib\"}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "a5e8cd6f-4a95-40c4-a102-96a9de61b839",
+         "toolInvocationId": "206960cf-69d9-4954-bb28-0a6836292f1c",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.703318+00:00",
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.425449+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"Recovery middleware panic recovered 500 handleRecovery\", \"repositories\": [\"gin-gonic/gin\"]}",
+         "arguments": "{\"query\": \"func CustomRecoveryWithWriter recover()\", \"repositories\": [\"gin-gonic/gin\"], \"limit\": 5}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "29a96c3f-ec09-47ca-a6c6-413606a01a3f",
+         "toolInvocationId": "9ada20a2-e10f-4c12-9235-300849b85c95",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.781213+00:00",
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.432799+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"ExceptionHandlerMiddleware HandleException unhandled exception 500 status code\", \"repositories\": [\"dotnet/aspnetcore\"]}",
+         "arguments": "{\"query\": \"class ExceptionHandlerMiddlewareImpl\", \"repositories\": [\"dotnet/aspnetcore\"], \"limit\": 5}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "4492a403-b48e-4fdc-b3e6-716f6f260a8e",
+         "toolInvocationId": "237bd2aa-1b79-4cfc-bdc8-393b836954c0",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:12.669403+00:00",
-         "completedAt": "2026-11-08T21:27:12.898263+00:00",
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:33:59.381589+00:00",
+         "completedAt": "2026-12-07T20:33:59.425449+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"BasicErrorController error page /error ErrorPageFilter\", \"repositories\": [\"spring-projects/spring-boot\"]}",
+         "arguments": "{\"query\": \"class BasicErrorController\", \"repositories\": [\"spring-projects/spring-boot\"], \"limit\": 5}",
          "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "b964ebb2-4005-4580-9eaf-40c5e0113518",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.71678+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"tokio-rs/axum\", \"path\": \"axum/src/error_handling/mod.rs\"}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "d7497b1e-380e-4cbb-9396-0aa4d4739f97",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 8,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.729255+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"error handling Infallible handlers cannot fail panic\", \"repositories\": [\"tokio-rs/axum\"], \"limit\": 8}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "795328fe-3059-47c3-aae2-a24349c68773",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.721816+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"expressjs/express\", \"path\": \"lib/application.js\", \"start_line\": 140, \"end_line\": 180}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "f9726c8c-30d3-42a5-948d-7f065e91a138",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.721816+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"fastify/fastify\", \"path\": \"lib/error-handler.js\"}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "fa9242c5-4e99-4af1-9b02-10aa60f67576",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.729255+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"gin-gonic/gin\", \"path\": \"recovery.go\", \"start_line\": 1, \"end_line\": 135}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "dfb6bfac-4fe2-449b-81fb-73703f6f476e",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:05.693894+00:00",
+         "completedAt": "2026-12-07T20:34:05.729255+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"dotnet/aspnetcore\", \"path\": \"src/Middleware/Diagnostics/src/ExceptionHandler/ExceptionHandlerMiddlewareImpl.cs\"}",
+         "stepNumber": 4
         }
        ],
        "steps": [
         {
-         "stepNumber": 3,
-         "text": "All six repositories are indexed. Next I'll locate each one's error-handling code."
+         "stepNumber": 2,
+         "text": "Let me find each repo by name."
         }
        ],
        "profileId": "a0c0a200-0000-4000-8000-000000000001",
@@ -1386,8 +1291,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000003",
     "title": "How does axum extract a JSON request body, and what does the client get back wh…",
-    "createdAt": "2026-11-08T21:27:16.067647+00:00",
-    "lastActivityAt": "2026-11-08T21:27:41.655093+00:00",
+    "createdAt": "2026-12-07T20:34:10.042226+00:00",
+    "lastActivityAt": "2026-12-07T20:34:30.531037+00:00",
     "running": false,
     "revision": "2",
     "source": "Web"
@@ -1398,7 +1303,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000003",
      "ordinal": 1,
      "text": "How does axum extract a JSON request body, and what does the client get back when the body is not valid JSON?",
-     "createdAt": "2026-11-08T21:27:16.067647+00:00",
+     "createdAt": "2026-12-07T20:34:10.042226+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -1411,13 +1316,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000003",
-       "createdAt": "2026-11-08T21:27:16.067647+00:00",
-       "completedAt": "2026-11-08T21:27:38.844005+00:00",
+       "createdAt": "2026-12-07T20:34:10.042226+00:00",
+       "completedAt": "2026-12-07T20:34:26.821354+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
        "lastEventSequence": 37,
-       "answer": "# How axum extracts a JSON body\n\n## Extraction\n\n`Json<T>` implements `FromRequest` for any `T: DeserializeOwned`, in [json.rs](cite:c2:99-114). The steps are:\n\n1. **Content-Type check.** [`json_content_type`](cite:c2:138-147) parses the header as a MIME type. It accepts `application/json` and any `application/*+json` subtype. If the header is missing or doesn't match, extraction fails with `MissingJsonContentType`.\n2. **Body buffering.** `Bytes::from_request` reads the whole body into memory. A failure here becomes `JsonRejection::BytesRejection`.\n3. **Parsing.** [`Json::from_bytes`](cite:c2:164-197) first tries a plain `serde_json::from_slice`. This is the fast path.\n   - If that fails, it parses again with `serde_path_to_error`. This records the path to the failing field for the error message.\n   - It then calls `deserializer.end()`, which rejects trailing garbage after a valid value. That also produces a syntax error.\n\nThere is also an `OptionalFromRequest` impl, so `Option<Json<T>>` is supported. If there is no `Content-Type` header, it returns `None`. If the header is present but isn't JSON, it returns `MissingJsonContentType`. See [json.rs](cite:c2:116-136).\n\n## What the client gets back for invalid JSON\n\n[`make_rejection`](cite:c2:166-182) classifies the `serde_json` error and picks a rejection:\n\n| Situation | Rejection | Status | Body |\n|---|---|---|---|\n| Malformed JSON (`Syntax` or `Eof` category), or trailing data after the value | `JsonSyntaxError` | **400 Bad Request** | `Failed to parse the request body as JSON: <details>` |\n| Valid JSON that doesn't fit `T` (`Data` category, such as a wrong type or missing field) | `JsonDataError` | **422 Unprocessable Entity** | `Failed to deserialize the JSON body into the target type: <details>` |\n| Wrong or missing `Content-Type` | `MissingJsonContentType` | **415 Unsupported Media Type** | ``Expected request with `Content-Type: application/json` `` |\n\nThe statuses and base messages are defined in [rejection.rs](cite:c5:9-40). The macro in [macros.rs](cite:c11:90-148) turns them into responses. For the variants that wrap an error, the body is the base message, then `\": \"`, then the inner error's text. The response is a plain-text `(status, body_text)`. The inner error is a `serde_path_to_error` error, so it includes the path of the failing field.\n\nFor the I/O error category, `make_rejection` uses `unreachable!()` in debug builds. In release builds it returns `JsonSyntaxError`. Bodies are always buffered first, so this case shouldn't occur.\n\n## Customizing the response\n\nIf you want a different response, take `Result<Json<T>, JsonRejection>` as the handler argument and match on the variants. [extract.md](cite:c3:201-230) shows an example. `JsonRejection` is `#[non_exhaustive]`, so the match needs a catch-all arm.",
+       "answer": "`Json<T>` reads the whole body, parses it with `serde_json`, and rejects the request if anything fails. For syntactically invalid JSON the client gets a `400 Bad Request` with a plain-text body.\n\n## How extraction works\n\n`Json<T>` implements `FromRequest` for any `T: DeserializeOwned`, with `JsonRejection` as its rejection type. [In `from_request`](cite:c2:99-114) it does three things:\n\n1. It checks the `Content-Type` header. If it is not JSON, it returns `MissingJsonContentType`. [`json_content_type`](cite:c2:138-147) accepts `application/json` and any `application/*+json` suffix type.\n2. It buffers the whole body with `Bytes::from_request`. Body-read errors, such as hitting the body size limit, surface as `JsonRejection::BytesRejection`.\n3. It calls [`Json::from_bytes`](cite:c2:157-198), which first tries a plain `serde_json::from_slice`. If that fails, it re-parses with `serde_path_to_error` to get an error that includes the path to the failing field. It also calls `deserializer.end()`, so trailing garbage after valid JSON is rejected too.\n\nIf parsing fails, `make_rejection` classifies the `serde_json` error:\n\n- `Category::Syntax` and `Category::Eof` become `JsonSyntaxError`.\n- `Category::Data` becomes `JsonDataError`.\n- `Category::Io` is `unreachable!()` in debug builds and becomes `JsonSyntaxError` in release builds. It should never happen, because the body is already buffered.\n\n## What the client receives\n\nThe [rejection types](cite:c11:9-40) are defined with these status codes and body prefixes:\n\n| Case | Status | Body |\n|---|---|---|\n| Body is not syntactically valid JSON (including truncated input) | `400 Bad Request` | `Failed to parse the request body as JSON: <serde error>` |\n| Valid JSON that doesn't fit `T` (wrong type or missing field) | `422 Unprocessable Entity` | `Failed to deserialize the JSON body into the target type: <serde error>` |\n| Missing or non-JSON `Content-Type` | `415 Unsupported Media Type` | ``Expected request with `Content-Type: application/json` `` |\n\nThe response is plain text, not JSON. The [`define_rejection!` macro](cite:c17:90-148) builds the body from the fixed message, then `\": \"`, then the underlying error's `Display` output. `IntoResponse` then returns `(status, body_text)`. For malformed JSON, a body might look like `Failed to parse the request body as JSON: expected value at line 1 column 1`. The exact serde text depends on the input, and I haven't checked it against a running server.\n\n## Customising the error\n\nThe [error-handling example](cite:c7:136-142) notes that `axum::Json` responds with plain text on invalid input. It wraps `Json` with `#[derive(FromRequest)] #[from_request(via(axum::Json), rejection(AppError))]` to return its own JSON error. [`WithRejection`](cite:c9) in axum-extra and a [hand-written extractor](cite:c8:22-57) do the same job. The hand-written version uses `rejection.status()` and `rejection.body_text()`.",
        "evidence": [
         {
          "key": "c1",
@@ -1445,17 +1350,17 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/docs/extract.md",
+         "path": "axum-extra/src/response/erased_json.rs",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c4",
          "kind": "source",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": "52ce8448cb38a498f1660d55ea80df25b78f000a",
-         "path": "rust/frontend-core/src/traced_json.rs",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "examples/customize-extractor-error/src/derive_from_request.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1465,7 +1370,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/extract/rejection.rs",
+         "path": "axum-core/src/extract/mod.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1475,7 +1380,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-extra/src/extract/mod.rs",
+         "path": "axum-extra/src/json_lines.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1485,7 +1390,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/CHANGELOG.md",
+         "path": "examples/error-handling/src/main.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1495,7 +1400,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-macros/tests/from_request/pass/override_rejection_non_generic.rs",
+         "path": "examples/customize-extractor-error/src/custom_extractor.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1505,17 +1410,17 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-macros/tests/from_request/pass/override_rejection_with_via_on_struct.rs",
+         "path": "axum-extra/src/extract/with_rejection.rs",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c10",
          "kind": "source",
-         "repositoryId": "467",
-         "repositoryName": "github.com/evanw/esbuild",
-         "revision": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
-         "path": "internal/bundler_tests/bundler_packagejson_test.go",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/response/mod.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1525,7 +1430,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/macros.rs",
+         "path": "axum/src/extract/rejection.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1535,76 +1440,185 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum/src/extract/ws.rs",
+         "path": "axum-extra/src/extract/multipart.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c13",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/extract/multipart.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/extract/path/mod.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum-extra/src/response/file_stream.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum-extra/src/extract/cookie/mod.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum-core/src/macros.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/macros.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/extract/path/de.rs",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "9325a8ec-145f-4c57-adb8-f675c8ae63b1",
+         "toolInvocationId": "822a04f0-acb4-40af-a583-02e7aeabf79a",
+         "name": "list_repositories",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:11.03647+00:00",
+         "completedAt": "2026-12-07T20:34:11.046687+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"axum\"}",
+         "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "74b8499e-1d3a-4169-9b7a-806373791641",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:18.578619+00:00",
-         "completedAt": "2026-11-08T21:27:18.686493+00:00",
+         "startedAt": "2026-12-07T20:34:12.123354+00:00",
+         "completedAt": "2026-12-07T20:34:12.144127+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"JsonRejection JsonDataError JsonSyntaxError MissingJsonContentType\"}",
-         "stepNumber": 1
+         "arguments": "{\"query\": \"impl FromRequest for Json JsonRejection\", \"repositories\": [\"github.com/tokio-rs/axum\"]}",
+         "stepNumber": 2
         },
         {
-         "toolInvocationId": "68228f88-aacf-4fec-a21a-f3638f674442",
+         "toolInvocationId": "4c416ad1-2307-49b5-b8fa-fbc345b51513",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:22.735551+00:00",
-         "completedAt": "2026-11-08T21:27:22.881658+00:00",
+         "startedAt": "2026-12-07T20:34:14.10649+00:00",
+         "completedAt": "2026-12-07T20:34:14.123196+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum/src/json.rs\", \"start_line\": 95, \"end_line\": 205}",
-         "stepNumber": 2
+         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum/src/json.rs\", \"start_line\": 95, \"end_line\": 215}",
+         "stepNumber": 3
         },
         {
-         "toolInvocationId": "67a105f3-0d33-453b-999b-09535f2b2e54",
+         "toolInvocationId": "f0527630-686f-4d7f-9524-89cdcd561ecc",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:14.10649+00:00",
+         "completedAt": "2026-12-07T20:34:14.129156+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"JsonSyntaxError JsonDataError MissingJsonContentType define_rejection\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"query\": \"\\\"JsonSyntaxError\\\" file:axum/src/extract/rejection.rs\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "779ceca2-74c7-4129-8972-1af268106e53",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:22.735551+00:00",
-         "completedAt": "2026-11-08T21:27:22.97735+00:00",
+         "startedAt": "2026-12-07T20:34:16.002092+00:00",
+         "completedAt": "2026-12-07T20:34:16.018651+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum/src/extract/rejection.rs\", \"start_line\": 1, \"end_line\": 45}",
-         "stepNumber": 2
+         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum/src/extract/rejection.rs\", \"start_line\": 1, \"end_line\": 60}",
+         "stepNumber": 4
         },
         {
-         "toolInvocationId": "dcdc83ba-a372-46a7-b85d-77b9bccdaefa",
+         "toolInvocationId": "44a27583-ccbb-4d26-9cbf-2cec7e39a02d",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:34:16.002092+00:00",
+         "completedAt": "2026-12-07T20:34:16.023401+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"define_rejection macro body_text status BAD_REQUEST\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"limit\": 5}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "8cd77f14-e8f6-4017-9ddf-feb63bcdcdb1",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 3,
-         "startedAt": "2026-11-08T21:27:26.55971+00:00",
-         "completedAt": "2026-11-08T21:27:26.895847+00:00",
+         "startedAt": "2026-12-07T20:34:17.546804+00:00",
+         "completedAt": "2026-12-07T20:34:17.564742+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"macro_rules! define_rejection\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"limit\": 3}",
-         "stepNumber": 3
+         "arguments": "{\"query\": \"macro_rules! __define_rejection\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"limit\": 3}",
+         "stepNumber": 5
         },
         {
-         "toolInvocationId": "3119f663-d6ae-42d1-87ef-c61fa8c38acb",
+         "toolInvocationId": "e12ad71e-55a6-49de-a09d-171b514cf7ec",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:27:29.61498+00:00",
-         "completedAt": "2026-11-08T21:27:29.632823+00:00",
+         "startedAt": "2026-12-07T20:34:18.724218+00:00",
+         "completedAt": "2026-12-07T20:34:18.738967+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum-core/src/macros.rs\", \"start_line\": 36, \"end_line\": 150, \"revision\": \"40d061fdacd4\"}",
-         "stepNumber": 4
+         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum-core/src/macros.rs\", \"start_line\": 36, \"end_line\": 152}",
+         "stepNumber": 6
         }
        ],
        "steps": [],
@@ -1619,7 +1633,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000004",
      "ordinal": 2,
      "text": "Where is the default body size limit for that extractor set, and how do I change it for one route?",
-     "createdAt": "2026-11-08T21:27:41.655093+00:00",
+     "createdAt": "2026-12-07T20:34:30.531037+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -1632,56 +1646,16 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000004",
-       "createdAt": "2026-11-08T21:27:41.655093+00:00",
-       "completedAt": "2026-11-08T21:27:53.99573+00:00",
+       "createdAt": "2026-12-07T20:34:30.531037+00:00",
+       "completedAt": "2026-12-07T20:34:40.667867+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 23,
-       "answer": "# Default body size limit\n\n## Where the default is set\n\nThe default is **2 MB (2,097,152 bytes)**. It is hard-coded as `DEFAULT_LIMIT` in [request.rs](cite:c14:319-325) in `axum-core`. That code reads a `DefaultBodyLimitKind` from the request extensions:\n\n- `Disable` leaves the request as it is.\n- `Limit(n)` wraps the body in `http_body_util::Limited` with limit `n`.\n- If no extension is set, the 2 MB default applies. I only saw the `DEFAULT_LIMIT` constant and the two match arms in the excerpt, not the fallback branch itself.\n\nThe layer type that sets this extension is [`DefaultBodyLimit`](cite:c13:77-122), with `max(n)` and `disable()` constructors.\n\nI didn't trace the call from `Bytes::from_request`, which `Json` uses, into this limiting code. The docs for `Multipart` state that it uses the same 2 MB default ([multipart.rs](cite:c17:57-61)). The `DefaultBodyLimit` docs say it applies to `FromRequest` implementations that call the limiting helpers, either directly or through another extractor.\n\n## Changing it for one route\n\nPut the layer on that route's method router, not on the whole `Router`. This is the example in the [`DefaultBodyLimit` docs](cite:c13:47-63):\n\n```rust\nuse axum::{Router, routing::post, extract::{Json, DefaultBodyLimit}};\nuse serde_json::Value;\n\nlet app = Router::new()\n    // this route gets a 10 MB limit\n    .route(\n        \"/upload\",\n        post(|Json(v): Json<Value>| async {})\n            .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),\n    )\n    // this route keeps the 2 MB default\n    .route(\"/other\", post(|Json(v): Json<Value>| async {}));\n```\n\n- `DefaultBodyLimit::max(n)` sets a different limit.\n- `DefaultBodyLimit::disable()` removes the limit. Only do this if something else bounds the body size.\n- Calling `.layer(...)` on the `Router` applies the limit to every route.\n\n## When the limit is exceeded\n\nI haven't read how a `Json` request that exceeds the limit is turned into a response. `Bytes::from_request` fails, so `Json` returns `JsonRejection::BytesRejection`. I didn't check which status code that maps to.\n\n## Third-party extractors\n\nThe docs say `DefaultBodyLimit` only affects extractors that opt in. If you need a limit that also covers other extractors, they recommend `RequestBodyLimit` from tower-http ([docs](cite:c13:15-45)).",
+       "lastEventSequence": 19,
+       "answer": "The default is 2 MB. It is set in axum-core, not in `Json` itself, and you can change it for one route by putting a `DefaultBodyLimit` layer on that route.\n\n## Where the default is set\n\n- The constant is in [`with_limited_body`](cite:c20:316-328) in `axum-core/src/ext_traits/request.rs`: `const DEFAULT_LIMIT: usize = 2_097_152; // 2 mb`.\n- `with_limited_body` checks the request extensions for a `DefaultBodyLimitKind`. `Disable` leaves the body alone, `Limit(n)` wraps the body in `http_body_util::Limited` at `n`, and if nothing is set it wraps it at `DEFAULT_LIMIT`.\n- `Json` gets this limit through `Bytes::from_request`, which `Json::from_request` calls. This is the same path as `String` and `Form`. The [docs](cite:c22:5-14) say so, and they also say the limit is not applied if an extractor reads the body directly, for example with `Body::poll_frame`.\n- If the limit is exceeded, the body read fails and `Json` returns `JsonRejection::BytesRejection`, not a JSON syntax error.\n\n## Changing it for one route\n\nPut the layer on the method router, not on the whole `Router`. The [docs](cite:c22:47-66) show this:\n\n```rust\nuse axum::{Router, routing::post, extract::{Request, DefaultBodyLimit}};\n\nlet app = Router::new()\n    // this route has a different limit\n    .route(\"/\", post(handler).layer(DefaultBodyLimit::max(1024)))\n    // this route still has the default limit\n    .route(\"/foo\", post(other_handler));\n```\n\n- **Raise or lower the limit:** use `DefaultBodyLimit::max(bytes)`.\n- **Remove the default limit:** use [`DefaultBodyLimit::disable()`](cite:c22:89-123). The docs recommend adding your own limit in that case, such as `tower_http::limit::RequestBodyLimitLayer`, if the data comes from untrusted clients. Their example stacks `.layer(DefaultBodyLimit::disable())` and then `.layer(RequestBodyLimitLayer::new(10 * 1000 * 1000))`.\n- **Set it inside a custom extractor:** call [`DefaultBodyLimit::max(n).apply(&mut req)`](cite:c22:156-184) before delegating to `Bytes` or `Json`. This inserts the setting into the request extensions.\n\n`RequestBodyLimit` from tower-http is a different mechanism. It applies to every request regardless of extractor, whereas `DefaultBodyLimit` only affects extractors that go through `with_limited_body` (see [the docs](cite:c22:15-25)).",
        "evidence": [
         {
          "key": "c13",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/default_body_limit.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c14",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/ext_traits/request.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c15",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/CHANGELOG.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c16",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-extra/src/extract/multipart.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c17",
          "kind": "source",
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
@@ -1691,32 +1665,12 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c18",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/from_ref.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c19",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/mod.rs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
          "key": "c20",
          "kind": "source",
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/option.rs",
+         "path": "axum-core/src/ext_traits/request.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1726,7 +1680,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/rejection.rs",
+         "path": "axum/src/routing/tests/mod.rs",
          "advisoryId": null,
          "findingId": null
         },
@@ -1736,24 +1690,73 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
          "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "axum-core/src/extract/request_parts.rs",
+         "path": "axum-core/src/extract/default_body_limit.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "3",
+         "repositoryName": "github.com/tokio-rs/axum",
+         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
+         "path": "axum/src/docs/extract.md",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "69897aed-79ff-43b2-ad43-ba5f022dd7a1",
+         "toolInvocationId": "0d4d5463-576c-48f3-b4c3-7c838e7a9a0b",
+         "name": "search_code",
+         "kind": "core",
+         "state": "failed",
+         "errorCode": "invalid_argument",
+         "resultCount": null,
+         "startedAt": "2026-12-07T20:34:32.708286+00:00",
+         "completedAt": "2026-12-07T20:34:32.717056+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"DefaultBodyLimit\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"file\": \"axum-core/src/extract/default_body_limit.rs\"}",
+         "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "527ad35a-6ec7-4b31-8392-10456481e2d8",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:27:44.34657+00:00",
-         "completedAt": "2026-11-08T21:27:44.370136+00:00",
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:34:32.708286+00:00",
+         "completedAt": "2026-12-07T20:34:32.724109+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"DefaultBodyLimit\", \"repositories\": [\"github.com/tokio-rs/axum\"], \"limit\": 10}",
+         "arguments": "{\"query\": \"DEFAULT_LIMIT OR \\\"2_097_152\\\" OR \\\"2 * 1024 * 1024\\\" OR \\\"2mb\\\"\", \"repositories\": [\"github.com/tokio-rs/axum\"]}",
          "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "ba70f74c-da6b-4695-b548-d3d5a71d4646",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:34.626125+00:00",
+         "completedAt": "2026-12-07T20:34:34.643493+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum-core/src/ext_traits/request.rs\", \"start_line\": 305, \"end_line\": 332}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "58d902d4-4845-47a5-b9c6-e7f57129a0ab",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:34:34.626125+00:00",
+         "completedAt": "2026-12-07T20:34:34.648387+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/tokio-rs/axum\", \"path\": \"axum-core/src/extract/default_body_limit.rs\", \"start_line\": 1, \"end_line\": 190}",
+         "stepNumber": 2
         }
        ],
        "steps": [],
@@ -1773,8 +1776,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000004",
     "title": "Do any of our Rust repositories depend on a hyper version with a known vulnerab…",
-    "createdAt": "2026-11-08T21:27:57.187596+00:00",
-    "lastActivityAt": "2026-11-08T21:27:57.187596+00:00",
+    "createdAt": "2026-12-07T20:34:40.991661+00:00",
+    "lastActivityAt": "2026-12-07T20:34:40.991661+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -1785,7 +1788,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000005",
      "ordinal": 1,
      "text": "Do any of our Rust repositories depend on a hyper version with a known vulnerability? List the repositories, the versions they resolve and the advisories.",
-     "createdAt": "2026-11-08T21:27:57.187596+00:00",
+     "createdAt": "2026-12-07T20:34:40.991661+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -1798,13 +1801,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000005",
-       "createdAt": "2026-11-08T21:27:57.187596+00:00",
-       "completedAt": "2026-11-08T21:28:37.041455+00:00",
+       "createdAt": "2026-12-07T20:34:40.991661+00:00",
+       "completedAt": "2026-12-07T20:35:01.102702+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 83,
-       "answer": "**No.** None of the Rust repositories resolves a hyper version that falls inside a known advisory's affected range, so there are no repositories or advisories to list. The index holds no hyper findings in any state: open, uncertain, dismissed or resolved.\n\n## How I checked\n\n**1. Versions in use.** Hyper appears in 33 of the 480 analysed repositories. The Cargo.lock files resolve these versions:\n\n| Version | Repositories (examples) |\n|---|---|\n| **0.14.28** (lowest) | ChatGPTNextWeb/NextChat in [src-tauri/Cargo.lock](cite:c5) |\n| **0.14.32** | BoundaryML/baml in [engine/Cargo.lock](cite:c1), FuelLabs/sway in [Cargo.lock](cite:c6) and [test/src/sdk-harness/Cargo.lock](cite:c7), chroma-core/chroma in [Cargo.lock](cite:c13), quickwit-oss/quickwit in [quickwit/Cargo.lock](cite:c48) |\n| **1.6.0 – 1.12.0** | All the others, e.g. astral-sh/uv 1.11.1 in [Cargo.lock](cite:c10), openai/codex 1.11.1 in [codex-rs/Cargo.lock](cite:c45), tokio-rs/axum 1.8.1 in [Cargo.lock](cite:c55), vllm-project/vllm 1.10.1 in [rust/Cargo.lock](cite:c58) |\n\nFour repositories only declare hyper in a Cargo.toml, with no lockfile that resolves it:\n- bevyengine/bevy: `1` in [crates/bevy_remote/Cargo.toml](cite:c11)\n- modelcontextprotocol/rust-sdk: `1` in [crates/rmcp/Cargo.toml](cite:c41)\n- seanmonstar/reqwest: `1.1` and `1.1.0` (dev) in [Cargo.toml](cite:c50)\n- tokio-rs/tracing: `0.14.20` (dev) in [examples/Cargo.toml](cite:c56)\n\n**2. Known advisories.** The index lists 7 advisories for `cargo/hyper`. Each affects only versions **older than 0.14.12**, and each shows \"affects 0 repositories\":\n\n| Advisory | Severity | Affected until (fixed in) |\n|---|---|---|\n| [GHSA-f67m-9j94-qv9j / RUSTSEC-2022-0022](cite:c61) | high | < 0.14.12 |\n| [CVE-2021-32714](cite:c65) | critical | < 0.14.10 |\n| [CVE-2021-32715](cite:c62) | medium | < 0.14.10 |\n| [CVE-2021-21299](cite:c64) | high | 0.12.0–0.12.35, 0.13.0–0.13.9, 0.14.0–0.14.2 |\n| [CVE-2020-35863](cite:c60) | critical | 0.11.0 – < 0.12.34 |\n| [CVE-2017-18587](cite:c59) | medium | < 0.9.18, 0.10.0 – < 0.10.2 |\n| [CVE-2016-10932](cite:c63) | medium | < 0.9.4 |\n\n**3. Comparing the two.** The lowest resolved version, 0.14.28, is above every fixed version. The declared requirements are safe too. Cargo reads a bare requirement as a caret range, so `0.14.20` means at least 0.14.20 and below 0.15. `1`, `1.1` and `1.1.0` all stay in 1.x. None of these can pick a vulnerable version.\n\n## Caveats\n- The analysis only covers files it could parse and resolve. A lockfile it couldn't read wouldn't appear here.\n- In github/codeql, several test lockfiles (e.g. [CWE-295/Cargo.lock](cite:c23)) mark hyper as \"unknown\" instead of direct or transitive. Their versions (1.6.0–1.8.1) are known, though, and none is affected.\n- This only reflects the advisories the index holds for hyper. It doesn't cover vulnerabilities in other HTTP crates such as h2 or hyper-util.",
+       "lastEventSequence": 29,
+       "answer": "**No.** None of the Rust repositories resolves a hyper version that has a known advisory. The security scan shows no open or uncertain findings for `cargo/hyper`, and the versions in the lockfiles back that up.\n\n### How I checked\n1. **Findings:** I listed all security findings for `cargo/hyper`. There were none. Note what the scan covers: 833 repositories scanned, 16 not checked, 5 with no dependency files and 46 with only GitHub Actions.\n2. **Advisories:** The advisory database has 7 hyper advisories, and each one shows as affecting 0 of your repositories. The newest fixed versions they list are:\n   - [GHSA-f67m-9j94-qv9j / RUSTSEC-2022-0022](cite:c102), high: affects versions below **0.14.12**.\n   - [CVE-2021-32714](cite:c106), critical: affects versions below **0.14.10**.\n   - The other five are older and fixed in earlier versions: [CVE-2021-32715](cite:c103), [CVE-2021-21299](cite:c105), [CVE-2020-35863](cite:c101), [CVE-2017-18587](cite:c100), [CVE-2016-10932](cite:c104).\n3. **Versions resolved in lockfiles:** Across 60 repositories that use hyper, the oldest locked version is **0.14.14**, which is newer than every fixed version above. It comes in transitively through `vercel/next.js` in [scripts/send-trace-to-jaeger/Cargo.lock](cite:c96). Other 0.14.x versions locked:\n   - 0.14.28 in `tikv/tikv` ([Cargo.lock](cite:c88)) and `ChatGPTNextWeb/NextChat` ([src-tauri/Cargo.lock](cite:c5))\n   - 0.14.30 in `neondatabase/neon` ([Cargo.lock](cite:c66)) and `tursodatabase/libsql` ([Cargo.lock](cite:c92))\n   - 0.14.32 in `vercel/next.js`, `BoundaryML/baml`, `FuelLabs/sway`, `chroma-core/chroma`, `influxdata/influxdb` and `quickwit-oss/quickwit`\n   \n   All other repositories lock hyper 1.x (1.4.1 to 1.12.0), and no advisory covers the 1.x line.\n\n### Not covered\n- **Declarations with no lockfile, so no locked version can be checked:**\n  - `linkerd/linkerd2-proxy` declares `hyper = \"0.14\"` in [linkerd/app/inbound/fuzz/Cargo.toml](cite:c58), and no lockfile matches that manifest. The `0.14` requirement doesn't rule out versions below 0.14.12. Which version it resolves to depends on the build, so I'm reporting it as **unresolved**.\n  - The other declarations without a lockfile ask for `0.14.20` or 1.x, which already rules out every affected version. That covers `tokio-rs/tracing` (`0.14.20`) and `bevyengine/bevy`, `cloudflare/pingora`, `grpc/grpc-rust`, `modelcontextprotocol/rust-sdk`, `open-telemetry/opentelemetry-rust` and `seanmonstar/reqwest` (1.x).\n- **Unparsed files:** The analysis reports Cargo files it couldn't parse in 7 repositories, and many manifests without a lockfile. hyper uses in those places wouldn't show up here.",
        "evidence": [
         {
          "key": "c1",
@@ -1899,6 +1902,66 @@ export const exampleConversations: ExampleConversation[] = [
         {
          "key": "c10",
          "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/loco_example/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
+         "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/loco_seaography/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c12",
+         "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/loco_starter/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c13",
+         "kind": "source",
+         "repositoryId": "823",
+         "repositoryName": "github.com/TanStack/ai",
+         "revision": "16026d91a71d962acc53b05c4ec832aad874a3d8",
+         "path": "examples/ag-ui/servers/rust/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "732",
+         "repositoryName": "github.com/apache/arrow-rs",
+         "revision": "6747ecda382b135ba0fb08868dd859a47c0304ad",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "731",
+         "repositoryName": "github.com/apache/datafusion",
+         "revision": "a79cdbcc555f090626b37a74e014cafbb3e7b334",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
          "repositoryId": "43",
          "repositoryName": "github.com/astral-sh/uv",
          "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
@@ -1907,7 +1970,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c11",
+         "key": "c17",
          "kind": "source",
          "repositoryId": "55",
          "repositoryName": "github.com/bevyengine/bevy",
@@ -1917,7 +1980,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c12",
+         "key": "c18",
          "kind": "source",
          "repositoryId": "466",
          "repositoryName": "github.com/biomejs/biome",
@@ -1927,7 +1990,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c13",
+         "key": "c19",
          "kind": "source",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
@@ -1937,7 +2000,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c14",
+         "key": "c20",
          "kind": "source",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
@@ -1947,7 +2010,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c15",
+         "key": "c21",
          "kind": "source",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
@@ -1957,7 +2020,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c16",
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "624",
+         "repositoryName": "github.com/cloudflare/pingora",
+         "revision": "3f87e92c982ee27c714506e16ae362776faea4aa",
+         "path": "pingora-core/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "624",
+         "repositoryName": "github.com/cloudflare/pingora",
+         "revision": "3f87e92c982ee27c714506e16ae362776faea4aa",
+         "path": "pingora-proxy/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "624",
+         "repositoryName": "github.com/cloudflare/pingora",
+         "revision": "3f87e92c982ee27c714506e16ae362776faea4aa",
+         "path": "pingora-test-utils/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
          "kind": "source",
          "repositoryId": "267",
          "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
@@ -1967,7 +2060,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c17",
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "810",
+         "repositoryName": "github.com/getsentry/sentry-rust",
+         "revision": "504359b8eb84e105dfdae38dd97c16f0384564b1",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -1977,7 +2080,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c18",
+         "key": "c28",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -1987,7 +2090,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c19",
+         "key": "c29",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -1997,7 +2100,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c20",
+         "key": "c30",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2007,7 +2110,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c21",
+         "key": "c31",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2017,7 +2120,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c22",
+         "key": "c32",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2027,7 +2130,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c23",
+         "key": "c33",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2037,7 +2140,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c24",
+         "key": "c34",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2047,7 +2150,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c25",
+         "key": "c35",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2057,7 +2160,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c26",
+         "key": "c36",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -2067,7 +2170,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c27",
+         "key": "c37",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "examples/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c38",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tests/web/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c39",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c40",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "grpc/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c41",
          "kind": "source",
          "repositoryId": "91",
          "repositoryName": "github.com/headroomlabs-ai/headroom",
@@ -2077,7 +2220,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c28",
+         "key": "c42",
          "kind": "source",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
@@ -2087,7 +2230,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c29",
+         "key": "c43",
          "kind": "source",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
@@ -2097,7 +2240,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c30",
+         "key": "c44",
          "kind": "source",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
@@ -2107,7 +2250,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c31",
+         "key": "c45",
          "kind": "source",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
@@ -2117,7 +2260,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c32",
+         "key": "c46",
          "kind": "source",
          "repositoryId": "375",
          "repositoryName": "github.com/huggingface/tokenizers",
@@ -2127,7 +2270,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c33",
+         "key": "c47",
+         "kind": "source",
+         "repositoryId": "730",
+         "repositoryName": "github.com/influxdata/influxdb",
+         "revision": "185688a5a813016c0d26ec10abbad2ca770670ed",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c48",
+         "kind": "source",
+         "repositoryId": "615",
+         "repositoryName": "github.com/istio/ztunnel",
+         "revision": "1df118f745e63be692c5aad58d7d4220950df56d",
+         "path": "fuzz/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c49",
+         "kind": "source",
+         "repositoryId": "615",
+         "repositoryName": "github.com/istio/ztunnel",
+         "revision": "1df118f745e63be692c5aad58d7d4220950df56d",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c50",
          "kind": "source",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
@@ -2137,7 +2310,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c34",
+         "key": "c51",
          "kind": "source",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
@@ -2147,7 +2320,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c35",
+         "key": "c52",
          "kind": "source",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
@@ -2157,7 +2330,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c36",
+         "key": "c53",
          "kind": "source",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
@@ -2167,7 +2340,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c37",
+         "key": "c54",
          "kind": "source",
          "repositoryId": "363",
          "repositoryName": "github.com/lancedb/lancedb",
@@ -2177,7 +2350,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c38",
+         "key": "c55",
          "kind": "source",
          "repositoryId": "363",
          "repositoryName": "github.com/lancedb/lancedb",
@@ -2187,7 +2360,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c39",
+         "key": "c56",
+         "kind": "source",
+         "repositoryId": "618",
+         "repositoryName": "github.com/linkerd/linkerd2",
+         "revision": "e64ff8dd4f3a6cfc81ffa207e075e0af72fa0608",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c57",
+         "kind": "source",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": "24f771f67e4e416ff7a9ad66833006f8e0b341b8",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c58",
+         "kind": "source",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": "24f771f67e4e416ff7a9ad66833006f8e0b341b8",
+         "path": "linkerd/app/inbound/fuzz/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c59",
          "kind": "source",
          "repositoryId": "462",
          "repositoryName": "github.com/meta/infer",
@@ -2197,7 +2400,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c40",
+         "key": "c60",
+         "kind": "source",
+         "repositoryId": "487",
+         "repositoryName": "github.com/microsoft/aspire",
+         "revision": "f9da20e55ed248cb56e4235772fb415b24551fe3",
+         "path": "playground/rust/app/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c61",
          "kind": "source",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
@@ -2207,7 +2420,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c41",
+         "key": "c62",
          "kind": "source",
          "repositoryId": "243",
          "repositoryName": "github.com/modelcontextprotocol/rust-sdk",
@@ -2217,7 +2430,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c42",
+         "key": "c63",
          "kind": "source",
          "repositoryId": "243",
          "repositoryName": "github.com/modelcontextprotocol/rust-sdk",
@@ -2227,7 +2440,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c43",
+         "key": "c64",
          "kind": "source",
          "repositoryId": "243",
          "repositoryName": "github.com/modelcontextprotocol/rust-sdk",
@@ -2237,7 +2450,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c44",
+         "key": "c65",
          "kind": "source",
          "repositoryId": "387",
          "repositoryName": "github.com/mudler/LocalAI",
@@ -2247,7 +2460,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c45",
+         "key": "c66",
+         "kind": "source",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": "fa504217c61bbcaf5c512d75830564541f917f8f",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c67",
+         "kind": "source",
+         "repositoryId": "790",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-demo",
+         "revision": "8c143c8d2ac2f5d2e1de2fe2a0bd4f629fb74743",
+         "path": "src/shipping/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c68",
+         "kind": "source",
+         "repositoryId": "785",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-rust",
+         "revision": "83e99267b22ac9ee1605eb5d1342c3b820f3bf51",
+         "path": "examples/tracing-http-propagator/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c69",
+         "kind": "source",
+         "repositoryId": "785",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-rust",
+         "revision": "83e99267b22ac9ee1605eb5d1342c3b820f3bf51",
+         "path": "opentelemetry-http/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c70",
+         "kind": "source",
+         "repositoryId": "785",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-rust",
+         "revision": "83e99267b22ac9ee1605eb5d1342c3b820f3bf51",
+         "path": "opentelemetry-prometheus/Cargo.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c71",
          "kind": "source",
          "repositoryId": "306",
          "repositoryName": "github.com/openai/codex",
@@ -2257,7 +2520,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c46",
+         "key": "c72",
          "kind": "source",
          "repositoryId": "47",
          "repositoryName": "github.com/openinterpreter/openinterpreter",
@@ -2267,7 +2530,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c47",
+         "key": "c73",
+         "kind": "source",
+         "repositoryId": "743",
+         "repositoryName": "github.com/opensearch-project/OpenSearch",
+         "revision": "2220907d3119897b8bd58cbc3c926787cd05ed2c",
+         "path": "sandbox/libs/dataformat-native/rust/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c74",
          "kind": "source",
          "repositoryId": "356",
          "repositoryName": "github.com/qdrant/qdrant",
@@ -2277,7 +2550,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c48",
+         "key": "c75",
          "kind": "source",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
@@ -2287,7 +2560,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c49",
+         "key": "c76",
          "kind": "source",
          "repositoryId": "44",
          "repositoryName": "github.com/rtk-ai/rtk",
@@ -2297,7 +2570,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c50",
+         "key": "c77",
+         "kind": "source",
+         "repositoryId": "570",
+         "repositoryName": "github.com/scalar/scalar",
+         "revision": "214eaa520b3e3236a68bf5a4a9b66d6c73e583a0",
+         "path": "integrations/rust/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c78",
          "kind": "source",
          "repositoryId": "4",
          "repositoryName": "github.com/seanmonstar/reqwest",
@@ -2307,7 +2590,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c51",
+         "key": "c79",
+         "kind": "source",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": "ae0f1a2525261829a1d9b3efca2bac9153ce7143",
+         "path": "seaweed-worker/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c80",
+         "kind": "source",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": "ae0f1a2525261829a1d9b3efca2bac9153ce7143",
+         "path": "seaweed-vector/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c81",
+         "kind": "source",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": "ae0f1a2525261829a1d9b3efca2bac9153ce7143",
+         "path": "seaweed-volume/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c82",
          "kind": "source",
          "repositoryId": "371",
          "repositoryName": "github.com/sgl-project/sglang",
@@ -2317,7 +2630,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c52",
+         "key": "c83",
          "kind": "source",
          "repositoryId": "371",
          "repositoryName": "github.com/sgl-project/sglang",
@@ -2327,7 +2640,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c53",
+         "key": "c84",
          "kind": "source",
          "repositoryId": "45",
          "repositoryName": "github.com/storytold/photocraft",
@@ -2337,7 +2650,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c54",
+         "key": "c85",
+         "kind": "source",
+         "repositoryId": "568",
+         "repositoryName": "github.com/temporalio/sdk-dotnet",
+         "revision": "0f47b6bc9a282affb779426877569f3f767b0c83",
+         "path": "src/Temporalio/Bridge/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c86",
+         "kind": "source",
+         "repositoryId": "695",
+         "repositoryName": "github.com/temporalio/sdk-python",
+         "revision": "5c925a41b36b34d9ce32d03f1d1f07faa35b348a",
+         "path": "temporalio/bridge/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c87",
+         "kind": "source",
+         "repositoryId": "696",
+         "repositoryName": "github.com/temporalio/sdk-typescript",
+         "revision": "f5107ac96256c217cccf98cff278175bfa35b21e",
+         "path": "packages/core-bridge/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c88",
+         "kind": "source",
+         "repositoryId": "726",
+         "repositoryName": "github.com/tikv/tikv",
+         "revision": "4d5e1a0968d72deb5aecd65dfd16176b9a01e080",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c89",
          "kind": "source",
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
@@ -2347,7 +2700,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c55",
+         "key": "c90",
          "kind": "source",
          "repositoryId": "3",
          "repositoryName": "github.com/tokio-rs/axum",
@@ -2357,7 +2710,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c56",
+         "key": "c91",
          "kind": "source",
          "repositoryId": "6",
          "repositoryName": "github.com/tokio-rs/tracing",
@@ -2367,7 +2720,27 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c57",
+         "key": "c92",
+         "kind": "source",
+         "repositoryId": "720",
+         "repositoryName": "github.com/tursodatabase/libsql",
+         "revision": "a1d031cb602fedefbcf55c568e98e998a2274400",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c93",
+         "kind": "source",
+         "repositoryId": "719",
+         "repositoryName": "github.com/tursodatabase/turso",
+         "revision": "7656df91307f24e45395469928ef889bc5c235f2",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c94",
          "kind": "source",
          "repositoryId": "389",
          "repositoryName": "github.com/unslothai/unsloth",
@@ -2377,7 +2750,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c58",
+         "key": "c95",
+         "kind": "source",
+         "repositoryId": "813",
+         "repositoryName": "github.com/vectordotdev/vector",
+         "revision": "329446a3c0867ea8c6954062ea85fcd2195f2911",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c96",
+         "kind": "source",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": "d2734390df4d96b32d84b305ec653271f08315f6",
+         "path": "scripts/send-trace-to-jaeger/Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c97",
+         "kind": "source",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": "d2734390df4d96b32d84b305ec653271f08315f6",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c98",
+         "kind": "source",
+         "repositoryId": "828",
+         "repositoryName": "github.com/vercel/turborepo",
+         "revision": "794c10da2fc36058524ad98fc62fb0e785c3a258",
+         "path": "Cargo.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c99",
          "kind": "source",
          "repositoryId": "370",
          "repositoryName": "github.com/vllm-project/vllm",
@@ -2387,8 +2800,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c59",
-         "kind": "advisory",
+         "key": "c100",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2397,8 +2810,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c60",
-         "kind": "advisory",
+         "key": "c101",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2407,8 +2820,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c61",
-         "kind": "advisory",
+         "key": "c102",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2417,8 +2830,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c62",
-         "kind": "advisory",
+         "key": "c103",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2427,8 +2840,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c63",
-         "kind": "advisory",
+         "key": "c104",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2437,8 +2850,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c64",
-         "kind": "advisory",
+         "key": "c105",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2447,8 +2860,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c65",
-         "kind": "advisory",
+         "key": "c106",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2459,173 +2872,69 @@ export const exampleConversations: ExampleConversation[] = [
        ],
        "tools": [
         {
-         "toolInvocationId": "be465d8a-ee2c-4661-b695-3d9a3aaa2f2c",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "failed",
-         "errorCode": "invalid_argument",
-         "resultCount": null,
-         "startedAt": "2026-11-08T21:28:00.867474+00:00",
-         "completedAt": "2026-11-08T21:28:00.88868+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"crates.io/hyper\", \"limit\": 100}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "a5e83274-0ff6-4dae-b0d5-904dba1e59a3",
-         "name": "find_package",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 0,
-         "startedAt": "2026-11-08T21:28:00.867474+00:00",
-         "completedAt": "2026-11-08T21:28:00.938744+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"crates.io/hyper\", \"limit\": 100}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "dfa3b224-6632-4ed6-8f7c-c8ce0e9871e9",
+         "toolInvocationId": "c04e66a3-f450-4ee1-9569-a44fd144afc2",
          "name": "list_security_findings",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:28:04.420886+00:00",
-         "completedAt": "2026-11-08T21:28:04.463491+00:00",
+         "startedAt": "2026-12-07T20:34:43.540867+00:00",
+         "completedAt": "2026-12-07T20:34:43.761735+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"cargo/hyper\", \"limit\": 100}",
-         "stepNumber": 2
+         "stepNumber": 1
         },
         {
-         "toolInvocationId": "119c17f3-4ff2-4d6b-b71b-4b55ae007cc9",
+         "toolInvocationId": "cedbfb74-c6d7-4e27-bdfe-ec3b7cda19bb",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 52,
-         "startedAt": "2026-11-08T21:28:04.420886+00:00",
-         "completedAt": "2026-11-08T21:28:04.636989+00:00",
+         "resultCount": 90,
+         "startedAt": "2026-12-07T20:34:43.540867+00:00",
+         "completedAt": "2026-12-07T20:34:43.829778+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"cargo/hyper\", \"limit\": 100}",
-         "stepNumber": 2
+         "stepNumber": 1
         },
         {
-         "toolInvocationId": "f469e38f-c8d3-4611-96db-a465cf392e71",
+         "toolInvocationId": "b0745a6a-5253-4920-b564-893153b278ce",
          "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 7,
-         "startedAt": "2026-11-08T21:28:08.826997+00:00",
-         "completedAt": "2026-11-08T21:28:08.925612+00:00",
+         "startedAt": "2026-12-07T20:34:46.381586+00:00",
+         "completedAt": "2026-12-07T20:34:46.487732+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"cargo/hyper\", \"limit\": 100}",
-         "stepNumber": 3
+         "stepNumber": 2
         },
         {
-         "toolInvocationId": "1819bf01-4299-4606-baf0-74fb993a84f0",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 0,
-         "startedAt": "2026-11-08T21:28:08.826997+00:00",
-         "completedAt": "2026-11-08T21:28:08.873769+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"cargo/hyper\", \"states\": [\"dismissed\", \"resolved\"], \"limit\": 100}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "5cddd347-5d58-4459-acaa-db9556a52f64",
+         "toolInvocationId": "b455ea97-a14c-4ffc-a6d1-a6419c84a110",
          "name": "get_advisory",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:14.907386+00:00",
-         "completedAt": "2026-11-08T21:28:15.010775+00:00",
+         "startedAt": "2026-12-07T20:34:48.723365+00:00",
+         "completedAt": "2026-12-07T20:34:48.907554+00:00",
          "subagent": false,
          "arguments": "{\"advisory\": \"GHSA-f67m-9j94-qv9j\"}",
-         "stepNumber": 4
+         "stepNumber": 3
         },
         {
-         "toolInvocationId": "d622ee73-86f0-4e15-be5d-f89cbe330204",
+         "toolInvocationId": "2950ba28-b7d9-4b68-9a3c-0336d139b579",
          "name": "get_advisory",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:14.907386+00:00",
-         "completedAt": "2026-11-08T21:28:15.010775+00:00",
+         "startedAt": "2026-12-07T20:34:48.723365+00:00",
+         "completedAt": "2026-12-07T20:34:48.907554+00:00",
          "subagent": false,
          "arguments": "{\"advisory\": \"CVE-2021-32714\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "5aeee269-2dc3-486e-a621-9afae0764ad4",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:14.907386+00:00",
-         "completedAt": "2026-11-08T21:28:15.010775+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2021-32715\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "15451e96-f76c-4c17-85b2-d8a00d17ffc4",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:14.907386+00:00",
-         "completedAt": "2026-11-08T21:28:15.010775+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2021-21299\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "be3d27b8-1e3c-4f09-96c0-4fc3cdc04e65",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:20.33405+00:00",
-         "completedAt": "2026-11-08T21:28:20.377132+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2017-18587\"}",
-         "stepNumber": 5
-        },
-        {
-         "toolInvocationId": "e075d793-9eff-4975-b8f5-2d17361c0f48",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:20.33405+00:00",
-         "completedAt": "2026-11-08T21:28:20.371651+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2020-35863\"}",
-         "stepNumber": 5
-        },
-        {
-         "toolInvocationId": "135e2ee9-924d-448c-8314-c61298f7977a",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:20.33405+00:00",
-         "completedAt": "2026-11-08T21:28:20.377132+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2016-10932\"}",
-         "stepNumber": 5
+         "stepNumber": 3
         }
        ],
        "steps": [],
@@ -2645,8 +2954,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000005",
     "title": "Where does OkHttp decide whether to retry a failed request?",
-    "createdAt": "2026-11-08T21:28:38.03494+00:00",
-    "lastActivityAt": "2026-11-08T21:28:38.03494+00:00",
+    "createdAt": "2026-12-07T20:29:08.66725+00:00",
+    "lastActivityAt": "2026-12-07T20:29:08.66725+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -2657,7 +2966,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000006",
      "ordinal": 1,
      "text": "Where does OkHttp decide whether to retry a failed request?",
-     "createdAt": "2026-11-08T21:28:38.03494+00:00",
+     "createdAt": "2026-12-07T20:29:08.66725+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000003",
      "profileVersion": 2,
      "profileName": "Fast",
@@ -2670,13 +2979,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000006",
-       "createdAt": "2026-11-08T21:28:38.03494+00:00",
-       "completedAt": "2026-11-08T21:28:49.170169+00:00",
+       "createdAt": "2026-12-07T20:29:08.66725+00:00",
+       "completedAt": "2026-12-07T20:29:21.616099+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 30,
-       "answer": "OkHttp decides in `RetryAndFollowUpInterceptor`, in the `catch` block around `realChain.proceed(request)`. When an `IOException` escapes the downstream chain, the interceptor calls `recover(...)`, and that result determines whether it loops and tries again or rethrows. [RetryAndFollowUpInterceptor.kt](cite:c1:71-82)\n\nThe catch block records the decision with `call.eventListener.retryDecision(...)`. If the failure is not recoverable, it throws the exception with the earlier recovered failures attached as suppressed. If it is recoverable, it adds the exception to `recoveredFailures`, sets `newRoutePlanner = false`, and continues the `while (true)` loop. [RetryAndFollowUpInterceptor.kt](cite:c1:61-81)\n\n`recover()` checks these conditions in order, and returns false at the first one that fails:\n\n1. **Application opt-out:** `chain.retryOnConnectionFailure` must be true. [RetryAndFollowUpInterceptor.kt](cite:c1:139-142)\n2. **Request body can't be resent:** if the send had started and the body is one-shot (or the error is a `FileNotFoundException`), it does not retry. [RetryAndFollowUpInterceptor.kt](cite:c1:144-145) and [RetryAndFollowUpInterceptor.kt](cite:c1:157-164)\n3. **Error type:** `isRecoverable(e, requestSendStarted)` rejects `ProtocolException`, most `InterruptedIOException`s (except a `SocketTimeoutException` before the request was sent), `SSLHandshakeException` caused by a `CertificateException`, and `SSLPeerUnverifiedException` (for example, a pinning failure). Any other `IOException` is treated as recoverable. [RetryAndFollowUpInterceptor.kt](cite:c1:166-197)\n4. **Routes left:** `call.retryAfterFailure()` must return true, meaning there is another route to try. [RetryAndFollowUpInterceptor.kt](cite:c1:150-151)\n\nIf all checks pass, `recover()` returns true and the next attempt reuses the same route selector with a new connection. [RetryAndFollowUpInterceptor.kt](cite:c1:153-154)\n\nI did not open `RealCall.retryAfterFailure()`, so I can't say how it counts remaining routes. I also did not read `followUpRequest(...)` (line 93), which handles redirects and auth follow-ups. That is a separate path from failure retries.",
+       "lastEventSequence": 42,
+       "answer": "OkHttp makes the decision in `RetryAndFollowUpInterceptor`, in the `recover()` function. The retry loop is in `intercept()`. The repository is `github.com/lysine-dev/okhttp`, at revision `00a922dca6ae`.\n\n**Where the retry happens**\n\n`intercept()` wraps `realChain.proceed(request)` in a `try`. If that throws an `IOException`, it calls `recover(...)`, reports the result to the event listener, and either rethrows or loops again with a new route ([RetryAndFollowUpInterceptor.kt](cite:c1:71-82)). On a retry it sets `newRoutePlanner = false`, so the same route planner is reused with a new connection.\n\n**The checks in `recover()`**\n\n[recover()](cite:c1:133-155) returns `false` (no retry) in these cases, in order:\n\n1. **The application disabled retries:** `chain.retryOnConnectionFailure` is false. This comes from the client setting `OkHttpClient.retryOnConnectionFailure` ([OkHttpClient.kt](cite:c12:164-166)).\n2. **The request body can't be sent again.** This applies only if sending has started. The body is one-shot, or the error is a `FileNotFoundException` ([requestIsOneShot](cite:c1:157-164)).\n3. **The error is fatal,** per `isRecoverable()`. The function returns `false` for:\n   - `ProtocolException`\n   - `InterruptedIOException`, except a `SocketTimeoutException` raised before the request was sent\n   - an `SSLHandshakeException` caused by a `CertificateException`\n   - `SSLPeerUnverifiedException`, for example a certificate pinning failure ([isRecoverable](cite:c1:166-198))\n4. **No routes remain:** `call.retryAfterFailure()` is false. In `RealCall` this means the last exchange failed and `routePlanner.hasNext(...)` has no more routes ([RealCall.kt](cite:c11:514-516)).\n\nIf none of these apply, `recover()` returns `true` and the loop retries.\n\n**Retries on HTTP responses**\n\nThis is separate from the exception path. Status-code retries are decided in `followUpRequest()`. I read the 408 branch: it retries the same request only if the client allows retries, the body is not one-shot, the prior response was not also a 408, and `Retry-After` is not set ([followUpRequest](cite:c1:206-256)). I did not read the 503 branch in full, so I can't describe its exact conditions.\n\n**Tests**\n\n[RouteFailureTest.kt](cite:c15:86-104) toggles `retryOnConnectionFailure` in its scenarios, which exercises the config-controlled path.",
        "evidence": [
         {
          "key": "c1",
@@ -2721,15 +3030,25 @@ export const exampleConversations: ExampleConversation[] = [
         {
          "key": "c5",
          "kind": "source",
-         "repositoryId": "21",
-         "repositoryName": "github.com/lysine-dev/okhttp",
-         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
-         "path": "okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/HttpOverHttp2Test.kt",
+         "repositoryId": "138",
+         "repositoryName": "github.com/ktorio/ktor",
+         "revision": "7542218509db74d7e99c7850974ec38642bcc859",
+         "path": "ktor-client/ktor-client-okhttp/jvm/src/io/ktor/client/engine/okhttp/OkHttp.kt",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c6",
+         "kind": "source",
+         "repositoryId": "786",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-java",
+         "revision": "f0549ebfaff2f16fa50f11085526adb7c8e223cd",
+         "path": "exporters/sender/okhttp/src/main/java/io/opentelemetry/exporter/sender/okhttp/internal/OkHttpHttpSender.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
          "kind": "source",
          "repositoryId": "311",
          "repositoryName": "github.com/langchain-ai/deepagents",
@@ -2739,88 +3058,202 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c7",
-         "kind": "source",
-         "repositoryId": "186",
-         "repositoryName": "github.com/libuv/libuv",
-         "revision": "716390fe9e0a0ef38ac26e18d894672fc35dc870",
-         "path": "src/win/winapi.h",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
          "key": "c8",
          "kind": "source",
-         "repositoryId": "195",
-         "repositoryName": "github.com/ggml-org/whisper.cpp",
-         "revision": "4da27c41cebadb3cbbcd2563e9c7cbc8d84bdcad",
-         "path": "examples/miniaudio.h",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/HttpOverHttp2Test.kt",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c9",
          "kind": "source",
-         "repositoryId": "47",
-         "repositoryName": "github.com/openinterpreter/openinterpreter",
-         "revision": "f12ce327eeee679d2f2f22ce23018b0db9ae092f",
-         "path": "codex-rs/exec-server/src/client_recovery.rs",
+         "repositoryId": "743",
+         "repositoryName": "github.com/opensearch-project/OpenSearch",
+         "revision": "2220907d3119897b8bd58cbc3c926787cd05ed2c",
+         "path": "server/src/main/java/org/opensearch/cluster/routing/allocation/decider/MaxRetryAllocationDecider.java",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c10",
          "kind": "source",
-         "repositoryId": "449",
-         "repositoryName": "github.com/haskell/haskell-language-server",
-         "revision": "cdd7d603db8ccbda7a02568dab896151ee5d8961",
-         "path": "ghcide-test/exe/CradleTests.hs",
+         "repositoryId": "786",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-java",
+         "revision": "f0549ebfaff2f16fa50f11085526adb7c8e223cd",
+         "path": "exporters/sender/okhttp/src/main/java/io/opentelemetry/exporter/sender/okhttp/internal/OkHttpGrpcSender.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c12",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c13",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/jvmTest/kotlin/okhttp3/RouteFailureTest.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/jvmTest/kotlin/okhttp3/KotlinSourceModernTest.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/jvmTest/kotlin/okhttp3/EchOnFakeNetworkTest.kt",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "52a00902-598e-407e-a12d-bcef633edf58",
-         "name": "list_repositories",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:39.954647+00:00",
-         "completedAt": "2026-11-08T21:28:39.965971+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"okhttp\"}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "9dddbc12-7561-4e29-90fc-3a0fda305ce0",
+         "toolInvocationId": "b07d1514-a903-41da-b992-c0e26dc63dc4",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:28:39.954647+00:00",
-         "completedAt": "2026-11-08T21:28:40.40196+00:00",
+         "startedAt": "2026-12-07T20:29:10.596345+00:00",
+         "completedAt": "2026-12-07T20:29:10.874945+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"OkHttp retry failed request decide whether to retry recover RetryAndFollowUpInterceptor\"}",
+         "arguments": "{\"query\": \"OkHttp retry failed request decide whether to retry RetryAndFollowUpInterceptor recover\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "ea2942da-d70a-4f4e-aab8-00ce7e02d690",
+         "toolInvocationId": "26aef594-0fcf-437c-9ed3-3ba478a136ca",
+         "name": "list_repositories",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:29:10.596345+00:00",
+         "completedAt": "2026-12-07T20:29:10.710601+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"okhttp\"}",
+         "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "37a0484d-41be-41ba-8859-b56ab4465634",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:42.649501+00:00",
-         "completedAt": "2026-11-08T21:28:42.668264+00:00",
+         "startedAt": "2026-12-07T20:29:12.168554+00:00",
+         "completedAt": "2026-12-07T20:29:12.202272+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/lysine-dev/okhttp\", \"path\": \"okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt\", \"start_line\": 50, \"end_line\": 200, \"revision\": \"00a922dca6ae\"}",
+         "arguments": "{\"repository\": \"github.com/lysine-dev/okhttp\", \"path\": \"okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt\", \"revision\": \"00a922dca6ae\", \"start_line\": 51, \"end_line\": 200}",
          "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "39f475a5-1a26-4022-abb9-60fce9a6ad1a",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:29:13.650301+00:00",
+         "completedAt": "2026-12-07T20:29:13.676458+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"fun retryAfterFailure OR retryOnConnectionFailure\", \"repositories\": [\"github.com/lysine-dev/okhttp\"], \"limit\": 10}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "8c2ae15a-25cc-4693-964a-003c9cdb2ce1",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:29:14.741656+00:00",
+         "completedAt": "2026-12-07T20:29:14.760738+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"fun retryAfterFailure\\\"\", \"repositories\": [\"github.com/lysine-dev/okhttp\"]}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "aee6545d-df53-45af-a43e-ba792cd87bd2",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:29:16.907897+00:00",
+         "completedAt": "2026-12-07T20:29:16.922777+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/lysine-dev/okhttp\", \"path\": \"okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt\", \"revision\": \"00a922dca6ae\", \"start_line\": 206, \"end_line\": 260}",
+         "stepNumber": 5
         }
        ],
-       "steps": [],
+       "steps": [
+        {
+         "stepNumber": 2,
+         "text": "Let me read the core retry logic in the interceptor."
+        }
+       ],
        "profileId": "a0c0a200-0000-4000-8000-000000000003",
        "profileName": "Fast",
        "artifacts": []
@@ -2837,8 +3270,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000006",
     "title": "How does Traefik reload its configuration when a file provider changes, and doe…",
-    "createdAt": "2026-11-08T21:28:53.493666+00:00",
-    "lastActivityAt": "2026-11-08T21:28:53.493666+00:00",
+    "createdAt": "2026-12-07T20:35:01.554392+00:00",
+    "lastActivityAt": "2026-12-07T20:35:01.554392+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -2849,7 +3282,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000007",
      "ordinal": 1,
      "text": "How does Traefik reload its configuration when a file provider changes, and does Caddy do it differently?",
-     "createdAt": "2026-11-08T21:28:53.493666+00:00",
+     "createdAt": "2026-12-07T20:35:01.554392+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -2862,13 +3295,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000007",
-       "createdAt": "2026-11-08T21:28:53.493666+00:00",
-       "completedAt": "2026-11-08T21:29:16.223503+00:00",
+       "createdAt": "2026-12-07T20:35:01.554392+00:00",
+       "completedAt": "2026-12-07T20:35:33.815164+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 51,
-       "answer": "Yes, Caddy does it differently. Traefik reacts to filesystem events. Caddy's `--watch` option polls the config file once a second.\n\n## Traefik: event-driven, then diffed\n\n1. **Setting up the watch.** If `Watch` is enabled, [`Provide`](cite:c9:55-93) builds a list of watch items.\n   - With `directory`, it watches the directory and each supported file in it. Subdirectories and unsupported extensions are skipped.\n   - With `filename`, it watches the file's parent directory and the file itself.\n   - If neither is set, it returns an error.\n2. **fsnotify watcher.** [`addWatcher`](cite:c9:169-213) creates an `fsnotify` watcher and adds each item to it. A goroutine in the provider's pool then reads events.\n   - In single-file mode, it reacts only when the event's base name matches the configured file name.\n   - In directory mode, any event triggers the callback.\n   - Watcher errors are logged.\n3. **Rebuilding.** The callback is [`applyConfiguration`](cite:c9:215-224). It re-reads and parses the file or directory, merging directory files with `ResourceStrategySkipDuplicates`. It then pushes the result as a `dynamic.Message` on the configuration channel.\n   - The provider also reloads on **SIGHUP** ([lines 95-110](cite:c9:95-110)).\n   - It does an initial load at startup. With watch enabled, a failed first build is only logged. Without watch, the error is returned.\n4. **Central dedupe and apply.** [`ConfigurationWatcher`](cite:c12:91-199) receives messages from all providers.\n   - It skips nil or empty configurations.\n   - It skips a configuration that is `reflect.DeepEqual` to the provider's previous one.\n   - It runs the configuration transformers.\n   - It hands the latest state to `applyConfigurations` through a channel. That channel is non-blocking, so only the newest state is kept.\n   - `applyConfigurations` skips the apply if the full set is unchanged. Otherwise it merges the configurations, applies the model and TLS-option resolution, and calls the registered listeners.\n\nBecause the comparison is on parsed configuration, a touch of the file that doesn't change its content causes no reload.\n\n## Caddy: polling, then a full config load\n\nCaddy has no fsnotify watcher in this path. The `--watch` flag on `run` and `start` ([defined here](cite:c5:111-117)) starts [`watchConfigFile`](cite:c1:243-300).\n\n1. It loads the config once, adapting it to JSON if needed.\n2. Every second (`time.Tick(1 * time.Second)`), it loads and adapts the file again.\n3. If the bytes equal the last result, it does nothing.\n4. Otherwise it calls `caddy.Load(lastCfg, false)`. A load error is logged and polling continues. An error while re-reading the file ends the watcher.\n\n[`caddy.Load`](cite:c3:112-142) notifies the service manager that a reload is starting. It then goes through [`changeConfig`](cite:c3:158-276), which takes a global lock.\n- It skips the reload if the new JSON is identical, unless a reload is forced.\n- Otherwise it decodes and runs the new config.\n- If that fails, it restores the old config state so the stored config matches what is still running.\n\nSeparately, `caddy reload` ([`cmdReload`](cite:c2:372)) and the admin API can trigger the same load path. I didn't read their internals.\n\n## Comparison\n\n| | Traefik file provider | Caddy `--watch` |\n|---|---|---|\n| Detection | fsnotify events, plus SIGHUP | 1-second polling |\n| Enabled by | `watch: true` in provider config | `--watch` CLI flag |\n| Compared | parsed `dynamic.Configuration` (deep equality) | adapted JSON bytes |\n| Scope | only the file provider's output is replaced, merged with other providers | the whole config is replaced |\n| On bad config | logged, and the previous config stays active | logged, and the old config is restored by `changeConfig` |",
+       "lastEventSequence": 71,
+       "answer": "Yes, they differ. Traefik reacts to filesystem events, and Caddy polls the file once a second. Both skip the reload when nothing has changed. I did not open the code that swaps in Traefik's new routers, so that last step isn't covered.\n\n## Traefik: event-driven, through a provider pipeline\n\n1. **Watching.** `Watch` defaults to `true` ([file.go](cite:c12:42-46)). `Provide` collects the watch targets. For a directory, that is the directory plus each supported file in it. For a single file, it is the file's parent directory plus the file itself ([file.go](cite:c12:58-93)).\n2. **Events.** `addWatcher` creates an `fsnotify` watcher and adds those paths. A goroutine reads its events. With a single `Filename`, it only reacts to events whose base name matches that file. With a `Directory`, any event triggers a rebuild ([file.go](cite:c12:169-213)).\n3. **Rebuild.** `applyConfiguration` re-reads and re-parses everything, using Go templating for single files. In directory mode it merges the files. It then pushes a `dynamic.Message` onto the configuration channel ([file.go](cite:c12:215-250)). A `SIGHUP` triggers the same path ([file.go](cite:c12:95-110)).\n4. **Throttling.** The provider aggregator throttles per provider. It uses either the provider's own `ThrottleDuration()` or the global `providersThrottleDuration`. When throttled, it uses a ring channel so that only the latest message survives ([aggregator.go](cite:c22:18-55)).\n5. **Deduplication.** `receiveConfigurations` drops nil or empty configurations. It also drops a configuration that is `DeepEqual` to the provider's previous one ([configurationwatcher.go](cite:c19:98-161)).\n6. **Applying.** `applyConfigurations` compares the full set with the last applied set. If it differs, it merges the configurations and applies models and TLS options. It then calls every registered listener ([configurationwatcher.go](cite:c19:166-199)).\n\nIf the new file is invalid, the provider logs the error. The previously applied configuration stays in place, because nothing is sent to the channel. The error handling is in [file.go](cite:c12:112-119) and [file.go](cite:c12:196-205).\n\n## Caddy: polling, then an atomic config swap\n\n- **Opt-in.** Auto-reload only happens with `--watch` on `caddy run` or `caddy start` ([commands.go](cite:c5:111-116)). Without it, you reload with `caddy reload` or through the admin API.\n- **Polling.** `watchConfigFile` loads and adapts the config file at start-up. Then, once a second (`time.Tick(1 * time.Second)`), it loads and adapts it again. It compares the resulting bytes with the last ones using `bytes.Equal`, so it compares the adapted config, not file timestamps ([main.go](cite:c1:243-300)). There is no `fsnotify` here.\n- **Applying.** When the bytes differ, it calls `caddy.Load(cfg, false)`. That goes through `changeConfig`, which takes a lock and re-checks whether the config is unchanged. It then calls `unsyncedDecodeAndRun` to start the new config ([caddy.go](cite:c3:115-142), [caddy.go](cite:c3:158-276)).\n- **Failure handling.** If the new config fails to load, Caddy restores its stored copy of the old config and keeps running it ([caddy.go](cite:c3:245-265)). Load errors in the watcher are logged and polling continues. The exception is an error while re-reading or adapting the file inside the loop: the watcher then returns and stops watching ([main.go](cite:c1:278-282)).\n- **Service manager.** `Load` also sends systemd reloading, ready and error notifications ([caddy.go](cite:c3:115-134)).\n\n## Comparison\n\n| | Traefik (file provider) | Caddy (`--watch`) |\n|---|---|---|\n| Trigger | `fsnotify` events, plus `SIGHUP` | 1-second poll |\n| Enabled by default | Yes | No, needs `--watch` |\n| Scope | Provider: single file or directory, merged with other providers | One config file, adapted to JSON |\n| Change detection | `DeepEqual` on the dynamic config, at provider level and again on the full set | `bytes.Equal` on the adapted JSON, then again in `changeConfig` |\n| Debounce | Per-provider throttle, latest message wins | None needed beyond the 1-second tick |\n| Bad config | Logged, old config kept | Old config restored, error logged; a read or adapt error stops the watcher |\n\nCaddy can also be reloaded through its admin API, which is not part of this comparison.",
        "evidence": [
         {
          "key": "c1",
@@ -2906,7 +3339,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "104",
          "repositoryName": "github.com/caddyserver/caddy",
          "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
-         "path": "modules/caddytls/connpolicy.go",
+         "path": "caddytest/integration/stream_reload_stress_test.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -2926,7 +3359,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "104",
          "repositoryName": "github.com/caddyserver/caddy",
          "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
-         "path": "modules/caddytls/capools.go",
+         "path": "modules/caddytls/connpolicy.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -2936,7 +3369,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "104",
          "repositoryName": "github.com/caddyserver/caddy",
          "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
-         "path": "caddytest/integration/stream_reload_stress_test.go",
+         "path": "modules/caddytls/capools.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -2946,37 +3379,37 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "104",
          "repositoryName": "github.com/caddyserver/caddy",
          "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
-         "path": "modules/caddytls/acmeissuer.go",
+         "path": "modules/caddyhttp/fileserver/caddyfile.go",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c9",
          "kind": "source",
-         "repositoryId": "108",
-         "repositoryName": "github.com/traefik/traefik",
-         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/provider/file/file.go",
+         "repositoryId": "104",
+         "repositoryName": "github.com/caddyserver/caddy",
+         "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
+         "path": "admin.go",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c10",
          "kind": "source",
-         "repositoryId": "108",
-         "repositoryName": "github.com/traefik/traefik",
-         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "CHANGELOG.md",
+         "repositoryId": "104",
+         "repositoryName": "github.com/caddyserver/caddy",
+         "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
+         "path": "caddytest/caddytest.go",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c11",
-         "kind": "source",
+         "kind": "directory",
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/provider/acme/provider.go",
+         "path": "pkg/provider/file",
          "advisoryId": null,
          "findingId": null
         },
@@ -2986,7 +3419,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/server/configurationwatcher.go",
+         "path": "pkg/provider/file/file.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -2996,7 +3429,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "docs/content/reference/install-configuration/providers/others/file.md",
+         "path": "pkg/provider/kubernetes/knative/kubernetes.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3006,7 +3439,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/provider/consulcatalog/consul_catalog.go",
+         "path": "pkg/provider/kubernetes/ingress/kubernetes.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3016,7 +3449,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/provider/kv/kv.go",
+         "path": "pkg/provider/tailscale/provider.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3026,123 +3459,279 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "108",
          "repositoryName": "github.com/traefik/traefik",
          "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
-         "path": "pkg/provider/file/file_test.go",
+         "path": "pkg/provider/kubernetes/ingress-nginx/kubernetes.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/provider/acme/provider.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/provider/traefik/internal.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/server/configurationwatcher.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/server/configurationwatcher_test.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/provider/kubernetes/gateway/kubernetes.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/provider/aggregator/aggregator.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "108",
+         "repositoryName": "github.com/traefik/traefik",
+         "revision": "38d53dd06c53c7e9bd08e57b217e72686d823610",
+         "path": "pkg/provider/consulcatalog/consul_catalog.go",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "87a989ea-49d7-44f9-af01-ed1ce9d8ce2b",
+         "toolInvocationId": "cebf1f7f-7831-4b0f-907a-ca70fdcf5b58",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:56.073091+00:00",
-         "completedAt": "2026-11-08T21:28:56.090483+00:00",
+         "startedAt": "2026-12-07T20:35:03.298277+00:00",
+         "completedAt": "2026-12-07T20:35:03.3085+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"traefik\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "6e799c83-3cc3-476d-abd3-76053ed01594",
+         "toolInvocationId": "edd3035e-1efd-4582-9bd1-c5cae0c23000",
          "name": "list_repositories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:28:56.073091+00:00",
-         "completedAt": "2026-11-08T21:28:56.085361+00:00",
+         "startedAt": "2026-12-07T20:35:03.298277+00:00",
+         "completedAt": "2026-12-07T20:35:03.313399+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"caddy\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "22312fb9-da8c-440c-80ff-28d37a44706e",
+         "toolInvocationId": "2fadad36-41f2-4e23-9ec9-6ce57540d40a",
+         "name": "search_code",
+         "kind": "core",
+         "state": "failed",
+         "errorCode": "invalid_argument",
+         "resultCount": null,
+         "startedAt": "2026-12-07T20:35:05.382271+00:00",
+         "completedAt": "2026-12-07T20:35:05.391092+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"fsnotify watcher file provider\", \"repositories\": [\"github.com/traefik/traefik\"], \"file\": \"pkg/provider/file\"}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "405f4bbc-a003-43dc-82d7-6c5c4039e96d",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 8,
-         "startedAt": "2026-11-08T21:28:59.397333+00:00",
-         "completedAt": "2026-11-08T21:28:59.433156+00:00",
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:35:05.382271+00:00",
+         "completedAt": "2026-12-07T20:35:05.399677+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"file provider watch directory fsnotify configuration change\", \"repositories\": [\"github.com/traefik/traefik\"], \"limit\": 8}",
+         "arguments": "{\"query\": \"config reload watch file Caddyfile --watch\", \"repositories\": [\"github.com/caddyserver/caddy\"]}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "bbfab79b-d324-4c98-bb36-b52fcd236ee5",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 8,
-         "startedAt": "2026-11-08T21:28:59.397333+00:00",
-         "completedAt": "2026-11-08T21:28:59.425251+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"config reload on file change watch Caddyfile\", \"repositories\": [\"github.com/caddyserver/caddy\"], \"limit\": 8}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "ee31e8cb-6daa-4f24-b8e6-c32ad5b847e0",
+         "toolInvocationId": "197d952d-943a-424e-87cf-78a470865633",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:04.216841+00:00",
-         "completedAt": "2026-11-08T21:29:04.23616+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"path\": \"pkg/provider/file/file.go\", \"start_line\": 50, \"end_line\": 250}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "f2fbb5d9-7cf0-4de0-8576-7afc6a11baa7",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:04.216841+00:00",
-         "completedAt": "2026-11-08T21:29:04.241661+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"path\": \"pkg/server/configurationwatcher.go\", \"start_line\": 76, \"end_line\": 200}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "0320427c-075e-4e8c-99eb-c54db0c1658e",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:04.216841+00:00",
-         "completedAt": "2026-11-08T21:29:04.247786+00:00",
+         "startedAt": "2026-12-07T20:35:08.196623+00:00",
+         "completedAt": "2026-12-07T20:35:08.210809+00:00",
          "subagent": false,
          "arguments": "{\"repository\": \"github.com/caddyserver/caddy\", \"path\": \"cmd/main.go\", \"start_line\": 240, \"end_line\": 350}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "05fea23c-eeae-405f-bd35-b9c0c4f9c3fb",
+         "toolInvocationId": "5fb55b2b-e1d7-4c6d-802c-c378a3785dcd",
+         "name": "list_tree",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 3,
+         "startedAt": "2026-12-07T20:35:08.196623+00:00",
+         "completedAt": "2026-12-07T20:35:08.216039+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"directory\": \"pkg/provider/file\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "cae475e3-6188-4467-8d3c-2284f4d591d4",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:04.216841+00:00",
-         "completedAt": "2026-11-08T21:29:04.247786+00:00",
+         "startedAt": "2026-12-07T20:35:11.136569+00:00",
+         "completedAt": "2026-12-07T20:35:11.151533+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/caddyserver/caddy\", \"path\": \"caddy.go\", \"start_line\": 100, \"end_line\": 280}",
-         "stepNumber": 3
-        }
-       ],
-       "steps": [
+         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"path\": \"pkg/provider/file/file.go\", \"end_line\": 230}",
+         "stepNumber": 4
+        },
         {
-         "stepNumber": 3,
-         "text": "I'll read the key files in both repositories."
+         "toolInvocationId": "dbca861b-73d3-479f-80ca-3d3f791ebae0",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 6,
+         "startedAt": "2026-12-07T20:35:11.136569+00:00",
+         "completedAt": "2026-12-07T20:35:11.156335+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"throttle provider configuration updates ProvidersThrottleDuration\", \"repositories\": [\"github.com/traefik/traefik\"], \"limit\": 6}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "cccea9be-36cc-436d-b7a0-20b723579043",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 4,
+         "startedAt": "2026-12-07T20:35:14.130315+00:00",
+         "completedAt": "2026-12-07T20:35:14.152048+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"func NewConfigurationWatcher throttle listenProviders receiveConfigurations\", \"repositories\": [\"github.com/traefik/traefik\"], \"limit\": 4}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "8f1c8a4a-0fab-45c6-bdca-581c0047c3ba",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:35:14.130315+00:00",
+         "completedAt": "2026-12-07T20:35:14.147617+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"path\": \"pkg/provider/file/file.go\", \"start_line\": 226, \"end_line\": 290}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "dddfa54f-5df9-4803-abac-4e9902aaf131",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:35:17.031058+00:00",
+         "completedAt": "2026-12-07T20:35:17.045224+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/traefik/traefik\", \"path\": \"pkg/server/configurationwatcher.go\", \"start_line\": 90, \"end_line\": 200}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "f128b3a7-622c-4f8e-b5cf-6bf60695d725",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:35:17.031058+00:00",
+         "completedAt": "2026-12-07T20:35:17.049451+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/caddyserver/caddy\", \"path\": \"caddy.go\", \"start_line\": 103, \"end_line\": 280}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "961e77a4-8c56-485b-9941-174c553cb29e",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 3,
+         "startedAt": "2026-12-07T20:35:17.031058+00:00",
+         "completedAt": "2026-12-07T20:35:17.049451+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"func sendConfigToChannel\", \"repositories\": [\"github.com/traefik/traefik\"], \"limit\": 3}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "cced67f7-2cea-4856-8ff8-85b717edfdcc",
+         "name": "search_code",
+         "kind": "core",
+         "state": "failed",
+         "errorCode": "invalid_argument",
+         "resultCount": null,
+         "startedAt": "2026-12-07T20:35:19.584945+00:00",
+         "completedAt": "2026-12-07T20:35:19.592843+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"AddListener switchRouter UpdateHandler\", \"repositories\": [\"github.com/traefik/traefik\"], \"file\": \"cmd/traefik/traefik\\\\.go\", \"limit\": 3}",
+         "stepNumber": 7
+        },
+        {
+         "toolInvocationId": "458eec08-567a-4b54-9530-6a6db5b232bb",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 3,
+         "startedAt": "2026-12-07T20:35:21.426671+00:00",
+         "completedAt": "2026-12-07T20:35:21.441365+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"watcher.AddListener(switchRouter\", \"repositories\": [\"github.com/traefik/traefik\"], \"limit\": 3}",
+         "stepNumber": 8
         }
        ],
+       "steps": [],
        "profileId": "a0c0a200-0000-4000-8000-000000000001",
        "profileName": "Default",
        "artifacts": []
@@ -3159,8 +3748,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000007",
     "title": "Where is the search of IndexIVFFlat implemented in faiss?",
-    "createdAt": "2026-11-08T21:29:19.115791+00:00",
-    "lastActivityAt": "2026-11-08T21:29:19.115791+00:00",
+    "createdAt": "2026-12-07T20:35:37.32697+00:00",
+    "lastActivityAt": "2026-12-07T20:35:37.32697+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -3171,7 +3760,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000008",
      "ordinal": 1,
      "text": "Where is the search of IndexIVFFlat implemented in faiss?",
-     "createdAt": "2026-11-08T21:29:19.115791+00:00",
+     "createdAt": "2026-12-07T20:35:37.32697+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000003",
      "profileVersion": 2,
      "profileName": "Fast",
@@ -3184,13 +3773,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000008",
-       "createdAt": "2026-11-08T21:29:19.115791+00:00",
-       "completedAt": "2026-11-08T21:29:40.179768+00:00",
+       "createdAt": "2026-12-07T20:35:37.32697+00:00",
+       "completedAt": "2026-12-07T20:35:48.891307+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 48,
-       "answer": "The search for `IndexIVFFlat` is not in one function. `IndexIVFFlat` supplies the per-list distance scanner, and the probe loop lives in the base class `IndexIVF::search_preassigned`.\n\n**Where the work happens**\n\n1. **Probe loop (base class):** `IndexIVF::search_preassigned` in [IndexIVF.cpp](cite:c11:529-560) validates `k`, `nprobe` and the inverted lists, then builds the scanner. Per query, it calls `set_query`, then loops over the `nprobe` lists chosen by the coarse quantizer, as seen in [IndexIVF.cpp](cite:c11:753-780).\n2. **Per-list scan:** The `scan_one_list` lambda in [IndexIVF.cpp](cite:c11:666-747) skips empty lists, sets the list, and calls `scanner->scan_codes(...)` with a heap result handler. Lists are scanned with the codes stored in the inverted lists.\n3. **Scanner creation for flat indexes:** `IndexIVFFlat::get_InvertedListScanner` in [IndexIVFFlat.cpp](cite:c1:172-180) returns `new IVFFlatScanner<decltype(vd)>(vd, store_pairs, sel)`, choosing the distance type by metric.\n4. **Scanner definition:** `IVFFlatScanner` in [IndexIVFFlat.h](cite:c2:75-105) stores the query pointer in `set_query` and the list number in `set_list`. Its `distance_to_code` computes `vd(xi, yj)`, where the code is the raw float vector.\n5. **Vectorised scan:** `scan_codes` is specialised per metric in [IVFFlatScanner-inl.h](cite:c14:21-47). It delegates to `run_scan_codes_fix_C<C>`, which is defined in `faiss/impl/expanded_scanners.h`. I did not open that file.\n\n**Gaps**\n\n- I did not read the top-level `IndexIVF::search` that calls `search_preassigned`, so I have not confirmed the full call path from the public `search()`.\n- I did not read the remaining parallel-mode branches of `search_preassigned` after line 780.\n- In the excerpts I saw, `IndexIVFFlat` itself did not override `search_preassigned`. Only `IndexIVFFlatDedup` does, in [IndexIVFFlat.h](cite:c2:132-142) and [IndexIVFFlat.cpp](cite:c1:316). I did not read the full `IndexIVFFlat.h` to confirm this.",
+       "lastEventSequence": 41,
+       "answer": "IVF-Flat search is not implemented in `IndexIVFFlat` itself. It is inherited from `IndexIVF`, and `IndexIVFFlat` supplies only the per-list scanner. The flow in the `facebookresearch/faiss` repository (revision b7c44bcc92e6) is:\n\n1. **Entry point:** `IndexIVF::search` (in `faiss/IndexIVF.cpp`) runs the coarse quantizer and then calls `search_preassigned`. I did not open that entry point. The excerpt I read starts at the `search_preassigned` implementation.\n\n2. **Probe loop:** [IndexIVF.cpp](cite:c11:529-571) defines `IndexIVF::search_preassigned`. It resolves `nprobe`, `max_codes` and the selector, then creates a scanner with `get_InvertedListScanner` inside the parallel region. The probe loop calls `scanner->scan_codes(list_size, codes, ids, handler)` for each probed list, as seen in [IndexIVF.cpp](cite:c11:734-742).\n\n3. **Scanner factory:** [IndexIVFFlat.cpp](cite:c1:172-180) overrides `IndexIVFFlat::get_InvertedListScanner`. It dispatches on the metric with `with_VectorDistance` and returns `new IVFFlatScanner<decltype(vd)>(vd, store_pairs, sel)`.\n\n4. **Scanner class:** [IndexIVFFlat.h](cite:c2:75-105) defines the template `IVFFlatScanner`. It stores the query in `set_query`, the list number in `set_list`, and declares `distance_to_code` and `scan_codes`. The constructor sets `keep_max` from `vd.is_similarity`, so inner product keeps the maximum and L2 keeps the minimum.\n\n5. **Distance kernel:** `IndexIVFFlat::scan_codes` is declared in [IndexIVFFlat.h](cite:c2:100-104). The SIMD-specialised definition is in [IVFFlatScanner-inl.h](cite:c17:21-35), which forwards to `run_scan_codes_fix_C<C>(*this, list_size, codes, ids, handler)`. I did not open `run_scan_codes_fix_C` or the `VectorDistance` implementation, so I can't say how the distances are computed in detail.\n\nThe `IndexIVFFlat::search` path is therefore: `IndexIVF::search` → `IndexIVF::search_preassigned` → `IndexIVFFlat::get_InvertedListScanner` → `IVFFlatScanner::scan_codes` → the SIMD-specialised `run_scan_codes_fix_C`.\n\n`IndexIVFFlatPanorama` (in [IndexIVFFlatPanorama.cpp](cite:c6:171-179)) overrides the scanner factory with its own storage, so it does not use this path.",
        "evidence": [
         {
          "key": "c1",
@@ -3218,7 +3807,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/python/__init__.pyi",
+         "path": "faiss/gpu/GpuIndexIVFFlat.h",
          "advisoryId": null,
          "findingId": null
         },
@@ -3228,7 +3817,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/gpu/GpuIndexIVFFlat.h",
+         "path": "faiss/python/__init__.pyi",
          "advisoryId": null,
          "findingId": null
         },
@@ -3258,7 +3847,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "contrib/e_means/ivf_flat.py",
+         "path": "c_api/IndexIVFFlat_c.cpp",
          "advisoryId": null,
          "findingId": null
         },
@@ -3268,7 +3857,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "c_api/IndexIVFFlat_c.cpp",
+         "path": "contrib/e_means/ivf_flat.py",
          "advisoryId": null,
          "findingId": null
         },
@@ -3278,7 +3867,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/python/__init__.py",
+         "path": "faiss/gpu_metal/MetalIndexIVFFlat.h",
          "advisoryId": null,
          "findingId": null
         },
@@ -3288,7 +3877,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/gpu_metal/MetalIndexIVFFlat.h",
+         "path": "c_api/IndexIVFFlat_c.h",
          "advisoryId": null,
          "findingId": null
         },
@@ -3328,7 +3917,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/utils/simd_impl/IVFFlatScanner-inl.h",
+         "path": "faiss/IndexIVF.h",
          "advisoryId": null,
          "findingId": null
         },
@@ -3338,7 +3927,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "faiss/impl/AuxIndexStructures.h",
+         "path": "faiss/impl/pq_code_distance/IVFPQScanner_impl.h",
          "advisoryId": null,
          "findingId": null
         },
@@ -3348,144 +3937,115 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "197",
          "repositoryName": "github.com/facebookresearch/faiss",
          "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
-         "path": "c_api/impl/AuxIndexStructures_c.h",
+         "path": "faiss/impl/scalar_quantizer/scanners.h",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "197",
+         "repositoryName": "github.com/facebookresearch/faiss",
+         "revision": "b7c44bcc92e60e73e5cbc5b40b4c32d24d72652e",
+         "path": "faiss/utils/simd_impl/IVFFlatScanner-inl.h",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "bf80655b-e6d3-4270-aa12-7925aef8e73b",
-         "name": "list_repositories",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:20.898834+00:00",
-         "completedAt": "2026-11-08T21:29:20.912384+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"faiss\"}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "ecb8a0b5-25ab-45ca-9c96-f68bf241b727",
+         "toolInvocationId": "e4718600-a319-4149-b8b9-b1787363772c",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:29:20.898834+00:00",
-         "completedAt": "2026-11-08T21:29:21.298922+00:00",
+         "startedAt": "2026-12-07T20:35:38.585576+00:00",
+         "completedAt": "2026-12-07T20:35:38.661161+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"IndexIVFFlat search implementation search method\"}",
+         "arguments": "{\"query\": \"IndexIVFFlat search implementation\", \"limit\": 10}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "e5239230-2a1f-459a-92bc-994ddf031b31",
+         "toolInvocationId": "2b828bf4-2c72-4d98-be6a-826b3caa6cec",
+         "name": "list_repositories",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:35:38.585576+00:00",
+         "completedAt": "2026-12-07T20:35:38.595953+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"faiss\"}",
+         "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "3a21cbf5-30f8-43c6-80f5-f33566be9204",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 6,
+         "startedAt": "2026-12-07T20:35:40.77564+00:00",
+         "completedAt": "2026-12-07T20:35:40.797985+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"IndexIVF::search_preassigned inverted list scanner scan_codes\", \"repositories\": [\"faiss\"], \"limit\": 6}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "b97df2c6-188b-454d-a714-b8c77cc1fab3",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:24.322771+00:00",
-         "completedAt": "2026-11-08T21:29:24.340743+00:00",
+         "startedAt": "2026-12-07T20:35:40.77564+00:00",
+         "completedAt": "2026-12-07T20:35:40.792587+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVFFlat.cpp\", \"start_line\": 170, \"end_line\": 182}",
+         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVFFlat.cpp\", \"start_line\": 172, \"end_line\": 181}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "08c011b5-1c9e-4a1b-b8af-cf99dd6bf28b",
+         "toolInvocationId": "3a4805ad-f488-495e-b5c5-6955814b5bab",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 5,
-         "startedAt": "2026-11-08T21:29:24.322771+00:00",
-         "completedAt": "2026-11-08T21:29:24.349633+00:00",
+         "startedAt": "2026-12-07T20:35:42.474415+00:00",
+         "completedAt": "2026-12-07T20:35:42.493744+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"IndexIVF::search_preassigned implementation inverted list scanner scan_codes\", \"repositories\": [\"github.com/facebookresearch/faiss\"], \"limit\": 5}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "870435cb-57ed-4c22-8546-29ad53a22dc3",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 5,
-         "startedAt": "2026-11-08T21:29:27.735321+00:00",
-         "completedAt": "2026-11-08T21:29:27.762097+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"struct IVFFlatScanner\", \"repositories\": [\"github.com/facebookresearch/faiss\"], \"limit\": 5}",
+         "arguments": "{\"query\": \"struct IVFFlatScanner scan_codes distance\", \"repositories\": [\"faiss\"], \"limit\": 5}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "3e487192-8907-4801-8660-9608c1c32d1e",
+         "toolInvocationId": "753ab2a6-8895-42d8-9124-4b2983fab90b",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:27.735321+00:00",
-         "completedAt": "2026-11-08T21:29:27.755707+00:00",
+         "startedAt": "2026-12-07T20:35:42.474415+00:00",
+         "completedAt": "2026-12-07T20:35:42.489048+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVF.cpp\", \"start_line\": 529, \"end_line\": 640}",
+         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVF.cpp\", \"start_line\": 529, \"end_line\": 620}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "9411ff1c-fed3-453e-8c2f-ee7e0b83f056",
+         "toolInvocationId": "7102e517-4446-4c87-a3ce-177637778698",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:32.366516+00:00",
-         "completedAt": "2026-11-08T21:29:32.385459+00:00",
+         "startedAt": "2026-12-07T20:35:44.238978+00:00",
+         "completedAt": "2026-12-07T20:35:44.252166+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVF.cpp\", \"start_line\": 640, \"end_line\": 780, \"revision\": \"b7c44bcc92e6\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "268d08a3-82f4-4235-8ffa-cdf1fbea10fb",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:32.366516+00:00",
-         "completedAt": "2026-11-08T21:29:32.391783+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVFFlat.h\", \"start_line\": 74, \"end_line\": 105, \"revision\": \"b7c44bcc92e6\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "cd53e6e5-feae-4bb1-b716-847a2e734e0f",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:32.366516+00:00",
-         "completedAt": "2026-11-08T21:29:32.391783+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/utils/simd_impl/IVFFlatScanner-inl.h\", \"revision\": \"b7c44bcc92e6\"}",
+         "arguments": "{\"repository\": \"github.com/facebookresearch/faiss\", \"path\": \"faiss/IndexIVFFlat.h\", \"start_line\": 75, \"end_line\": 105}",
          "stepNumber": 4
         }
        ],
-       "steps": [
-        {
-         "stepNumber": 2,
-         "text": "The search results point to `get_InvertedListScanner` in `IndexIVFFlat.cpp`, but they don't show where the query loop runs. I'll read those lines and look for the base `IndexIVF` search."
-        },
-        {
-         "stepNumber": 3,
-         "text": "I'll read the scanner definition and the base `IndexIVF::search_preassigned` loop, since the earlier results only showed their entry points."
-        },
-        {
-         "stepNumber": 4,
-         "text": "I have the entry point and the start of `IndexIVF::search_preassigned`. Next I'll read the rest of that loop and the scanner that does the per-list distance work."
-        }
-       ],
+       "steps": [],
        "profileId": "a0c0a200-0000-4000-8000-000000000003",
        "profileName": "Fast",
        "artifacts": []
@@ -3502,8 +4062,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000008",
     "title": "How does etcd randomize the raft election timeout, and where is it configured?",
-    "createdAt": "2026-11-08T21:29:44.735445+00:00",
-    "lastActivityAt": "2026-11-08T21:29:44.735445+00:00",
+    "createdAt": "2026-12-07T20:35:52.772793+00:00",
+    "lastActivityAt": "2026-12-07T20:35:52.772793+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -3514,7 +4074,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000009",
      "ordinal": 1,
      "text": "How does etcd randomize the raft election timeout, and where is it configured?",
-     "createdAt": "2026-11-08T21:29:44.735445+00:00",
+     "createdAt": "2026-12-07T20:35:52.772793+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -3527,13 +4087,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000009",
-       "createdAt": "2026-11-08T21:29:44.735445+00:00",
-       "completedAt": "2026-11-08T21:30:26.470491+00:00",
+       "createdAt": "2026-12-07T20:35:52.772793+00:00",
+       "completedAt": "2026-12-07T20:36:23.0779+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 54,
-       "answer": "etcd doesn't randomize the election timeout itself. The `raft` library (github.com/etcd-io/raft) does that. The etcd server only turns its millisecond settings into a tick count and passes it in.\n\n## 1. How the randomization works (etcd-io/raft)\n\n**The fields.** The `raft` struct keeps a fixed `electionTimeout` and a `randomizedElectionTimeout`. According to [the field comment in raft.go](cite:c1:416-421), the random value lies in `[electiontimeout, 2 * electiontimeout - 1]` and is reset whenever the node becomes a follower or candidate.\n\n**Drawing the value.** [`resetRandomizedElectionTimeout`](cite:c1:2045-2047) does the calculation:\n\n```go\nr.randomizedElectionTimeout = r.electionTimeout + globalRand.Intn(r.electionTimeout)\n```\n\n`Intn(n)` returns a number from 0 to n−1, so the result is between `electionTimeout` and `2*electionTimeout - 1` ticks.\n\n**The random source.** `globalRand` is a [`lockedRand`](cite:c1:90-104). It wraps `rand.Int(rand.Reader, big.NewInt(n))` in a `sync.Mutex`, so several raft groups in one process can share it safely. The `rand.Reader` / `big.Int` calls are the `crypto/rand` API. I didn't read the import block, though.\n\n**When a new value is drawn.** [`reset(term)`](cite:c1:781-790) sets `electionElapsed` and `heartbeatElapsed` to zero and then draws a new random timeout. So each state change that calls `reset` picks a new timeout.\n\n**How it fires.** Followers and candidates call [`tickElection`](cite:c1:849-855) on every tick. It increments `electionElapsed`. When the node is promotable and [`pastElectionTimeout()`](cite:c1:2041-2043) is true (`electionElapsed >= randomizedElectionTimeout`), it sets the counter back to zero and steps a `MsgHup`, which starts an election.\n\n**Base value and check.** The base value comes from `Config.ElectionTick`. [Its comment](cite:c1:130-136) recommends `ElectionTick = 10 * HeartbeatTick`. `newRaft` copies it into `electionTimeout` at [line 457](cite:c1:455-458). Config validation requires [`ElectionTick > HeartbeatTick`](cite:c1:305-307).\n\n**Tests.** The tests check the range by calling `resetRandomizedElectionTimeout` 10,000 times in [raft_test.go](cite:c2:1105-1110). Where a test needs a fixed value, it uses the helper [`setRandomizedElectionTimeout`](cite:c2:4271-4273).\n\n## 2. Where it is configured (etcd-io/etcd)\n\n1. **User-facing settings** in [server/embed/config.go](cite:c11):\n   - The fields are `TickMs` (`heartbeat-interval`) and `ElectionMs` (`election-timeout`) ([lines 187-188](cite:c11:186-188)).\n   - The defaults are 100 ms and 1000 ms ([lines 520-522](cite:c11:520-522)).\n   - The command-line flags are `--heartbeat-interval` and `--election-timeout` ([lines 613-614](cite:c11:612-615)).\n2. **Validation** ([lines 984-992](cite:c11:983-992)): `ElectionMs` must be greater than 0, at least 5 × `TickMs`, and no more than `maxElectionMs = 50000` ([line 113](cite:c11:111-113)).\n3. **Converting to ticks**: [`ElectionTicks()`](cite:c11:1204) returns `ElectionMs / TickMs`. With the defaults that is 10 ticks. [server/embed/etcd.go](cite:c16:199-202) passes the result into the server config.\n4. **Passing it to raft**: [`raftConfig`](cite:c12:568-580) in server/etcdserver/bootstrap.go sets `ElectionTick: cfg.ElectionTicks` and `HeartbeatTick: 1`. One tick lasts `TickMs` ([line 562](cite:c12:560-565)).\n\nWith the defaults, the actual timeout is a random number of ticks from 10 to 19, which is about 1.0 to 1.9 s.\n\n## 3. Startup adjustment: initial election tick advance\n\netcd can also speed up the first election by fast-forwarding ticks. This is controlled by `--initial-election-tick-advance`, which defaults to true ([config.go](cite:c11:190-217), [flag](cite:c11:615)). In [server/etcdserver/server.go](cite:c20:471-527):\n- **Single-node cluster:** it advances `ElectionTicks - 1` ticks right away.\n- **Multi-node cluster:** if the option is on, it waits up to `rafthttp.ConnReadTimeout`, checking every 50 ms. Once more than one peer is active, it advances `ElectionTicks - 2` ticks, which leaves room for a leader message that arrives late.\n\nThis adds ticks on top of the randomized timeout described above; it doesn't replace it.",
+       "lastEventSequence": 53,
+       "answer": "etcd doesn't randomize the election timeout itself. It passes an election timeout, counted in ticks, to the raft library (`github.com/etcd-io/raft`), and the library picks a random value from it each time a node resets its election timer.\n\n## 1. How the randomization works (raft library)\n\n**The formula** is in [raft.go](cite:c1:2045-2047):\n\n```go\nfunc (r *raft) resetRandomizedElectionTimeout() {\n\tr.randomizedElectionTimeout = r.electionTimeout + globalRand.Intn(r.electionTimeout)\n}\n```\n\nThe result is a whole number of ticks between `electionTimeout` and `2*electionTimeout - 1`. The comment on the field says the same, and adds that the value is reset whenever the node becomes a follower or candidate, in [raft.go](cite:c1:416-421).\n\n**Where the random number comes from:** `globalRand` is a `lockedRand`. Its `Intn` takes a mutex and draws from `crypto/rand` (`rand.Int(rand.Reader, big.NewInt(n))`). It is not a seeded `math/rand` generator. The comment says the lock lets several raft groups share it safely, in [raft.go](cite:c1:90-104).\n\n**When a new value is drawn:** `reset(term)` sets `electionElapsed` back to 0 and calls `resetRandomizedElectionTimeout()`, in [raft.go](cite:c1:781-790). `becomeFollower` calls `reset(term)`, in [raft.go](cite:c1:891-894), and `becomeCandidate` follows the same pattern according to the field comment.\n\n**How it triggers an election:** a follower or candidate adds 1 to `electionElapsed` on every tick. When `pastElectionTimeout()` is true (`electionElapsed >= randomizedElectionTimeout`) and the node is promotable, it sends itself `MsgHup` to start an election, in [raft.go](cite:c1:849-859) and [raft.go](cite:c1:2041-2043). A leader compares against the fixed, non-random `electionTimeout` for its CheckQuorum check, in [raft.go](cite:c1:861-870).\n\n**Base value:** `Config.ElectionTick` is copied into `electionTimeout` when the node is created, in [raft.go](cite:c1:457). It must be greater than `HeartbeatTick`, in [raft.go](cite:c1:130-136) and [raft.go](cite:c1:305-307).\n\n## 2. Where etcd configures it\n\n| Step | Location |\n|---|---|\n| Flag `--election-timeout` (ms), default `1000` in the help text; `--heartbeat-interval` (ms), default `100` | [config.go](cite:c10:612-615), [help.go](cite:c27:64-67) |\n| Config fields `TickMs` (`heartbeat-interval`) and `ElectionMs` (`election-timeout`) | [config.go](cite:c10:184-188) |\n| Config file key | [etcd.conf.yml.sample](cite:c24:18-19) |\n| Checks: `ElectionMs > 0`, `ElectionMs >= 5*TickMs`, `ElectionMs <= 50000` (`maxElectionMs`) | [config.go](cite:c10:984-992), [config.go](cite:c10:113) |\n| Milliseconds to ticks: `ElectionTicks() = ElectionMs / TickMs` (integer division) | [config.go](cite:c10:1204) |\n| Passed to the server config | [etcd.go](cite:c25:200-201) |\n| Passed to raft as `ElectionTick: cfg.ElectionTicks`, with `HeartbeatTick: 1` | [bootstrap.go](cite:c28:569-572) |\n| Tick source: a `time.Ticker` firing every `TickMs` that calls `Tick()` | [bootstrap.go](cite:c28:551), [raft.go](cite:c34:150-163) |\n\n## Worked example with the defaults\n\n`ElectionMs=1000` and `TickMs=100` give `ElectionTick = 10`. Each reset draws a timeout of 10 to 19 ticks, so a follower that stops hearing from a leader starts an election after about 1.0 to 1.9 seconds.\n\n## Related setting\n\n`--initial-election-tick-advance` is separate from the randomization. At startup it moves the elapsed tick count forward so the first election happens sooner, in [config.go](cite:c10:190-217) and [server.go](cite:c29:478-482).",
        "evidence": [
         {
          "key": "c1",
@@ -3561,7 +4121,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": ".gitignore",
+         "path": "rafttest/node.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3571,7 +4131,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": ".go-version",
+         "path": "README.md",
          "advisoryId": null,
          "findingId": null
         },
@@ -3581,7 +4141,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": ".golangci.yaml",
+         "path": "doc.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3591,7 +4151,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": "LICENSE",
+         "path": "rafttest/interaction_env.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3601,7 +4161,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": "Makefile",
+         "path": "rafttest/interaction_env_handler_tick.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3611,7 +4171,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": "OWNERS",
+         "path": "node_test.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3621,22 +4181,12 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "478",
          "repositoryName": "github.com/etcd-io/raft",
          "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": "README.md",
+         "path": "tla/README.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c10",
-         "kind": "source",
-         "repositoryId": "478",
-         "repositoryName": "github.com/etcd-io/raft",
-         "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
-         "path": "bootstrap.go",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c11",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
@@ -3646,12 +4196,22 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
+         "key": "c11",
+         "kind": "source",
+         "repositoryId": "756",
+         "repositoryName": "github.com/apache/rocketmq",
+         "revision": "5c6415da5ce4f4629d4deddc736c0f5c328f0c07",
+         "path": "common/src/main/java/org/apache/rocketmq/common/BrokerConfig.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
          "key": "c12",
          "kind": "source",
-         "repositoryId": "111",
-         "repositoryName": "github.com/etcd-io/etcd",
-         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "server/etcdserver/bootstrap.go",
+         "repositoryId": "478",
+         "repositoryName": "github.com/etcd-io/raft",
+         "revision": "c51f010c851edd0dada5af41bafbf68e54617767",
+         "path": "rafttest/interaction_env_handler_set_randomized_election_timeout.go",
          "advisoryId": null,
          "findingId": null
         },
@@ -3661,32 +4221,122 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
          "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "tests/robustness/options/server_config_options.go",
+         "path": "server/config/config.go",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c14",
          "kind": "source",
-         "repositoryId": "111",
-         "repositoryName": "github.com/etcd-io/etcd",
-         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "server/etcdserver/server_test.go",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/core/Akka.Cluster.Tests.MultiNode/LeaderElectionSpec.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c15",
          "kind": "source",
-         "repositoryId": "111",
-         "repositoryName": "github.com/etcd-io/etcd",
-         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "tests/robustness/scenarios/scenarios.go",
+         "repositoryId": "754",
+         "repositoryName": "github.com/apache/kafka",
+         "revision": "1070faf369ceaa59a23acab6d3deb3cbf42702ac",
+         "path": "raft/src/main/java/org/apache/kafka/raft/ElectionState.java",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c16",
+         "kind": "source",
+         "repositoryId": "755",
+         "repositoryName": "github.com/apache/pulsar",
+         "revision": "f35349f8866cf5398f0259ad5ebe0513c0da497e",
+         "path": "pulsar-metadata/src/main/java/org/apache/pulsar/metadata/coordination/impl/LeaderElectionImpl.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "742",
+         "repositoryName": "github.com/apache/solr",
+         "revision": "bef052613f160c0557b00e7351368a8855cc920c",
+         "path": "solr/core/src/java/org/apache/solr/cloud/ShardLeaderElectionContext.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "743",
+         "repositoryName": "github.com/opensearch-project/OpenSearch",
+         "revision": "2220907d3119897b8bd58cbc3c926787cd05ed2c",
+         "path": "server/src/main/java/org/opensearch/cluster/coordination/ElectionSchedulerFactory.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "520",
+         "repositoryName": "github.com/JasperFx/marten",
+         "revision": "176a09fe4543b75b086baf52499fe8de2194bf8d",
+         "path": "src/DaemonTests.ManualOnly/Coordination/HotCold_leadership_election.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "724",
+         "repositoryName": "github.com/apache/cassandra",
+         "revision": "25cb50d1f7ced6249baf9a660f4cfbd6605fcf5f",
+         "path": "src/java/org/apache/cassandra/tcm/migration/Election.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "361",
+         "repositoryName": "github.com/chroma-core/chroma",
+         "revision": "52ce8448cb38a498f1660d55ea80df25b78f000a",
+         "path": "go/pkg/leader/election.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "805",
+         "repositoryName": "github.com/jaegertracing/jaeger",
+         "revision": "8e07bbf4ba7b19adb11e2c10dc1ab46c2f2344fc",
+         "path": "internal/leaderelection/leader_election.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "610",
+         "repositoryName": "github.com/cilium/cilium",
+         "revision": "67c1842a3689440c81aea359077f18219dafbb89",
+         "path": "operator/cmd/leader_election.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "etcd.conf.yml.sample",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
@@ -3696,37 +4346,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c17",
+         "key": "c26",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
          "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "CHANGELOG/CHANGELOG-3.3.md",
+         "path": "server/etcdmain/config.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c18",
+         "key": "c27",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
          "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "CHANGELOG/CHANGELOG-3.4.md",
+         "path": "server/etcdmain/help.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c19",
+         "key": "c28",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
          "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "server/config/config.go",
+         "path": "server/etcdserver/bootstrap.go",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c20",
+         "key": "c29",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
@@ -3736,149 +4386,211 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c21",
+         "key": "c30",
          "kind": "source",
          "repositoryId": "111",
          "repositoryName": "github.com/etcd-io/etcd",
          "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
-         "path": "tests/framework/integration/cluster.go",
+         "path": "server/etcdmain/config_test.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c31",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/server_test.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c32",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/api/rafthttp/stream.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c33",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/api/rafthttp/msgappv2_codec.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c34",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/raft.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c35",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/api/rafthttp/peer.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c36",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/etcdserver/metrics.go",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c37",
+         "kind": "source",
+         "repositoryId": "111",
+         "repositoryName": "github.com/etcd-io/etcd",
+         "revision": "4b0b745025716b893c64dbee443e3f969931a16b",
+         "path": "server/storage/backend/backend.go",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "713511a9-75b5-4296-b48a-3bc8e82288a8",
+         "toolInvocationId": "72692b3e-a7da-42b7-9367-bf144207b279",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:29:48.060356+00:00",
-         "completedAt": "2026-11-08T21:29:48.125388+00:00",
+         "resultCount": 2,
+         "startedAt": "2026-12-07T20:35:55.164781+00:00",
+         "completedAt": "2026-12-07T20:35:55.21246+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"randomizedElectionTimeout resetRandomizedElectionTimeout\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "77c2b1fb-9ba3-49d8-afbf-84f491c730ae",
-         "name": "list_repositories",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:29:48.060356+00:00",
-         "completedAt": "2026-11-08T21:29:48.075978+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"etcd\"}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "38f157b4-dca9-42c2-99e2-25b535d12c55",
+         "toolInvocationId": "265d169c-bdb7-437e-8c1e-a35c4e3e18b1",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:53.669131+00:00",
-         "completedAt": "2026-11-08T21:29:53.693464+00:00",
+         "resultCount": 9,
+         "startedAt": "2026-12-07T20:35:58.721435+00:00",
+         "completedAt": "2026-12-07T20:35:58.741465+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"ElectionTick\\\" file:raft\\\\.go$\", \"repositories\": [\"github.com/etcd-io/raft\"]}",
+         "arguments": "{\"query\": \"globalRand OR \\\"ElectionTick\\\" OR \\\"func (r *raft) tickElection\\\"\", \"repositories\": [\"github.com/etcd-io/raft\"]}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "605048b2-f3ff-474c-b49d-5bdabc2b4bd4",
+         "toolInvocationId": "abf4743e-8d40-44ee-9c23-d6efc06f0d2c",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 5,
-         "startedAt": "2026-11-08T21:29:53.669131+00:00",
-         "completedAt": "2026-11-08T21:29:53.693464+00:00",
+         "resultCount": 15,
+         "startedAt": "2026-12-07T20:35:58.721435+00:00",
+         "completedAt": "2026-12-07T20:35:58.78388+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"ElectionTick:\\\" OR \\\"ElectionMs\\\" -file:_test\\\\.go$\", \"repositories\": [\"github.com/etcd-io/etcd\"]}",
+         "arguments": "{\"query\": \"ElectionTick ElectionMs TickMs election-timeout\", \"limit\": 15}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "0f1cbc21-c298-432f-99a2-13a216ca57b0",
+         "toolInvocationId": "08af7568-596d-4099-a1ef-a1c7d4daae13",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:29:53.669131+00:00",
-         "completedAt": "2026-11-08T21:29:53.686961+00:00",
+         "startedAt": "2026-12-07T20:36:03.551057+00:00",
+         "completedAt": "2026-12-07T20:36:03.566379+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/etcd-io/raft\", \"path\": \"raft.go\", \"start_line\": 770, \"end_line\": 800}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "1448f5b3-152e-4f75-8d0b-b50a8537d631",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:29:59.064386+00:00",
-         "completedAt": "2026-11-08T21:29:59.085274+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"globalRand\\\" OR \\\"func (r *raft) tickElection\\\" OR \\\"pastElectionTimeout()\\\"\", \"repositories\": [\"github.com/etcd-io/raft\"]}",
+         "arguments": "{\"repository\": \"github.com/etcd-io/raft\", \"path\": \"raft.go\", \"start_line\": 85, \"end_line\": 105}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "6538d9c1-9b35-4162-aa02-3623796e1352",
+         "toolInvocationId": "4666d2f0-5799-4241-822d-23dedd503335",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:36:03.551057+00:00",
+         "completedAt": "2026-12-07T20:36:03.571214+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/etcd-io/raft\", \"path\": \"raft.go\", \"start_line\": 775, \"end_line\": 870}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "a72bfaa4-135f-4290-8ce0-996996c3ff23",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:36:03.551057+00:00",
+         "completedAt": "2026-12-07T20:36:03.571214+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/etcd-io/raft\", \"path\": \"raft.go\", \"start_line\": 2036, \"end_line\": 2048}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "70845126-30f7-4f01-9e3c-a422d775a90d",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 7,
-         "startedAt": "2026-11-08T21:29:59.064386+00:00",
-         "completedAt": "2026-11-08T21:29:59.092901+00:00",
+         "resultCount": 9,
+         "startedAt": "2026-12-07T20:36:03.551057+00:00",
+         "completedAt": "2026-12-07T20:36:03.580616+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"ElectionTicks:\\\" OR \\\"InitialElectionTickAdvance\\\" -file:_test\\\\.go$\", \"repositories\": [\"github.com/etcd-io/etcd\"]}",
+         "arguments": "{\"query\": \"\\\"ElectionTick:\\\" OR \\\"ElectionTicks:\\\" OR \\\"ElectionMs /\\\" OR \\\"election-timeout\\\"\", \"repositories\": [\"github.com/etcd-io/etcd\"], \"limit\": 15}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "880e4f4a-7b18-41d5-bf8b-311bae8e0e42",
-         "name": "read_file",
+         "toolInvocationId": "76443573-a506-4015-bbce-eb5c9e89d67c",
+         "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:30:05.999735+00:00",
-         "completedAt": "2026-11-08T21:30:06.023594+00:00",
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:36:08.455704+00:00",
+         "completedAt": "2026-12-07T20:36:08.476502+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/etcd-io/raft\", \"path\": \"raft.go\", \"start_line\": 80, \"end_line\": 105}",
+         "arguments": "{\"query\": \"\\\"time.NewTicker\\\" OR \\\"heartbeat\\\" OR \\\"TickMs: \\\" OR \\\"ElectionMs: \\\"\", \"repositories\": [\"github.com/etcd-io/etcd\"], \"limit\": 10}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "6932dbc8-8f3b-47d7-be11-039f43b70827",
-         "name": "read_file",
+         "toolInvocationId": "8e3805de-3ff2-421f-8d1c-11e28c40195a",
+         "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:30:05.999735+00:00",
-         "completedAt": "2026-11-08T21:30:06.017496+00:00",
+         "startedAt": "2026-12-07T20:36:08.455704+00:00",
+         "completedAt": "2026-12-07T20:36:08.472387+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github.com/etcd-io/etcd\", \"path\": \"server/etcdserver/server.go\", \"start_line\": 470, \"end_line\": 530}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "ac65f152-7538-4b92-83e2-5f8261abe959",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:30:05.999735+00:00",
-         "completedAt": "2026-11-08T21:30:06.023594+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/etcd-io/etcd\", \"path\": \"server/etcdserver/bootstrap.go\", \"start_line\": 560, \"end_line\": 590}",
+         "arguments": "{\"query\": \"\\\"r.reset(term)\\\" OR \\\"func (r *raft) becomeFollower\\\" OR \\\"func (r *raft) becomeCandidate\\\"\", \"repositories\": [\"github.com/etcd-io/raft\"]}",
          "stepNumber": 4
         }
        ],
-       "steps": [],
+       "steps": [
+        {
+         "stepNumber": 3,
+         "text": "Now let me read the key code sections."
+        }
+       ],
        "profileId": "a0c0a200-0000-4000-8000-000000000002",
        "profileName": "Deep review",
        "artifacts": []
@@ -3895,8 +4607,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-000000000009",
     "title": "AutoMapper 15.0.0 and MediatR 13.0.0 moved to dual licensing: RPL-1.5 or Lucky …",
-    "createdAt": "2026-11-08T21:30:30.622935+00:00",
-    "lastActivityAt": "2026-11-08T21:30:40.93293+00:00",
+    "createdAt": "2026-12-07T20:36:23.415842+00:00",
+    "lastActivityAt": "2026-12-07T20:36:38.800124+00:00",
     "running": false,
     "revision": "2",
     "source": "Web"
@@ -3907,7 +4619,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000a",
      "ordinal": 1,
      "text": "AutoMapper 15.0.0 and MediatR 13.0.0 moved to dual licensing: RPL-1.5 or Lucky Penny's commercial licence, which has a free Community tier for qualifying organisations. Earlier versions keep their licences (AutoMapper 14.x MIT, MediatR 12.x Apache-2.0), and MediatR.Contracts stays Apache-2.0. Which versions do we use, and where?",
-     "createdAt": "2026-11-08T21:30:30.622935+00:00",
+     "createdAt": "2026-12-07T20:36:23.415842+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -3920,16 +4632,36 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000a",
-       "createdAt": "2026-11-08T21:30:30.622935+00:00",
-       "completedAt": "2026-11-08T21:30:40.569434+00:00",
+       "createdAt": "2026-12-07T20:36:23.415842+00:00",
+       "completedAt": "2026-12-07T20:36:36.386054+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 25,
-       "answer": "Two repositories use these packages. Of the 480 repositories analysed, 2 use AutoMapper and 1 uses MediatR.\n\n| Package | Version | Repository | Where | Licence terms |\n|---|---|---|---|---|\n| AutoMapper | 16.2.0 | jasontaylordev/CleanArchitecture | [Application.csproj](cite:c1), version set in Directory.Packages.props | 15.0.0 or later, so dual licensed: RPL-1.5 or Lucky Penny's commercial licence (which has a free Community tier for qualifying organisations) |\n| MediatR | 14.2.0 | jasontaylordev/CleanArchitecture | [Application.csproj](cite:c1), version set in Directory.Packages.props | 13.0.0 or later, so dual licensed on the same terms |\n| AutoMapper | 13.0.1 | ppy/osu | [osu.Game.csproj](cite:c2) | Earlier than 15.0.0. Under your statement of the terms, only 14.x is named as MIT, so I can't confirm the licence for 13.x from what you gave me. |\n\n- All three are direct dependencies, declared in the project files and not pulled in transitively. Each is a runtime dependency.\n- The licence terms come from your message. I can't check them in a package registry.\n- I found no use of MediatR.Contracts, and no MediatR in ppy/osu.\n- The index flags 1 uncertain finding of high severity on the osu.Game.csproj entry. I haven't opened it, so I don't know whether it concerns AutoMapper or another package in that file.\n- I took the versions from the dependency index. I haven't opened the Directory.Packages.props file itself.",
+       "lastEventSequence": 24,
+       "answer": "Four repositories use AutoMapper, three use MediatR, and one uses MediatR.Contracts. Every version below is a declared version. None comes from a lockfile. The index also says some manifests may be hidden: 29 NuGet files not parsed in 8 repositories, and 16,172 manifests without a lockfile in 179 repositories. So this list may not be complete.\n\n## AutoMapper\n\n| Repository | Version | Where | Licence that applies |\n|---|---|---|---|\n| jasontaylordev/CleanArchitecture | 16.2.0 | [Application.csproj](cite:c3), version from `Directory.Packages.props` | Dual: RPL-1.5 or commercial. I assume 16.x follows the terms you gave for 15.0.0 onwards. |\n| ardalis/Specification | 14.0.0, an exact `[14.0.0]` pin | Three sample projects: [App1](cite:c5), [App2](cite:c6), [App3](cite:c7), version from `Directory.Packages.props` | MIT (14.x) |\n| ppy/osu | 13.0.1 | [osu.Game.csproj](cite:c8) | Not covered by what you told me, which only names 14.x as MIT. |\n| anchore/syft | 13.0.1 | [packages.lock.json](cite:c4), in `syft/pkg/cataloger/dotnet/testdata/`, net8.0 only | Same as osu. This is a test fixture, not a real dependency of syft. |\n\n## MediatR\n\n| Repository | Version | Where | Licence that applies |\n|---|---|---|---|\n| jasontaylordev/CleanArchitecture | 14.2.0 | [Application.csproj](cite:c3), version from `Directory.Packages.props` | Dual: RPL-1.5 or commercial. I assume 14.x follows the terms you gave for 13.0.0 onwards. |\n| dotnet/eShop | 13.1.0 | [Ordering.Domain.csproj](cite:c2), version from `Directory.Packages.props` | Dual: RPL-1.5 or commercial (13.x) |\n| MassTransit/MassTransit | 12.2.0 | [MassTransit.BenchmarkConsole.csproj](cite:c1), version from `Directory.Packages.props` | Apache-2.0 (12.x) |\n\n## MediatR.Contracts\n\n- jasontaylordev/CleanArchitecture declares 2.0.1 in [Domain.csproj](cite:c9), with the version from `Directory.Packages.props`. It stays Apache-2.0, as you said.\n\n## Summary\n\n- **Dual-licensed versions:** these are AutoMapper 16.2.0 and MediatR 14.2.0, both in jasontaylordev/CleanArchitecture, and MediatR 13.1.0 in dotnet/eShop. For each you would choose RPL-1.5 or the commercial licence. The Community tier is free only if the organisation qualifies, and I can't tell that from the code.\n- **Keep their earlier licences:** AutoMapper 14.0.0 (ardalis/Specification, MIT) and MediatR 12.2.0 (MassTransit, Apache-2.0).\n- **AutoMapper 13.0.1:** osu and the syft test fixture use it. You didn't state its licence, so I haven't assigned one.",
        "evidence": [
         {
          "key": "c1",
+         "kind": "source",
+         "repositoryId": "517",
+         "repositoryName": "github.com/MassTransit/MassTransit",
+         "revision": "d9f61f764c802785cc9a4be92547d8f5b63018d4",
+         "path": "tests/MassTransit.BenchmarkConsole/MassTransit.BenchmarkConsole.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c2",
+         "kind": "source",
+         "repositoryId": "483",
+         "repositoryName": "github.com/dotnet/eShop",
+         "revision": "ab10e4c68fd26369578ebfb3fd1ccf3b867d0444",
+         "path": "src/Ordering.Domain/Ordering.Domain.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c3",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -3939,7 +4671,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c2",
+         "key": "c4",
+         "kind": "source",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": "9ad9aa5e80a6762c33b0344d252ec669ae53afdc",
+         "path": "syft/pkg/cataloger/dotnet/testdata/packages.lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c5",
+         "kind": "source",
+         "repositoryId": "547",
+         "repositoryName": "github.com/ardalis/Specification",
+         "revision": "e28763f5a6f24e461d0111a2605fcaae844a5666",
+         "path": "samples/Ardalis.Sample.App1/Ardalis.Sample.App1.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c6",
+         "kind": "source",
+         "repositoryId": "547",
+         "repositoryName": "github.com/ardalis/Specification",
+         "revision": "e28763f5a6f24e461d0111a2605fcaae844a5666",
+         "path": "samples/Ardalis.Sample.App2/Ardalis.Sample.App2.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
+         "kind": "source",
+         "repositoryId": "547",
+         "repositoryName": "github.com/ardalis/Specification",
+         "revision": "e28763f5a6f24e461d0111a2605fcaae844a5666",
+         "path": "samples/Ardalis.Sample.App3/Ardalis.Sample.App3.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c8",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -3947,34 +4719,83 @@ export const exampleConversations: ExampleConversation[] = [
          "path": "osu.Game/osu.Game.csproj",
          "advisoryId": null,
          "findingId": null
+        },
+        {
+         "key": "c9",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Domain/Domain.csproj",
+         "advisoryId": null,
+         "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "57799c6b-9128-4cf8-901b-67a9932059af",
+         "toolInvocationId": "46638544-efa8-4773-be0f-8c3d4192d4df",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:30:35.057798+00:00",
-         "completedAt": "2026-11-08T21:30:35.127661+00:00",
+         "resultCount": 4,
+         "startedAt": "2026-12-07T20:36:24.503305+00:00",
+         "completedAt": "2026-12-07T20:36:24.578658+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"nuget/AutoMapper\", \"limit\": 100}",
+         "arguments": "{\"package\": \"nuget/AutoMapper\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "e77677f2-82c1-44da-a073-2991b909209d",
+         "toolInvocationId": "fac76f46-9809-473c-8847-b7bc5e03926c",
+         "name": "find_package",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 3,
+         "startedAt": "2026-12-07T20:36:24.503305+00:00",
+         "completedAt": "2026-12-07T20:36:24.568078+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"nuget/MediatR\"}",
+         "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "6a2b65de-5781-41d9-b163-56e297165db3",
+         "name": "find_package",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:36:26.157486+00:00",
+         "completedAt": "2026-12-07T20:36:26.241867+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"nuget/MediatR.\"}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "2b053252-1940-4a81-8c78-35641a68f5a1",
+         "name": "find_package",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:36:26.157486+00:00",
+         "completedAt": "2026-12-07T20:36:26.238214+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"nuget/AutoMapper.\"}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "34fb4db3-438f-4316-9fb1-2592e83ac290",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:30:35.057798+00:00",
-         "completedAt": "2026-11-08T21:30:35.1183+00:00",
+         "startedAt": "2026-12-07T20:36:27.13452+00:00",
+         "completedAt": "2026-12-07T20:36:27.18415+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"nuget/MediatR\", \"limit\": 100}",
-         "stepNumber": 1
+         "arguments": "{\"package\": \"nuget/mediatr.contracts\"}",
+         "stepNumber": 3
         }
        ],
        "steps": [],
@@ -3989,7 +4810,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000b",
      "ordinal": 2,
      "text": "How much of CleanArchitecture depends on AutoMapper?",
-     "createdAt": "2026-11-08T21:30:40.93293+00:00",
+     "createdAt": "2026-12-07T20:36:38.800124+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -4002,16 +4823,16 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000b",
-       "createdAt": "2026-11-08T21:30:40.93293+00:00",
-       "completedAt": "2026-11-08T21:30:50.9586+00:00",
+       "createdAt": "2026-12-07T20:36:38.800124+00:00",
+       "completedAt": "2026-12-07T20:36:48.251931+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 28,
-       "answer": "AutoMapper is used in one project of CleanArchitecture, `Application`, and in its unit tests. The search was capped at 20 results and returned 13 files, so I think it covers everything. It matches on identifiers, so a file that uses AutoMapper under another name could be missing.\n\n**Package and setup**\n- The package is declared only in [Application.csproj](cite:c1:10), and its version, 16.2.0, is set in [Directory.Packages.props](cite:c9:9).\n- AutoMapper is registered in [DependencyInjection.cs](cite:c10:11-12), which scans the executing assembly for mapping profiles.\n- AutoMapper is imported globally for the whole Application project in [GlobalUsings.cs](cite:c5:2-3). That includes the `QueryableExtensions` namespace.\n\n**Mapping profiles** (each is a nested `Mapping : Profile` class)\n- [LookupDto.cs](cite:c3:11-17) maps `TodoList` and `TodoItem` to `LookupDto`.\n- [TodoItemDto.cs](cite:c7:19-25) maps `TodoItem` to `TodoItemDto`. It converts `Priority` to an int.\n- [TodoListDto.cs](cite:c8:20-26) maps `TodoList` to `TodoListDto`.\n\n**Consumers**\n- The `GetTodos` query handler injects `IMapper` ([GetTodos.cs](cite:c6:15-17)). I only saw the field and the constructor, not how the handler uses it.\n\n**Tests**\n- [MappingTests.cs](cite:c14) builds a `MapperConfiguration` and creates a mapper. I only saw a short excerpt of it.\n\n**Scale**\n- This is a small footprint: 3 profile files, 1 handler, 1 registration, 1 global using and 1 test file, all in `Application` and its unit tests.\n- Other projects, such as Web and AppHost, did not show up in the matches.\n- I haven't opened these files in full, so I haven't checked how many handlers call `ProjectTo` or `Map`.\n- The README also lists AutoMapper in the [tech stack](cite:c4:86), but that is documentation.\n\nAutoMapper is at 16.2.0 here, so it falls under the dual-licence terms you described.",
+       "lastEventSequence": 14,
+       "answer": "Very little of it. AutoMapper is used for a few DTO mappings in the `Application` project, and only one query handler calls it directly. That is based on code searches for AutoMapper types (`IMapper`, `ProjectTo`, `Profile`, `CreateMap`, `AddAutoMapper`), not on a full read of the repository. All of the code below is in jasontaylordev/CleanArchitecture at version 16.2.0, which is [pinned centrally](cite:c11).\n\n**Package reference.** Only [Application.csproj](cite:c3) references AutoMapper. The test project uses it through the `Application` project's mappings.\n\n**Setup**\n- [DependencyInjection.cs](cite:c13:11-12) registers it with `AddAutoMapper(cfg => cfg.AddMaps(...))`, which scans the `Application` assembly for profiles.\n- [GlobalUsings.cs](cite:c10) adds `global using AutoMapper;` and `global using AutoMapper.QueryableExtensions;` to the whole `Application` project.\n\n**Mapping profiles.** These are three nested `Mapping : Profile` classes:\n- [LookupDto.cs](cite:c18:11-17) maps `TodoList` and `TodoItem` to `LookupDto`.\n- [TodoItemDto.cs](cite:c16:19-25) maps `TodoItem` to `TodoItemDto`, with a custom `Priority` cast to int.\n- [TodoListDto.cs](cite:c17:20-25) maps `TodoList` to `TodoListDto`.\n\n**Runtime use.** There is one place, [GetTodos.cs](cite:c15:43-47). The handler injects `IMapper` and calls `ProjectTo<TodoListDto>(_mapper.ConfigurationProvider)` on the EF query. I found no other injection of `IMapper` or other `ProjectTo` call.\n\n**Tests.** [MappingTests.cs](cite:c14:23-27) builds a `MapperConfiguration` from the `Application` assembly and checks that the mappings work.\n\nAutoMapper is confined to one project. Replacing or removing it would mean touching three profile classes, one handler, the DI registration, the global usings, the mapping test and the package reference.",
        "evidence": [
         {
-         "key": "c1",
+         "key": "c3",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -4021,27 +4842,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c3",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Application/Common/Models/LookupDto.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c4",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "README.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c5",
+         "key": "c10",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -4051,37 +4852,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c6",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Application/TodoLists/Queries/GetTodos/GetTodos.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c7",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Application/TodoLists/Queries/GetTodos/TodoItemDto.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c8",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Application/TodoLists/Queries/GetTodos/TodoListDto.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c9",
+         "key": "c11",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -4091,32 +4862,12 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c10",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Application/DependencyInjection.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c11",
-         "kind": "source",
-         "repositoryId": "148",
-         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
-         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": ".gitignore",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
          "key": "c12",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
          "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/AppHost/Properties/launchSettings.json",
+         "path": "README.md",
          "advisoryId": null,
          "findingId": null
         },
@@ -4126,7 +4877,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
          "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
-         "path": "src/Web/Properties/launchSettings.json",
+         "path": "src/Application/DependencyInjection.cs",
          "advisoryId": null,
          "findingId": null
         },
@@ -4139,34 +4890,117 @@ export const exampleConversations: ExampleConversation[] = [
          "path": "tests/Application.UnitTests/Common/Mappings/MappingTests.cs",
          "advisoryId": null,
          "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Application/TodoLists/Queries/GetTodos/GetTodos.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Application/TodoLists/Queries/GetTodos/TodoItemDto.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Application/TodoLists/Queries/GetTodos/TodoListDto.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Application/Common/Models/LookupDto.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": ".gitignore",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/AppHost/Properties/launchSettings.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "148",
+         "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
+         "revision": "4739ae4cbd057ee142bc1e1bdc93c4fea8f0cac5",
+         "path": "src/Web/Properties/launchSettings.json",
+         "advisoryId": null,
+         "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "cc447910-73b7-4c08-ae8c-feff16d90199",
+         "toolInvocationId": "c3b0e02b-baab-4e25-8589-6722a710ba81",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 13,
-         "startedAt": "2026-11-08T21:30:44.172884+00:00",
-         "completedAt": "2026-11-08T21:30:44.195347+00:00",
+         "resultCount": 6,
+         "startedAt": "2026-12-07T20:36:40.805551+00:00",
+         "completedAt": "2026-12-07T20:36:40.821846+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"AutoMapper OR IMapper OR \\\"Profile\\\" OR IMapFrom OR CreateMap\", \"repositories\": [\"jasontaylordev/CleanArchitecture\"], \"limit\": 20}",
+         "arguments": "{\"query\": \"AutoMapper\", \"repositories\": [\"jasontaylordev/CleanArchitecture\"], \"limit\": 20}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "3fb92f83-d5bf-4bd4-afe5-5c92ebe9d253",
-         "name": "list_dependencies",
+         "toolInvocationId": "86b88be7-e5cd-44b3-b254-76365c95eedf",
+         "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:30:44.172884+00:00",
-         "completedAt": "2026-11-08T21:30:44.228202+00:00",
+         "resultCount": 9,
+         "startedAt": "2026-12-07T20:36:40.805551+00:00",
+         "completedAt": "2026-12-07T20:36:40.826065+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"jasontaylordev/CleanArchitecture\", \"query\": \"AutoMapper\"}",
+         "arguments": "{\"query\": \"\\\"IMapper\\\" OR \\\"Profile\\\" OR \\\"ProjectTo\\\" OR \\\"IMapFrom\\\" OR \\\"MapperConfiguration\\\" OR \\\"AddAutoMapper\\\"\", \"repositories\": [\"jasontaylordev/CleanArchitecture\"], \"limit\": 20}",
          "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "e0610369-1561-4832-82cc-db81f8c15fd6",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 5,
+         "startedAt": "2026-12-07T20:36:42.941172+00:00",
+         "completedAt": "2026-12-07T20:36:42.954666+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"_mapper\\\" OR \\\"ProjectTo\\\" OR \\\": Profile\\\" OR \\\"CreateMap\\\"\", \"repositories\": [\"jasontaylordev/CleanArchitecture\"], \"limit\": 20}",
+         "stepNumber": 2
         }
        ],
        "steps": [],
@@ -4186,8 +5020,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000a",
     "title": "FluentAssertions 8.0.0 moved to the Xceed Community License: free for open-sour…",
-    "createdAt": "2026-11-08T21:30:51.296613+00:00",
-    "lastActivityAt": "2026-11-08T21:30:51.296613+00:00",
+    "createdAt": "2026-12-07T20:36:49.159501+00:00",
+    "lastActivityAt": "2026-12-07T20:36:49.159501+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -4198,7 +5032,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000c",
      "ordinal": 1,
      "text": "FluentAssertions 8.0.0 moved to the Xceed Community License: free for open-source and non-commercial use, a paid licence for commercial use. 7.x and earlier stay Apache-2.0. Which of our repositories use 8.0 or later, and which reference it without a version in the project file?",
-     "createdAt": "2026-11-08T21:30:51.296613+00:00",
+     "createdAt": "2026-12-07T20:36:49.159501+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000001",
      "profileVersion": 6,
      "profileName": "Default",
@@ -4211,16 +5045,76 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000c",
-       "createdAt": "2026-11-08T21:30:51.296613+00:00",
-       "completedAt": "2026-11-08T21:31:01.956411+00:00",
+       "createdAt": "2026-12-07T20:36:49.159501+00:00",
+       "completedAt": "2026-12-07T20:37:02.486018+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 18,
-       "answer": "**Using 8.0 or later: one repository.**\n- **microsoft/semantic-kernel** uses 8.2.0, which falls under the Xceed Community License. It is referenced in three test projects:\n  - [Runtime.Abstractions.UnitTests.csproj](cite:c5)\n  - [Runtime.Core.UnitTests.csproj](cite:c6)\n  - [Runtime.InProcess.UnitTests.csproj](cite:c7)\n\n**Referenced without a version in the project file:** the index shows the version as coming from a central `Directory.Packages.props`, so the project file itself carries none.\n- **microsoft/semantic-kernel** resolves 8.2.0 from `dotnet/Directory.Packages.props`, as the three projects above show.\n- **microsoft/autogen** resolves 6.12.2 from `dotnet/Directory.Packages.props`. Five files are affected, for example [AutoGen.Anthropic.Sample.csproj](cite:c2), [AutoGen.Basic.Sample.csproj](cite:c3) and [AutoGen.Gemini.Sample.csproj](cite:c4). The index lists two more that I haven't named.\n- **DevToys-app/DevToys** resolves 6.12.1 from `src/Directory.Packages.props`, in [DevToys.UnitTests.csproj](cite:c1).\n\nI took \"without a version in the project file\" from the index's \"version … from Directory.Packages.props\" note. I did not open the project files to confirm it.\n\n**Other repositories, still under Apache-2.0:**\n- **DevToys** (6.12.1) and **autogen** (6.12.2) are on 6.x.\n- **qdrant/qdrant-dotnet** is pinned to `[7.0.0]`, an exact version, in [Qdrant.Client.Tests.csproj](cite:c8). The index shows no central props file for it, so the version appears to be in the project file itself.\n\nThe index covers 4 of the 480 analysed repositories. A repository that the analysis couldn't parse or resolve could be missing from this list.",
+       "lastEventSequence": 22,
+       "answer": "Three repositories use FluentAssertions 8.0 or later, and two of them leave the version out of the project file. The index covers all 900 repositories, but its coverage notes say some manifests may be hidden (see the end).\n\n## Using 8.0 or later\n\n| Repository | Version | Where the version is set |\n|---|---|---|\n| CommunityToolkit/Maui | 8.11.0 | In the project file: [CommunityToolkit.Maui.UnitTests.csproj](cite:c1:11) sets `Version=\"8.11.0\"`. |\n| microsoft/semantic-kernel | 8.2.0 | Not in the project files. [Directory.Packages.props](cite:c38:158) sets 8.2.0. Three test projects reference the package with no `Version`: [Abstractions.Tests](cite:c19:14), [Core.Tests](cite:c20:14) and [InProcess.Tests](cite:c21:14). |\n| opensearch-project/opensearch-net | 8.11.0 | Not in the project file. The index shows the version coming from the root `Directory.Packages.props`, for [tests/Tests.Core/Tests.Core.csproj](cite:c26). The [CHANGELOG](cite:c36:66) records the bump from 8.5.0 to 8.11.0. |\n\nUnder your licence terms, all three are on the Xceed Community License (8.0 and later). The commercial-use question is therefore open for each of them.\n\n## Referenced without a version in the project file\n\nThese repositories take the version from central package management (`Directory.Packages.props`):\n\n- **microsoft/semantic-kernel** and **opensearch-project/opensearch-net**: both are on 8.x, as above.\n- **DevToys-app/DevToys** is on 6.12.1 and **microsoft/autogen** is on 6.12.2. Both are below 8.0, so still Apache-2.0.\n\n**akkadotnet/akka.net** also leaves the version out of its project files, but in a different way. About 41 projects use `Version=\"$(FluentAssertionsVersion)\"`, for example [Akka.Benchmarks.csproj](cite:c8:12). The index flags the property as unresolved. I found it defined in [Directory.Build.props](cite:c29:48) as `5.10.3`, so Akka is below 8.0. The Akka search returned only part of its results, so I did not check every project.\n\n## Below 8.0 (Apache-2.0)\n\n- 7.x: nats-io/nats.net (`[7,8)`), qdrant/qdrant-dotnet (`[7.0.0]`) and shouldly/shouldly (7.2.0).\n- 6.x and earlier: Cysharp/MemoryPack, Cysharp/ZLogger, Cysharp/UniTask, dotnet/reactive, elastic/elasticsearch-net, mongodb/mongo-csharp-driver, plus akka.net, DevToys and autogen.\n\n**One range to watch:** nats.net's `[7,8)` excludes 8.0, so it can't resolve to 8.x.\n\n## Coverage\n\nThe index could not parse 29 NuGet files in 8 repositories. It also found 16,172 manifests without a lockfile in 179 repositories, plus 5 manifests that no lockfile names in 1 repository. A use of FluentAssertions could be hidden in any of those.",
        "evidence": [
         {
          "key": "c1",
+         "kind": "source",
+         "repositoryId": "511",
+         "repositoryName": "github.com/CommunityToolkit/Maui",
+         "revision": "1f873be65c0c1021481683fba8b3835edacc051f",
+         "path": "src/CommunityToolkit.Maui.UnitTests/CommunityToolkit.Maui.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c2",
+         "kind": "source",
+         "repositoryId": "536",
+         "repositoryName": "github.com/Cysharp/MemoryPack",
+         "revision": "239ffa0df2f7ccad63d276457557b49e88acae4b",
+         "path": "tests/MemoryPack.Tests/MemoryPack.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c3",
+         "kind": "source",
+         "repositoryId": "537",
+         "repositoryName": "github.com/Cysharp/UniTask",
+         "revision": "a77a1b4a89824fb6df293099de3060daf2a432c1",
+         "path": "src/UniTask.NetCoreTests/UniTask.NetCoreTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c4",
+         "kind": "source",
+         "repositoryId": "538",
+         "repositoryName": "github.com/Cysharp/ZLogger",
+         "revision": "1b10e3d529e58e44297469d566eb8f678dbd7871",
+         "path": "tests/ZLogger.MessagePack.Tests/ZLogger.MessagePack.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c5",
+         "kind": "source",
+         "repositoryId": "538",
+         "repositoryName": "github.com/Cysharp/ZLogger",
+         "revision": "1b10e3d529e58e44297469d566eb8f678dbd7871",
+         "path": "tests/ZLogger.Generator.Tests/ZLogger.Generator.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c6",
+         "kind": "source",
+         "repositoryId": "538",
+         "repositoryName": "github.com/Cysharp/ZLogger",
+         "revision": "1b10e3d529e58e44297469d566eb8f678dbd7871",
+         "path": "tests/ZLogger.Tests/ZLogger.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
          "kind": "source",
          "repositoryId": "142",
          "repositoryName": "github.com/DevToys-app/DevToys",
@@ -4230,7 +5124,87 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c2",
+         "key": "c8",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/benchmark/Akka.Benchmarks/Akka.Benchmarks.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c9",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Metrics.Tests.MultiNode/Akka.Cluster.Metrics.Tests.MultiNode.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c10",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Metrics.Tests/Akka.Cluster.Metrics.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/core/Akka.TestKit.Tests/Akka.TestKit.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c12",
+         "kind": "source",
+         "repositoryId": "494",
+         "repositoryName": "github.com/dotnet/reactive",
+         "revision": "d257d1b58fe3f0ec194ed9f6235fa5a0da180bf0",
+         "path": "Ix.NET/Source/System.Interactive.Async.Providers.Tests/System.Interactive.Async.Providers.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c13",
+         "kind": "source",
+         "repositoryId": "494",
+         "repositoryName": "github.com/dotnet/reactive",
+         "revision": "d257d1b58fe3f0ec194ed9f6235fa5a0da180bf0",
+         "path": "Ix.NET/Source/System.Interactive.Async.Tests/System.Interactive.Async.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "494",
+         "repositoryName": "github.com/dotnet/reactive",
+         "revision": "d257d1b58fe3f0ec194ed9f6235fa5a0da180bf0",
+         "path": "Ix.NET/Source/System.Interactive.Tests/System.Interactive.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "563",
+         "repositoryName": "github.com/elastic/elasticsearch-net",
+         "revision": "3bfdfb6e75f7c381e2184c8c1f46dd11f5ea9390",
+         "path": "tests/Tests.Core/Tests.Core.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
          "kind": "source",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
@@ -4240,7 +5214,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c3",
+         "key": "c17",
          "kind": "source",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
@@ -4250,7 +5224,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c4",
+         "key": "c18",
          "kind": "source",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
@@ -4260,7 +5234,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c5",
+         "key": "c19",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4270,7 +5244,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c6",
+         "key": "c20",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4280,7 +5254,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c7",
+         "key": "c21",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4290,7 +5264,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c8",
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "564",
+         "repositoryName": "github.com/mongodb/mongo-csharp-driver",
+         "revision": "cedb205a78a3ce1ead75704847aeb3cbe146f80e",
+         "path": "tests/SmokeTests/MongoDB.Driver.SmokeTests.Sdk/MongoDB.Driver.SmokeTests.Sdk.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "567",
+         "repositoryName": "github.com/nats-io/nats.net",
+         "revision": "7eba2cdaea468923a70d9f81d1e5cb055a0fb4de",
+         "path": "tests/NATS.Client.Abstractions.Tests/NATS.Client.Abstractions.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "567",
+         "repositoryName": "github.com/nats-io/nats.net",
+         "revision": "7eba2cdaea468923a70d9f81d1e5cb055a0fb4de",
+         "path": "tests/NATS.Client.Core.Tests/NATS.Client.Core.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
+         "kind": "source",
+         "repositoryId": "567",
+         "repositoryName": "github.com/nats-io/nats.net",
+         "revision": "7eba2cdaea468923a70d9f81d1e5cb055a0fb4de",
+         "path": "tests/NATS.Client.Core2.Tests/NATS.Client.Core2.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "744",
+         "repositoryName": "github.com/opensearch-project/opensearch-net",
+         "revision": "95e43fec087053637c51a0786b8be36a7786d4e4",
+         "path": "tests/Tests.Core/Tests.Core.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
          "kind": "source",
          "repositoryId": "239",
          "repositoryName": "github.com/qdrant/qdrant-dotnet",
@@ -4298,21 +5322,287 @@ export const exampleConversations: ExampleConversation[] = [
          "path": "tests/Qdrant.Client.Tests/Qdrant.Client.Tests.csproj",
          "advisoryId": null,
          "findingId": null
+        },
+        {
+         "key": "c28",
+         "kind": "source",
+         "repositoryId": "527",
+         "repositoryName": "github.com/shouldly/shouldly",
+         "revision": "7ce76e923876c1ffbb090cbf2c1f78ced717f75e",
+         "path": "src/EquivalencyComparisonTests/EquivalencyComparisonTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c29",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "Directory.Build.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c30",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Sharding.Tests.MultiNode/Akka.Cluster.Sharding.Tests.MultiNode.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c31",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Sharding.Tests/Akka.Cluster.Sharding.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c32",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Tools.Tests.MultiNode/Akka.Cluster.Tools.Tests.MultiNode.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c33",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.Cluster.Tools.Tests/Akka.Cluster.Tools.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c34",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.DistributedData.Tests.MultiNode/Akka.DistributedData.Tests.MultiNode.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c35",
+         "kind": "source",
+         "repositoryId": "554",
+         "repositoryName": "github.com/akkadotnet/akka.net",
+         "revision": "08a4801079708b9e15c567b3d10e749327fb9115",
+         "path": "src/contrib/cluster/Akka.DistributedData.Tests/Akka.DistributedData.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c36",
+         "kind": "source",
+         "repositoryId": "744",
+         "repositoryName": "github.com/opensearch-project/opensearch-net",
+         "revision": "95e43fec087053637c51a0786b8be36a7786d4e4",
+         "path": "CHANGELOG.md",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c37",
+         "kind": "source",
+         "repositoryId": "511",
+         "repositoryName": "github.com/CommunityToolkit/Maui",
+         "revision": "1f873be65c0c1021481683fba8b3835edacc051f",
+         "path": ".github/prompts/dotnet/testing.xunit.prompt.md",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c38",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c39",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Abstractions.Tests/AgentIdTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c40",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Abstractions.Tests/AgentMetaDataTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c41",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Core.Tests/AgentsAppBuilderTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c42",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Core.Tests/AgentsAppTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c43",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Core.Tests/BaseAgentTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c44",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Core.Tests/TypePrefixSubscriptionTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c45",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/Core.Tests/TypeSubscriptionTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c46",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/InProcess.Tests/InProcessRuntimeTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c47",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/InProcess.Tests/PublishMessageTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c48",
+         "kind": "source",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": "28c0d60222b128efc5a41d825ea74e8836231e9c",
+         "path": "dotnet/src/Agents/Runtime/InProcess.Tests/SendMessageTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c49",
+         "kind": "source",
+         "repositoryId": "511",
+         "repositoryName": "github.com/CommunityToolkit/Maui",
+         "revision": "1f873be65c0c1021481683fba8b3835edacc051f",
+         "path": "src/CommunityToolkit.Maui.UnitTests/Alerts/SnackbarTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c50",
+         "kind": "source",
+         "repositoryId": "511",
+         "repositoryName": "github.com/CommunityToolkit/Maui",
+         "revision": "1f873be65c0c1021481683fba8b3835edacc051f",
+         "path": "src/CommunityToolkit.Maui.UnitTests/Alerts/ToastTests.cs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c51",
+         "kind": "source",
+         "repositoryId": "511",
+         "repositoryName": "github.com/CommunityToolkit/Maui",
+         "revision": "1f873be65c0c1021481683fba8b3835edacc051f",
+         "path": "src/CommunityToolkit.Maui.UnitTests/Animations/FadeAnimationTests.cs",
+         "advisoryId": null,
+         "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "378f9805-0c93-4855-9fd3-9543fc7eb44f",
+         "toolInvocationId": "82d5210d-4238-4f0a-bd66-4a926f1bf6b9",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 4,
-         "startedAt": "2026-11-08T21:30:53.526201+00:00",
-         "completedAt": "2026-11-08T21:30:53.586248+00:00",
+         "resultCount": 17,
+         "startedAt": "2026-12-07T20:36:50.597246+00:00",
+         "completedAt": "2026-12-07T20:36:50.720985+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"nuget/FluentAssertions\", \"limit\": 100}",
+         "arguments": "{\"package\": \"FluentAssertions\"}",
          "stepNumber": 1
+        },
+        {
+         "toolInvocationId": "1bf96a0e-e273-4bb2-96d3-35359b115ed5",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:36:53.664818+00:00",
+         "completedAt": "2026-12-07T20:36:53.687031+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"FluentAssertionsVersion\\\"\", \"repositories\": [\"akkadotnet/akka.net\"]}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "100cdae6-ffb5-4908-84b1-2c38705412ad",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:36:53.664818+00:00",
+         "completedAt": "2026-12-07T20:36:53.694921+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"FluentAssertions\", \"repositories\": [\"CommunityToolkit/Maui\",\"opensearch-project/opensearch-net\",\"microsoft/semantic-kernel\"], \"limit\": 20}",
+         "stepNumber": 2
         }
        ],
        "steps": [],
@@ -4332,8 +5622,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000b",
     "title": "Does any of our repositories use a Moq version affected by the SponsorLink advi…",
-    "createdAt": "2026-11-08T21:31:06.744511+00:00",
-    "lastActivityAt": "2026-11-08T21:31:06.744511+00:00",
+    "createdAt": "2026-12-07T20:37:04.607673+00:00",
+    "lastActivityAt": "2026-12-07T20:37:04.607673+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -4344,7 +5634,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000d",
      "ordinal": 1,
      "text": "Does any of our repositories use a Moq version affected by the SponsorLink advisory? Resolve versions set through MSBuild properties or central package management.",
-     "createdAt": "2026-11-08T21:31:06.744511+00:00",
+     "createdAt": "2026-12-07T20:37:04.607673+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -4357,17 +5647,17 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000d",
-       "createdAt": "2026-11-08T21:31:06.744511+00:00",
-       "completedAt": "2026-11-08T21:32:13.771527+00:00",
+       "createdAt": "2026-12-07T20:37:04.607673+00:00",
+       "completedAt": "2026-12-07T20:37:41.676878+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 114,
-       "answer": "**No.** None of the repositories use a Moq version affected by the SponsorLink advisory. I resolved every version, including the three that `find_package` reported as unresolved MSBuild properties.\n\n## The advisory\n\n[GHSA-6r78-m64m-qwcf](cite:c1) (low severity) covers `nuget/moq` from **4.20.0-rc** up to the fix in **4.20.2**. Those versions run an obfuscated DLL at build time that reads `git config` and sends the user's hashed email to SponsorLink's servers. The advisory itself also shows **0 affected repositories**.\n\n## Resolved versions (17 repositories)\n\n| Repository | Moq version | Where it comes from | Affected? |\n|---|---|---|---|\n| AvaloniaUI/Avalonia | 4.20.72 | Central package management (CPM), e.g. [Avalonia.Base.UnitTests.csproj](cite:c2) | No |\n| DevToys-app/DevToys | 4.20.72 | CPM via `src/Directory.Packages.props`: [DevToys.UnitTests.csproj](cite:c6) | No |\n| Flow-Launcher/Flow.Launcher | 4.20.72 | [Flow.Launcher.Test.csproj](cite:c7) | No |\n| anthropics/anthropic-sdk-csharp | 4.20.72 (installed) | [packages.lock.json](cite:c11) | No |\n| awaescher/OllamaSharp | 4.20.72 | CPM: [Tests.csproj](cite:c12) | No |\n| dluc/kernel-memory | 4.20.72 | CPM: [Core.Tests.csproj](cite:c13), [Main.Tests.csproj](cite:c14), [Core.UnitTests.csproj](cite:c15) | No |\n| modelcontextprotocol/csharp-sdk | 4.20.72 | CPM: [ModelContextProtocol.Tests.csproj](cite:c24) | No |\n| qdrant/qdrant-dotnet | 4.20.72 | [Qdrant.Client.Tests.csproj](cite:c33) | No |\n| ppy/osu | 4.20.72 and 4.17.2 | [osu.Game.Tests.csproj](cite:c32), [osu.Game.Tests.Android.csproj](cite:c30) | No |\n| Azure-Samples/eShopLite | 4.21.0 | [SemanticSearch.Tests.csproj](cite:c5) | No |\n| SciSharp/LLamaSharp | 4.21.0 | [LLama.Unittest.csproj](cite:c9) | No |\n| a2aproject/a2a-dotnet | 4.21.0 | CPM: [A2A.AspNetCore.UnitTests.csproj](cite:c10) | No |\n| jasontaylordev/CleanArchitecture | 4.21.0 | CPM: [Application.UnitTests.csproj](cite:c19) | No |\n| microsoft/semantic-kernel | `[4.18.4]` (exact pin) | CPM via `dotnet/Directory.Packages.props`, e.g. [Runtime.Core.UnitTests.csproj](cite:c21) | No |\n| **JamesNK/Newtonsoft.Json** | **4.8.1** | resolved below | No |\n| **dotnet/aspnetcore** | **4.20.72** | resolved below | No |\n| **openai/openai-dotnet** | **`[4.18.2]`** (exact pin) | resolved below | No |\n\n## The three repositories I resolved by hand\n\n**JamesNK/Newtonsoft.Json**\n- All three target-framework branches of the test project reference `Version=\"$(MoqPackageVersion)\"`, in [Newtonsoft.Json.Tests.csproj](cite:c8:55) at lines 55, 116 and 131.\n- [Src/Directory.Build.props](cite:c34:13) sets that property to `<MoqPackageVersion>4.8.1</MoqPackageVersion>`. It sits in the same `Src/` directory tree as the project, so it applies.\n\n**dotnet/aspnetcore**\n- Projects reference `Moq` without a version: [DependabotDiscovery.csproj](cite:c16:69), [Mvc.Core.TestCommon.csproj](cite:c17:10), and every test project through [CSharp.Common.props](cite:c36:9-10).\n- The central version is `Version=\"$(MoqVersion)\"` in [Directory.Packages.props](cite:c35:230).\n- [eng/Versions.props](cite:c41:179) sets `<MoqVersion>4.20.72</MoqVersion>`. That is the only place `MoqVersion` is defined.\n- One gap: I couldn't find where `eng/Versions.props` gets imported. It isn't imported anywhere in the repository's `.props`/`.targets` files. It is most likely loaded by the Arcade SDK, which is imported in [Directory.Build.props](cite:c40:98), but that SDK's code isn't indexed. Even so, 4.20.72 is the only value the property can have.\n\n**openai/openai-dotnet**\n- Projects reference `Moq` without a version: [OpenAI.Tests.csproj](cite:c44:15), [OpenAI.Examples.csproj](cite:c27:20), [OpenAI.Library.Plugin.Tests.csproj](cite:c25:16) and [OpenAI.Library.Plugin.Tests.Common.csproj](cite:c26:12).\n- [Directory.Packages.props](cite:c43:24-33) pins `Version=\"[4.18.2]\"` in an item group that only applies when `'$(IsTestProject)' == 'true'`. All four projects set `<IsTestProject>true</IsTestProject>` ([c44](cite:c44:4), [c27](cite:c27:4), [c25](cite:c25:5), [c26](cite:c26:5)), so they all get the pin.\n- The file notes that the Moq version should not change without legal team approval, and [dependabot.yml](cite:c66:27-29) excludes Moq from automatic updates.\n\n## Conclusion\n\nAll resolved versions are either before the affected range (4.8.1, 4.17.2, 4.18.2, 4.18.4) or after the fix (4.20.72, 4.21.0). The two exact pins, `[4.18.2]` and `[4.18.4]`, also stop NuGet from picking a 4.20.x version.\n\nOne limit: the index only covers the files it could parse. A Moq version set outside the indexed files, such as on the command line or in a build pipeline, wouldn't show up here.",
+       "lastEventSequence": 54,
+       "answer": "**No.** None of the repositories I could check uses a Moq version that the SponsorLink advisory covers. That includes the versions set through MSBuild properties and central package management.\n\n## The advisory\n[GHSA-6r78-m64m-qwcf](cite:c1) (\"Moq v4.20.0-rc to 4.20.1 share hashed user data\") covers `nuget/moq` from **4.20.0-rc** up to, but not including, **4.20.2**, which is the fixed version. The advisory index also reports 0 affected repositories. Of the 900 repositories, 48 use Moq.\n\n## Versions set through properties or central package management\n| Repository | Where the version comes from | Version |\n|---|---|---|\n| dotnet/aspnetcore | [Directory.Packages.props](cite:c99:230) → `MoqVersion` in [eng/Versions.props](cite:c108:179) | 4.20.72 |\n| dotnet/winforms | [Directory.Packages.props](cite:c103:34) → [eng/Versions.props](cite:c113:37) | 4.20.70 |\n| dotnet/wpf | [eng/Versions.props](cite:c114:75) | 4.20.70 |\n| dotnet/sdk | [Directory.Packages.props](cite:c101:115) → [eng/Versions.props](cite:c110:154) | 4.18.4 |\n| dotnet/runtime | [eng/Versions.props](cite:c115:156) | 4.18.4 |\n| dotnet/yarp | [eng/Versions.props](cite:c109:20) | 4.18.4 |\n| dotnet/diagnostics | [eng/Versions.props](cite:c112:60) | 4.18.4 |\n| dotnet/dotnet-monitor | [Directory.Packages.props](cite:c102:25) → [eng/dependabot/independent/Versions.props](cite:c111:25) | 4.18.4 |\n| JamesNK/Newtonsoft.Json | [Src/Directory.Build.props](cite:c107:13) | 4.8.1 |\n| xunit/xunit | [src/Versions.props](cite:c116:54) | 4.17.2 |\n| dotnet/roslyn, including the Razor tests with a version-less `<PackageReference Include=\"Moq\" />` such as [this one](cite:c46:29) | [Directory.Packages.props](cite:c104:317) | 4.10.1 |\n| openiddict/openiddict-core | [Directory.Packages.props](cite:c106:67) (also lines 147 and 196) | 4.18.4 |\n| openai/openai-dotnet | [Directory.Packages.props](cite:c100:33) | [4.18.2] |\n\nFor dotnet/dotnet-monitor, I didn't check which file imports `eng/dependabot/independent/Versions.props`. It is the only definition of `MoqVersion` I found in that repository.\n\n## Every other version found\nThe package index shows these versions, some taken directly from central package management files: 4.1.1309.1617, 4.8.3, 4.10.1, 4.17.2, 4.18.1, 4.18.4, [4.18.4], 4.20.70, 4.20.72 and 4.21.0. For example:\n- Cysharp/MessagePack-CSharp uses 4.20.70 ([c10](cite:c10)).\n- CycloneDX and anthropic-sdk-csharp lock 4.20.72 ([c9](cite:c9), [c22](cite:c22)).\n- PowerToys uses 4.18.4 ([c67](cite:c67)).\n\nNone of them falls between 4.20.0-rc and 4.20.1.\n\n## One special case: devlooped/moq\nThis is the Moq source repository itself. Its acceptance tests use `Version=\"$(Version)\"`, which is the Moq package the same build has just packed, as [Directory.Build.targets](cite:c105:5-8) says. The version therefore comes from the build: from the version label, or `1.0.0` by default according to [src/Directory.Build.props](cite:c122:143-145) and [lines 187-191](cite:c122:187-191). The code doesn't show a fixed published version for it.\n\n## What the check may have missed\nThe package index notes that 29 NuGet files in 8 repositories could not be parsed. It also reports many manifests without lockfiles, so not finding an affected version only holds for the files that were analysed.",
        "evidence": [
         {
          "key": "c1",
-         "kind": "advisory",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -4418,6 +5708,56 @@ export const exampleConversations: ExampleConversation[] = [
         {
          "key": "c6",
          "kind": "source",
+         "repositoryId": "509",
+         "repositoryName": "github.com/Azure/azure-functions-host",
+         "revision": "2a69c1caaeb5c5739c968edf938460e4bac6e47d",
+         "path": "test/Functions.Host.Tests/Functions.Host.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
+         "kind": "source",
+         "repositoryId": "509",
+         "repositoryName": "github.com/Azure/azure-functions-host",
+         "revision": "2a69c1caaeb5c5739c968edf938460e4bac6e47d",
+         "path": "test/Functions.Rpc.Client.Tests/Functions.Rpc.Client.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c8",
+         "kind": "source",
+         "repositoryId": "509",
+         "repositoryName": "github.com/Azure/azure-functions-host",
+         "revision": "2a69c1caaeb5c5739c968edf938460e4bac6e47d",
+         "path": "test/Functions.WorkerProxy.Tests/Functions.WorkerProxy.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c9",
+         "kind": "source",
+         "repositoryId": "690",
+         "repositoryName": "github.com/CycloneDX/cyclonedx-dotnet",
+         "revision": "e1d3d725e28555a222ef8a6dace9107c1f34bfae",
+         "path": "CycloneDX.Tests/packages.lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c10",
+         "kind": "source",
+         "repositoryId": "535",
+         "repositoryName": "github.com/Cysharp/MessagePack-CSharp",
+         "revision": "c633b45a2274c7a047a9e6664d039cd34607bd5a",
+         "path": "tests/MessagePack.AspNetCoreMvcFormatter.Tests/MessagePack.AspNetCoreMvcFormatter.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
+         "kind": "source",
          "repositoryId": "142",
          "repositoryName": "github.com/DevToys-app/DevToys",
          "revision": "2dbbc8aa594978d11165a0e8112243c96a277dbc",
@@ -4426,7 +5766,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c7",
+         "key": "c12",
          "kind": "source",
          "repositoryId": "151",
          "repositoryName": "github.com/Flow-Launcher/Flow.Launcher",
@@ -4436,7 +5776,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c8",
+         "key": "c13",
+         "kind": "source",
+         "repositoryId": "522",
+         "repositoryName": "github.com/FluentValidation/FluentValidation",
+         "revision": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+         "path": "src/FluentValidation.Tests/packages.config",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c14",
          "kind": "source",
          "repositoryId": "24",
          "repositoryName": "github.com/JamesNK/Newtonsoft.Json",
@@ -4446,7 +5796,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c9",
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "510",
+         "repositoryName": "github.com/NuGet/NuGet.Client",
+         "revision": "496ae9d46a6d27daffa4decf077995517dcc5b60",
+         "path": "test/TestUtilities/Test.Utility/Test.Utility.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "548",
+         "repositoryName": "github.com/OrchardCMS/OrchardCore",
+         "revision": "045b6d1130eb0d917f4022826ba24730852dc52d",
+         "path": "test/OrchardCore.Abstractions.Tests/OrchardCore.Abstractions.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "548",
+         "repositoryName": "github.com/OrchardCMS/OrchardCore",
+         "revision": "045b6d1130eb0d917f4022826ba24730852dc52d",
+         "path": "test/OrchardCore.Tests.Integration/OrchardCore.Tests.Integration.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "548",
+         "repositoryName": "github.com/OrchardCMS/OrchardCore",
+         "revision": "045b6d1130eb0d917f4022826ba24730852dc52d",
+         "path": "test/OrchardCore.Tests/OrchardCore.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "544",
+         "repositoryName": "github.com/RicoSuter/NSwag",
+         "revision": "9fa77c87ad2653e8f29903b1c0bdecc96d3df165",
+         "path": "src/NSwag.Generation.AspNetCore.Tests/NSwag.Generation.AspNetCore.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
          "kind": "source",
          "repositoryId": "229",
          "repositoryName": "github.com/SciSharp/LLamaSharp",
@@ -4456,7 +5856,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c10",
+         "key": "c21",
          "kind": "source",
          "repositoryId": "331",
          "repositoryName": "github.com/a2aproject/a2a-dotnet",
@@ -4466,7 +5866,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c11",
+         "key": "c22",
          "kind": "source",
          "repositoryId": "234",
          "repositoryName": "github.com/anthropics/anthropic-sdk-csharp",
@@ -4476,7 +5876,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c12",
+         "key": "c23",
          "kind": "source",
          "repositoryId": "227",
          "repositoryName": "github.com/awaescher/OllamaSharp",
@@ -4486,7 +5886,107 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c13",
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "531",
+         "repositoryName": "github.com/bUnit-dev/bUnit",
+         "revision": "d698ba9aa49321460194ad482ed61007bf00c6d2",
+         "path": "docs/samples/tests/mstest/bunit.docs.mstest.samples.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
+         "kind": "source",
+         "repositoryId": "531",
+         "repositoryName": "github.com/bUnit-dev/bUnit",
+         "revision": "d698ba9aa49321460194ad482ed61007bf00c6d2",
+         "path": "docs/samples/tests/nunit/bunit.docs.nunit.samples.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "531",
+         "repositoryName": "github.com/bUnit-dev/bUnit",
+         "revision": "d698ba9aa49321460194ad482ed61007bf00c6d2",
+         "path": "docs/samples/tests/razor/bunit.docs.razor.samples.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
+         "kind": "source",
+         "repositoryId": "566",
+         "repositoryName": "github.com/confluentinc/confluent-kafka-dotnet",
+         "revision": "b5d6503960b5399fa122b6a623edc72e1fcc249c",
+         "path": "test/Confluent.Kafka.UnitTests/Confluent.Kafka.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c28",
+         "kind": "source",
+         "repositoryId": "566",
+         "repositoryName": "github.com/confluentinc/confluent-kafka-dotnet",
+         "revision": "b5d6503960b5399fa122b6a623edc72e1fcc249c",
+         "path": "test/Confluent.SchemaRegistry.Serdes.UnitTests/Confluent.SchemaRegistry.Serdes.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c29",
+         "kind": "source",
+         "repositoryId": "555",
+         "repositoryName": "github.com/dapr/dotnet-sdk",
+         "revision": "3b6116daf7c09cc75b567710c00717273469d703",
+         "path": "examples/Actor.Next/06-Approvals/Approvals.Next.Example06.Tests/Approvals.Next.Example06.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c30",
+         "kind": "source",
+         "repositoryId": "555",
+         "repositoryName": "github.com/dapr/dotnet-sdk",
+         "revision": "3b6116daf7c09cc75b567710c00717273469d703",
+         "path": "examples/Messaging/01-Publishing/Publishing.Example01.Tests/Publishing.Example01.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c31",
+         "kind": "source",
+         "repositoryId": "555",
+         "repositoryName": "github.com/dapr/dotnet-sdk",
+         "revision": "3b6116daf7c09cc75b567710c00717273469d703",
+         "path": "examples/Messaging/02-Streaming/Streaming.Example02.Tests/Streaming.Example02.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c32",
+         "kind": "source",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Acceptance/Dynamic/Dynamic.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c33",
+         "kind": "source",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Acceptance/Static/Static.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c34",
          "kind": "source",
          "repositoryId": "228",
          "repositoryName": "github.com/dluc/kernel-memory",
@@ -4496,7 +5996,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c14",
+         "key": "c35",
          "kind": "source",
          "repositoryId": "228",
          "repositoryName": "github.com/dluc/kernel-memory",
@@ -4506,7 +6006,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c15",
+         "key": "c36",
          "kind": "source",
          "repositoryId": "228",
          "repositoryName": "github.com/dluc/kernel-memory",
@@ -4516,7 +6016,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c16",
+         "key": "c37",
          "kind": "source",
          "repositoryId": "40",
          "repositoryName": "github.com/dotnet/aspnetcore",
@@ -4526,7 +6026,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c17",
+         "key": "c38",
          "kind": "source",
          "repositoryId": "40",
          "repositoryName": "github.com/dotnet/aspnetcore",
@@ -4536,7 +6036,267 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c18",
+         "key": "c39",
+         "kind": "source",
+         "repositoryId": "493",
+         "repositoryName": "github.com/dotnet/diagnostics",
+         "revision": "c95ad2e086be7fc9146cec9cf582130d4f64d6a3",
+         "path": "src/cdac/runtime/src/native/managed/cdac/tests/TestInfrastructure/Microsoft.Diagnostics.DataContractReader.TestInfrastructure.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c40",
+         "kind": "source",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "src/Tests/Microsoft.Diagnostics.Monitoring.Tool.UnitTestCommon/Microsoft.Diagnostics.Monitoring.Tool.UnitTestCommon.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c41",
+         "kind": "source",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "src/Tests/Microsoft.Diagnostics.Monitoring.Tool.UnitTests/Microsoft.Diagnostics.Monitoring.Tool.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c42",
+         "kind": "source",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "src/Tests/Microsoft.Diagnostics.Monitoring.WebApi.UnitTests/Microsoft.Diagnostics.Monitoring.WebApi.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c43",
+         "kind": "source",
+         "repositoryId": "481",
+         "repositoryName": "github.com/dotnet/orleans",
+         "revision": "6a0e937f544c35ffcf11b37e4c2b7de5a1580a03",
+         "path": "docs/site/src/content/docs/grains/snippets/testing/orleans-testing/Sample.OrleansTesting/Sample.OrleansTesting.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c44",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Razor/src/Compiler/Microsoft.AspNetCore.Mvc.Razor.Extensions.Version1_X/test/Microsoft.AspNetCore.Mvc.Razor.Extensions.Version1_X.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c45",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Razor/src/Compiler/Microsoft.AspNetCore.Mvc.Razor.Extensions.Version2_X/test/Microsoft.AspNetCore.Mvc.Razor.Extensions.Version2_X.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c46",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Razor/src/Compiler/Microsoft.AspNetCore.Mvc.Razor.Extensions/test/Microsoft.AspNetCore.Mvc.Razor.Extensions.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c47",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Compilers/Core/CodeAnalysisTest/Microsoft.CodeAnalysis.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c48",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Compilers/Core/MSBuildTaskTests/Microsoft.Build.Tasks.CodeAnalysis.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c49",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Compilers/Core/SdkTaskTests/Microsoft.Build.Tasks.CodeAnalysis.Sdk.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c50",
+         "kind": "source",
+         "repositoryId": "499",
+         "repositoryName": "github.com/dotnet/runtime",
+         "revision": "a209566b3715420772541be49c12909b356a3af7",
+         "path": "src/libraries/Microsoft.Extensions.Configuration.FileExtensions/tests/Microsoft.Extensions.Configuration.FileExtensions.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c51",
+         "kind": "source",
+         "repositoryId": "499",
+         "repositoryName": "github.com/dotnet/runtime",
+         "revision": "a209566b3715420772541be49c12909b356a3af7",
+         "path": "src/libraries/Microsoft.Extensions.Configuration/tests/Microsoft.Extensions.Configuration.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c52",
+         "kind": "source",
+         "repositoryId": "499",
+         "repositoryName": "github.com/dotnet/runtime",
+         "revision": "a209566b3715420772541be49c12909b356a3af7",
+         "path": "src/libraries/Microsoft.Extensions.DependencyModel/tests/Microsoft.Extensions.DependencyModel.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c53",
+         "kind": "source",
+         "repositoryId": "489",
+         "repositoryName": "github.com/dotnet/sdk",
+         "revision": "1d706f077fc80de78660579a51b3d20e05f2639a",
+         "path": "test/Compatibility/ApiCompat/Microsoft.DotNet.ApiCompatibility.Tests/Microsoft.DotNet.ApiCompatibility.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c54",
+         "kind": "source",
+         "repositoryId": "489",
+         "repositoryName": "github.com/dotnet/sdk",
+         "revision": "1d706f077fc80de78660579a51b3d20e05f2639a",
+         "path": "test/Compatibility/ApiCompat/Microsoft.DotNet.PackageValidation.Tests/Microsoft.DotNet.PackageValidation.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c55",
+         "kind": "source",
+         "repositoryId": "489",
+         "repositoryName": "github.com/dotnet/sdk",
+         "revision": "1d706f077fc80de78660579a51b3d20e05f2639a",
+         "path": "test/Compatibility/ApiDiff/Microsoft.DotNet.ApiDiff.Tests/Microsoft.DotNet.ApiDiff.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c56",
+         "kind": "source",
+         "repositoryId": "496",
+         "repositoryName": "github.com/dotnet/winforms",
+         "revision": "536b467cbe223021e3e872c43648cc6c35bef0c5",
+         "path": "src/Common/tests/TestUtilities/System.Private.Windows.Core.TestUtilities.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c57",
+         "kind": "source",
+         "repositoryId": "497",
+         "repositoryName": "github.com/dotnet/wpf",
+         "revision": "6765815ec7fbb1818b197f8a0b5050f6a7e1b949",
+         "path": "src/Microsoft.DotNet.Wpf/tests/UnitTests/PresentationCore.Tests/PresentationCore.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c58",
+         "kind": "source",
+         "repositoryId": "497",
+         "repositoryName": "github.com/dotnet/wpf",
+         "revision": "6765815ec7fbb1818b197f8a0b5050f6a7e1b949",
+         "path": "src/Microsoft.DotNet.Wpf/tests/UnitTests/PresentationFramework.Tests/PresentationFramework.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c59",
+         "kind": "source",
+         "repositoryId": "497",
+         "repositoryName": "github.com/dotnet/wpf",
+         "revision": "6765815ec7fbb1818b197f8a0b5050f6a7e1b949",
+         "path": "src/Microsoft.DotNet.Wpf/tests/UnitTests/System.Xaml.Tests/System.Xaml.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c60",
+         "kind": "source",
+         "repositoryId": "482",
+         "repositoryName": "github.com/dotnet/yarp",
+         "revision": "6ec4b30efe64088fc6861da0f27e5e69addc8221",
+         "path": "test/Kubernetes.Tests/Yarp.Kubernetes.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c61",
+         "kind": "source",
+         "repositoryId": "482",
+         "repositoryName": "github.com/dotnet/yarp",
+         "revision": "6ec4b30efe64088fc6861da0f27e5e69addc8221",
+         "path": "test/ReverseProxy.Tests/Yarp.ReverseProxy.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c62",
+         "kind": "source",
+         "repositoryId": "482",
+         "repositoryName": "github.com/dotnet/yarp",
+         "revision": "6ec4b30efe64088fc6861da0f27e5e69addc8221",
+         "path": "test/Tests.Common/Yarp.Tests.Common.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c63",
+         "kind": "source",
+         "repositoryId": "766",
+         "repositoryName": "github.com/grpc/grpc",
+         "revision": "2f2301eef31223e89227537a77090f942b982815",
+         "path": "src/csharp/Grpc.Tools.Tests/Grpc.Tools.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c64",
+         "kind": "source",
+         "repositoryId": "533",
+         "repositoryName": "github.com/grpc/grpc-dotnet",
+         "revision": "7c1a477368ddb27327d018a344b858ace64b3fec",
+         "path": "examples/Tester/Tests/Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c65",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -4546,7 +6306,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c19",
+         "key": "c66",
          "kind": "source",
          "repositoryId": "148",
          "repositoryName": "github.com/jasontaylordev/CleanArchitecture",
@@ -4556,7 +6316,87 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c20",
+         "key": "c67",
+         "kind": "source",
+         "repositoryId": "508",
+         "repositoryName": "github.com/microsoft/PowerToys",
+         "revision": "e60a23f73d496b994ddf2459dfac3ad42fb966b9",
+         "path": "src/modules/AdvancedPaste/AdvancedPaste.UnitTests/AdvancedPaste.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c68",
+         "kind": "source",
+         "repositoryId": "508",
+         "repositoryName": "github.com/microsoft/PowerToys",
+         "revision": "e60a23f73d496b994ddf2459dfac3ad42fb966b9",
+         "path": "src/modules/Hosts/Hosts.FuzzTests/HostsEditor.FuzzTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c69",
+         "kind": "source",
+         "repositoryId": "508",
+         "repositoryName": "github.com/microsoft/PowerToys",
+         "revision": "e60a23f73d496b994ddf2459dfac3ad42fb966b9",
+         "path": "src/modules/Hosts/Hosts.Tests/HostsEditor.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c70",
+         "kind": "source",
+         "repositoryId": "503",
+         "repositoryName": "github.com/microsoft/kiota",
+         "revision": "65c995da8cd3c8903ea3819cd7c69d0e7ce982f3",
+         "path": "tests/Kiota.Builder.Tests/Kiota.Builder.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c71",
+         "kind": "source",
+         "repositoryId": "503",
+         "repositoryName": "github.com/microsoft/kiota",
+         "revision": "65c995da8cd3c8903ea3819cd7c69d0e7ce982f3",
+         "path": "tests/Kiota.Tests/Kiota.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c72",
+         "kind": "source",
+         "repositoryId": "504",
+         "repositoryName": "github.com/microsoft/kiota-dotnet",
+         "revision": "2f76aea0e8ade3a6c51f27e4ba7d387ba1a0d2f3",
+         "path": "tests/abstractions/Microsoft.Kiota.Abstractions.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c73",
+         "kind": "source",
+         "repositoryId": "504",
+         "repositoryName": "github.com/microsoft/kiota-dotnet",
+         "revision": "2f76aea0e8ade3a6c51f27e4ba7d387ba1a0d2f3",
+         "path": "tests/authentication/azure/Microsoft.Kiota.Authentication.Azure.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c74",
+         "kind": "source",
+         "repositoryId": "504",
+         "repositoryName": "github.com/microsoft/kiota-dotnet",
+         "revision": "2f76aea0e8ade3a6c51f27e4ba7d387ba1a0d2f3",
+         "path": "tests/bundle/Microsoft.Kiota.Bundle.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c75",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4566,7 +6406,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c21",
+         "key": "c76",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4576,7 +6416,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c22",
+         "key": "c77",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -4586,7 +6426,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c23",
+         "key": "c78",
          "kind": "source",
          "repositoryId": "224",
          "repositoryName": "github.com/modelcontextprotocol/csharp-sdk",
@@ -4596,7 +6436,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c24",
+         "key": "c79",
          "kind": "source",
          "repositoryId": "224",
          "repositoryName": "github.com/modelcontextprotocol/csharp-sdk",
@@ -4606,7 +6446,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c25",
+         "key": "c80",
          "kind": "source",
          "repositoryId": "225",
          "repositoryName": "github.com/openai/openai-dotnet",
@@ -4616,7 +6456,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c26",
+         "key": "c81",
          "kind": "source",
          "repositoryId": "225",
          "repositoryName": "github.com/openai/openai-dotnet",
@@ -4626,7 +6466,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c27",
+         "key": "c82",
          "kind": "source",
          "repositoryId": "225",
          "repositoryName": "github.com/openai/openai-dotnet",
@@ -4636,7 +6476,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c28",
+         "key": "c83",
+         "kind": "source",
+         "repositoryId": "550",
+         "repositoryName": "github.com/openiddict/openiddict-core",
+         "revision": "68269d28b43988e8fac1e7449990bdd1684e2fa6",
+         "path": "test/OpenIddict.Abstractions.Tests/OpenIddict.Abstractions.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c84",
+         "kind": "source",
+         "repositoryId": "550",
+         "repositoryName": "github.com/openiddict/openiddict-core",
+         "revision": "68269d28b43988e8fac1e7449990bdd1684e2fa6",
+         "path": "test/OpenIddict.Client.AspNetCore.Tests/OpenIddict.Client.AspNetCore.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c85",
+         "kind": "source",
+         "repositoryId": "550",
+         "repositoryName": "github.com/openiddict/openiddict-core",
+         "revision": "68269d28b43988e8fac1e7449990bdd1684e2fa6",
+         "path": "test/OpenIddict.Client.DataProtection.Tests/OpenIddict.Client.DataProtection.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c86",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -4646,7 +6516,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c29",
+         "key": "c87",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -4656,7 +6526,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c30",
+         "key": "c88",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -4666,7 +6536,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c31",
+         "key": "c89",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -4676,7 +6546,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c32",
+         "key": "c90",
          "kind": "source",
          "repositoryId": "149",
          "repositoryName": "github.com/ppy/osu",
@@ -4686,7 +6556,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c33",
+         "key": "c91",
          "kind": "source",
          "repositoryId": "239",
          "repositoryName": "github.com/qdrant/qdrant-dotnet",
@@ -4696,7 +6566,157 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c34",
+         "key": "c92",
+         "kind": "source",
+         "repositoryId": "542",
+         "repositoryName": "github.com/restsharp/RestSharp",
+         "revision": "261d1a2406757d19519434fc1e9c90dddaf7011d",
+         "path": "test/RestSharp.Tests/RestSharp.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c93",
+         "kind": "source",
+         "repositoryId": "529",
+         "repositoryName": "github.com/testcontainers/testcontainers-dotnet",
+         "revision": "a4e439a300a3a05155f784cf455a5c226142b596",
+         "path": "tests/Testcontainers.Platform.Linux.Tests/Testcontainers.Platform.Linux.Tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c94",
+         "kind": "source",
+         "repositoryId": "549",
+         "repositoryName": "github.com/umbraco/Umbraco-CMS",
+         "revision": "825b8547fc9f883bac6645c09d6a726239c2720a",
+         "path": "tests/Umbraco.Tests.Benchmarks/Umbraco.Tests.Benchmarks.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c95",
+         "kind": "source",
+         "repositoryId": "549",
+         "repositoryName": "github.com/umbraco/Umbraco-CMS",
+         "revision": "825b8547fc9f883bac6645c09d6a726239c2720a",
+         "path": "tests/Umbraco.Tests.Common/Umbraco.Tests.Common.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c96",
+         "kind": "source",
+         "repositoryId": "549",
+         "repositoryName": "github.com/umbraco/Umbraco-CMS",
+         "revision": "825b8547fc9f883bac6645c09d6a726239c2720a",
+         "path": "tests/Umbraco.Tests.Integration/Umbraco.Tests.Integration.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c97",
+         "kind": "source",
+         "repositoryId": "512",
+         "repositoryName": "github.com/unoplatform/uno",
+         "revision": "c52d92c3322b5a2bc70daec29d1c94bb8a200b15",
+         "path": "src/Uno.UI.UnitTests/Uno.UI.UnitTests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c98",
+         "kind": "source",
+         "repositoryId": "523",
+         "repositoryName": "github.com/xunit/xunit",
+         "revision": "ad8d0dd14c3fcda26ddee63dac9464ea22d554d6",
+         "path": "src/xunit.v1.tests/xunit.v1.tests.csproj",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c99",
+         "kind": "source",
+         "repositoryId": "40",
+         "repositoryName": "github.com/dotnet/aspnetcore",
+         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c100",
+         "kind": "source",
+         "repositoryId": "225",
+         "repositoryName": "github.com/openai/openai-dotnet",
+         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c101",
+         "kind": "source",
+         "repositoryId": "489",
+         "repositoryName": "github.com/dotnet/sdk",
+         "revision": "1d706f077fc80de78660579a51b3d20e05f2639a",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c102",
+         "kind": "source",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c103",
+         "kind": "source",
+         "repositoryId": "496",
+         "repositoryName": "github.com/dotnet/winforms",
+         "revision": "536b467cbe223021e3e872c43648cc6c35bef0c5",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c104",
+         "kind": "source",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c105",
+         "kind": "source",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Acceptance/Directory.Build.targets",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c106",
+         "kind": "source",
+         "repositoryId": "550",
+         "repositoryName": "github.com/openiddict/openiddict-core",
+         "revision": "68269d28b43988e8fac1e7449990bdd1684e2fa6",
+         "path": "Directory.Packages.props",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c107",
          "kind": "source",
          "repositoryId": "24",
          "repositoryName": "github.com/JamesNK/Newtonsoft.Json",
@@ -4706,67 +6726,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c35",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "Directory.Packages.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c36",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/targets/CSharp.Common.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c37",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/AI/testassets/Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c38",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/Platform/testassets/Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c39",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Components/Testing/testassets/Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c40",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c41",
+         "key": "c108",
          "kind": "source",
          "repositoryId": "40",
          "repositoryName": "github.com/dotnet/aspnetcore",
@@ -4776,504 +6736,322 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c42",
+         "key": "c109",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Antiforgery/src/Microsoft.AspNetCore.Antiforgery.csproj",
+         "repositoryId": "482",
+         "repositoryName": "github.com/dotnet/yarp",
+         "revision": "6ec4b30efe64088fc6861da0f27e5e69addc8221",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c43",
+         "key": "c110",
          "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "Directory.Packages.props",
+         "repositoryId": "489",
+         "repositoryName": "github.com/dotnet/sdk",
+         "revision": "1d706f077fc80de78660579a51b3d20e05f2639a",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c44",
+         "key": "c111",
          "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "tests/OpenAI.Tests.csproj",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "eng/dependabot/independent/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c45",
+         "key": "c112",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "docs/UpdatingMajorVersionAndTFM.md",
+         "repositoryId": "493",
+         "repositoryName": "github.com/dotnet/diagnostics",
+         "revision": "c95ad2e086be7fc9146cec9cf582130d4f64d6a3",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c46",
+         "key": "c113",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/scripts/CodeCheck.ps1",
+         "repositoryId": "496",
+         "repositoryName": "github.com/dotnet/winforms",
+         "revision": "536b467cbe223021e3e872c43648cc6c35bef0c5",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c47",
+         "key": "c114",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/scripts/update-selenium-and-playwright-versions.ps1",
+         "repositoryId": "497",
+         "repositoryName": "github.com/dotnet/wpf",
+         "revision": "6765815ec7fbb1818b197f8a0b5050f6a7e1b949",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c48",
+         "key": "c115",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": ".github/workflows/browsertesting-deps-update.md",
+         "repositoryId": "499",
+         "repositoryName": "github.com/dotnet/runtime",
+         "revision": "a209566b3715420772541be49c12909b356a3af7",
+         "path": "eng/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c49",
+         "key": "c116",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": ".github/workflows/cswin32-update.md",
+         "repositoryId": "523",
+         "repositoryName": "github.com/xunit/xunit",
+         "revision": "ad8d0dd14c3fcda26ddee63dac9464ea22d554d6",
+         "path": "src/Versions.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c50",
+         "key": "c117",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": ".github/dependabot.yml",
+         "repositoryId": "492",
+         "repositoryName": "github.com/dotnet/dotnet-monitor",
+         "revision": "8fb11411c21bf49fef04c2fcfe2588e067de3276",
+         "path": "eng/dependabot/independent/Packages.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c51",
+         "key": "c118",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "docs/PreparingPatchUpdates.md",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/ProjectData/Microsoft.NET.ProjectData.Tasks.Tests/LsCacheRoundTripEquivalenceTests.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c52",
+         "key": "c119",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/tools/DependabotDiscovery/README.md",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/ProjectData/Microsoft.NET.ProjectData.Tasks.Tests/TaskExecutionTests.cs",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c53",
+         "key": "c120",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": ".azure/pipelines/template-tests-pr.yml",
+         "repositoryId": "500",
+         "repositoryName": "github.com/dotnet/roslyn",
+         "revision": "da9878a16b492563fdcefc4259f2692fc07ddb24",
+         "path": "src/Workspaces/MSBuild/BuildHost/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.csproj",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c54",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": ".github/CODEOWNERS",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c55",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c56",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "codegen/Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c57",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/Version.Details.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c58",
+         "key": "c121",
          "kind": "directory",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "codegen",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Acceptance",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c59",
+         "key": "c122",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "src/Installers/Windows/WindowsHostingBundle/Product.targets",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Directory.Build.props",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c60",
+         "key": "c123",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "Directory.Build.targets",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Directory.Build.targets",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c61",
+         "key": "c124",
          "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/AfterSolutionBuild.targets",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c62",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/common/internal/Directory.Build.props",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c63",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "eng/targets/Java.Common.targets",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c64",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "global.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c65",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "README.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c66",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": ".github/dependabot.yml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c67",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "examples/MockClientExamples.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c68",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "codegen/generator/test/TestHelpers/MockHelpers.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c69",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "tests/Snippets/ReadMeSnippets.cs",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c70",
-         "kind": "source",
-         "repositoryId": "225",
-         "repositoryName": "github.com/openai/openai-dotnet",
-         "revision": "c7230f8e05d4ea6e3bb3a72498623c261e950885",
-         "path": "tests/DependencyInjection/ClientSettingsConstructorTests.cs",
+         "repositoryId": "526",
+         "repositoryName": "github.com/devlooped/moq",
+         "revision": "bdf16e758e8022c40cef2bfd025181f845bbd2a9",
+         "path": "src/Acceptance/Directory.Build.props",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "78289a23-cb59-46b6-a965-4146e794c8d0",
+         "toolInvocationId": "9be835d4-f2d6-4b61-ab94-0fe138328c63",
          "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:31:10.500333+00:00",
-         "completedAt": "2026-11-08T21:31:10.53628+00:00",
+         "startedAt": "2026-12-07T20:37:06.540212+00:00",
+         "completedAt": "2026-12-07T20:37:06.576373+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"nuget/Moq\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "e73a59e1-2d3d-4403-9123-386242303a99",
+         "toolInvocationId": "be6e47ee-a3ba-4d2a-99a2-342071f7a455",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 18,
-         "startedAt": "2026-11-08T21:31:10.500333+00:00",
-         "completedAt": "2026-11-08T21:31:10.567822+00:00",
+         "resultCount": 50,
+         "startedAt": "2026-12-07T20:37:06.540212+00:00",
+         "completedAt": "2026-12-07T20:37:06.633448+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"nuget/Moq\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "12f7caca-aa73-4b67-91dd-25847efec7cb",
+         "toolInvocationId": "782a43fa-f717-4c3d-a66b-65aa31ede463",
          "name": "get_advisory",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:31:17.392655+00:00",
-         "completedAt": "2026-11-08T21:31:17.430716+00:00",
+         "startedAt": "2026-12-07T20:37:13.421133+00:00",
+         "completedAt": "2026-12-07T20:37:13.541162+00:00",
          "subagent": false,
          "arguments": "{\"advisory\": \"GHSA-6r78-m64m-qwcf\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "4eb156ec-0754-4968-b1b2-31bf4d095228",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:31:17.392655+00:00",
-         "completedAt": "2026-11-08T21:31:17.41301+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"MoqPackageVersion\\\"\", \"repositories\": [\"JamesNK/Newtonsoft.Json\"]}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "cf7bbd2f-3fb6-4df8-bf90-a576f61d2749",
+         "toolInvocationId": "42c9ec28-0861-4950-9da5-fdd0b1699b67",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:31:17.392655+00:00",
-         "completedAt": "2026-11-08T21:31:17.421219+00:00",
+         "startedAt": "2026-12-07T20:37:13.421133+00:00",
+         "completedAt": "2026-12-07T20:37:13.453508+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"/Moq/ file:(\\\\.props|\\\\.targets|\\\\.csproj)$\", \"repositories\": [\"dotnet/aspnetcore\"]}",
+         "arguments": "{\"query\": \"/<(MoqVersion|MoqPackageVersion|Moq_Version)>/\", \"limit\": 20}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "82b7e5e3-c817-4152-a706-9e7afa0dc16b",
+         "toolInvocationId": "e47083cf-2adf-40a1-b8ed-e07aba91f472",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 8,
+         "startedAt": "2026-12-07T20:37:13.421133+00:00",
+         "completedAt": "2026-12-07T20:37:13.447249+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"/PackageVersion\\\\s+Include=\\\"Moq\\\"/\", \"repositories\": [\"dotnet/aspnetcore\",\"dotnet/roslyn\",\"dotnet/sdk\",\"dotnet/winforms\",\"openai/openai-dotnet\",\"openiddict/openiddict-core\",\"devlooped/moq\",\"dotnet/dotnet-monitor\",\"JamesNK/Newtonsoft.Json\",\"xunit/xunit\"], \"limit\": 20}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "a45b08cd-6569-470a-a00f-cd387480bc3c",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:37:19.3861+00:00",
+         "completedAt": "2026-12-07T20:37:19.400615+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"devlooped/moq\", \"path\": \"src/Acceptance/Directory.Build.targets\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "e13bf855-24bc-45da-8c91-32d0e1d5a0a5",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:37:19.3861+00:00",
+         "completedAt": "2026-12-07T20:37:19.405694+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"dotnet/roslyn\", \"path\": \"src/Razor/src/Compiler/Microsoft.AspNetCore.Mvc.Razor.Extensions/test/Microsoft.AspNetCore.Mvc.Razor.Extensions.UnitTests.csproj\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "5ba2c9df-cd27-406d-86ec-8109dc5a6445",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 5,
-         "startedAt": "2026-11-08T21:31:17.392655+00:00",
-         "completedAt": "2026-11-08T21:31:17.421219+00:00",
+         "startedAt": "2026-12-07T20:37:19.3861+00:00",
+         "completedAt": "2026-12-07T20:37:19.409861+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"/Moq/ file:(\\\\.props|\\\\.targets|\\\\.csproj)$\", \"repositories\": [\"openai/openai-dotnet\"]}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "eca26170-0f86-493f-a8e1-0b9eb7872b76",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:31:24.519407+00:00",
-         "completedAt": "2026-11-08T21:31:24.539669+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"dotnet/aspnetcore\", \"path\": \"Directory.Packages.props\", \"start_line\": 1, \"end_line\": 15, \"revision\": \"e57553674668\"}",
+         "arguments": "{\"query\": \"\\\"Moq\\\" AND (/VersionOverride/ OR /Versions\\\\.props/)\", \"repositories\": [\"dotnet/dotnet-monitor\",\"dotnet/roslyn\",\"devlooped/moq\",\"openai/openai-dotnet\"]}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "74eff1e8-ff7a-4a72-86db-6bc0f610e9ae",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:31:24.519407+00:00",
-         "completedAt": "2026-11-08T21:31:24.550127+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"Versions.props\\\"\", \"repositories\": [\"dotnet/aspnetcore\"]}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "935e894f-832d-41a4-bebd-622e44d71a75",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:31:24.519407+00:00",
-         "completedAt": "2026-11-08T21:31:24.545122+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"openai/openai-dotnet\", \"path\": \"Directory.Packages.props\", \"revision\": \"c7230f8e05d4\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "881e906d-3633-40ba-97d6-ea6f88daa7ff",
-         "name": "search_code",
-         "kind": "core",
-         "state": "failed",
-         "errorCode": "invalid_argument",
-         "resultCount": null,
-         "startedAt": "2026-11-08T21:31:32.390469+00:00",
-         "completedAt": "2026-11-08T21:31:32.406525+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"MoqVersion\\\" OR \\\"eng\\\\Versions.props\\\" OR \\\"eng/Versions.props\\\" file:(\\\\.props|\\\\.targets)$\", \"repositories\": [\"dotnet/aspnetcore\"]}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "cdf6c92c-c162-4821-9bfe-9761299ba59c",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 7,
-         "startedAt": "2026-11-08T21:31:32.390469+00:00",
-         "completedAt": "2026-11-08T21:31:32.413428+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"IsTestProject\\\" file:(\\\\.props|\\\\.targets|\\\\.csproj)$\", \"repositories\": [\"openai/openai-dotnet\"]}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "f45d75fb-caf3-499d-b2c9-7fddb39f130a",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:31:41.839203+00:00",
-         "completedAt": "2026-11-08T21:31:41.861038+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"\\\"Versions.props\\\" file:(\\\\.props|\\\\.targets)$\", \"repositories\": [\"dotnet/aspnetcore\"]}",
-         "stepNumber": 5
-        },
-        {
-         "toolInvocationId": "2b1ff7af-2f34-45db-8466-b22645a381f5",
-         "name": "list_tree",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 8,
-         "startedAt": "2026-11-08T21:31:41.839203+00:00",
-         "completedAt": "2026-11-08T21:31:41.866923+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"openai/openai-dotnet\", \"directory\": \"codegen\", \"revision\": \"c7230f8e05d4\"}",
-         "stepNumber": 5
-        },
-        {
-         "toolInvocationId": "74f94390-d34f-4e5c-b8dd-d0c32744c3d6",
+         "toolInvocationId": "97600587-cc9a-4486-8f8e-b8063c98baf3",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 2,
-         "startedAt": "2026-11-08T21:31:51.26102+00:00",
-         "completedAt": "2026-11-08T21:31:51.283453+00:00",
+         "startedAt": "2026-12-07T20:37:23.413681+00:00",
+         "completedAt": "2026-12-07T20:37:23.43531+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"MoqVersion\\\"\", \"repositories\": [\"dotnet/aspnetcore\"]}",
-         "stepNumber": 6
+         "arguments": "{\"query\": \"/<Version[ >]/ OR /<VersionPrefix>/\", \"repositories\": [\"devlooped/moq\"]}",
+         "stepNumber": 4
         },
         {
-         "toolInvocationId": "9abd0057-b7a5-4f72-9e59-4447291197a0",
+         "toolInvocationId": "7395026f-d527-4bee-87b1-2ef26ae0021a",
          "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:37:23.413681+00:00",
+         "completedAt": "2026-12-07T20:37:23.43531+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"Moq\\\" file:Directory\\\\.Packages\\\\.props$\", \"repositories\": [\"dotnet/roslyn\"]}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "19e15217-ba58-4444-8702-3858ddeb33ad",
+         "name": "list_tree",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 7,
-         "startedAt": "2026-11-08T21:31:51.26102+00:00",
-         "completedAt": "2026-11-08T21:31:51.288651+00:00",
+         "startedAt": "2026-12-07T20:37:23.413681+00:00",
+         "completedAt": "2026-12-07T20:37:23.43041+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"Arcade.Sdk\\\" file:(\\\\.props|\\\\.targets|global\\\\.json)$\", \"repositories\": [\"dotnet/aspnetcore\"]}",
-         "stepNumber": 6
+         "arguments": "{\"repository\": \"devlooped/moq\", \"directory\": \"src/Acceptance\"}",
+         "stepNumber": 4
         },
         {
-         "toolInvocationId": "272645f7-ddfb-48d9-84a4-58ee062ff578",
-         "name": "search_code",
+         "toolInvocationId": "2a9c0b99-6ab1-443a-91e9-b44af44594eb",
+         "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 10,
-         "startedAt": "2026-11-08T21:31:51.26102+00:00",
-         "completedAt": "2026-11-08T21:31:51.295824+00:00",
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:37:25.947638+00:00",
+         "completedAt": "2026-12-07T20:37:25.961916+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"Moq\\\"\", \"repositories\": [\"openai/openai-dotnet\"]}",
-         "stepNumber": 6
+         "arguments": "{\"repository\": \"devlooped/moq\", \"path\": \"src/Acceptance/Directory.Build.props\"}",
+         "stepNumber": 5
         }
        ],
        "steps": [],
@@ -5293,8 +7071,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000c",
     "title": "axios 1.14.1 and 0.30.4 were published by an attacker on March 31, 2026. Did an…",
-    "createdAt": "2026-11-08T21:32:18.057014+00:00",
-    "lastActivityAt": "2026-11-08T21:32:18.057014+00:00",
+    "createdAt": "2026-12-07T20:37:45.439372+00:00",
+    "lastActivityAt": "2026-12-07T20:37:45.439372+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -5305,7 +7083,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000e",
      "ordinal": 1,
      "text": "axios 1.14.1 and 0.30.4 were published by an attacker on March 31, 2026. Did any of our repositories install them or plain-crypto-js, and which version ranges would have allowed them?",
-     "createdAt": "2026-11-08T21:32:18.057014+00:00",
+     "createdAt": "2026-12-07T20:37:45.439372+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -5318,13 +7096,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000e",
-       "createdAt": "2026-11-08T21:32:18.057014+00:00",
-       "completedAt": "2026-11-08T21:33:34.196639+00:00",
+       "createdAt": "2026-12-07T20:37:45.439372+00:00",
+       "completedAt": "2026-12-07T20:38:23.298784+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 111,
-       "answer": "**Short answer: no.** At the revisions Corfedo has indexed, no repository has axios 1.14.1, axios 0.30.4 or plain-crypto-js installed. Many repositories do declare ranges that would have accepted 1.14.1, and one would have accepted 0.30.4. I'm relying on your statement that these versions were malicious and were published on 2026‑03‑31.\n\n## What's installed now\n\n- **axios 1.14.1 and 0.30.4:** the package analysis found no use of either version in any of the 59 repositories that use axios (480 repositories analysed). The installed versions skip from 1.13.6 straight to 1.15.0, and no 0.30.x appears anywhere.\n- **plain-crypto-js:** it isn't a package in any repository, and an exact text search for `\"plain-crypto-js\"` found nothing in any file.\n\n**Limits:** this only covers each repository's current revision and the files the analysis could parse. I can't see lockfile history, CI caches, built images or developer machines. Whether anything resolved to the bad versions during the attack window is not something this index can show.\n\n## Ranges that would have allowed axios 1.14.1\n\nnpm's `^1.x.y` means \"at least 1.x.y, below 2.0.0\". So any caret range starting at 1.14.1 or lower accepts 1.14.1.\n\n**Declared in a package.json:**\n\n| Repository | File | Range |\n|---|---|---|\n| continuedev/continue | [docs/package.json](cite:c98:20) | `^1.13.6` |\n| continuedev/continue | [core/package.json](cite:c105:73) | `^1.6.7` |\n| continuedev/continue | [extensions/vscode/package.json](cite:c30:727) | `^1.13.1` (not resolved by any lockfile) |\n| ChatGPTNextWeb/NextChat | [package.json](cite:c99:31) | `^1.7.5` |\n| anuraghazra/github-readme-stats | [package.json](cite:c100:64) | `^1.13.1` |\n| infiniflow/ragflow | [web/package.json](cite:c101:80) | `^1.12.0` |\n| alibaba/arthas | [labs/arthas-jfr-frontend/package.json](cite:c102:15) | `^1.6.0` |\n| alibaba/arthas | [web-ui/arthasWebConsole/package.json](cite:c103:21) | `^1.7.7` |\n| alibaba/nacos | [console-ui-next/package.json](cite:c104:38) | `^1.13.6` |\n| krayin/laravel-crm | [package.json](cite:c53:11), [Installer](cite:c54:9), [WebForm](cite:c55:9) | `^1.6.4` (no lockfile) |\n| krayin/laravel-crm | [Admin/package.json](cite:c56:12) | `^1.7.4` (no lockfile) |\n| confident-ai/deepeval | [typescript/package.json](cite:c107:190) | `^1.6.0` |\n| Helicone/helicone | [e2e/package.json](cite:c108:15) | `^1.6.7` |\n| Helicone/helicone | [worker/package.json](cite:c109:30) | `^1.11.0` (not resolved in [worker/yarn.lock](cite:c6)) |\n| microsoft/pyright | [package.json](cite:c110:34) | `^1.12.2` |\n| oxc-project/oxc | [tasks/e2e/package.json](cite:c111:16) | `^1.7.8` |\n| langchain-ai/langchainjs | [package.json](cite:c97:95) (pnpm override) | `>=0.30.3` |\n\n**Pulled in by other packages (ranges as recorded in yarn.lock):**\n- Mintplex-Labs/anything-llm: `^1.4.0` in [server/yarn.lock](cite:c7)\n- webpack/webpack: `^1.4.0` in [yarn.lock](cite:c95)\n- react/react: `^1.6.1` in [compiler/yarn.lock](cite:c87) and [compiler/apps/playground/yarn.lock](cite:c88)\n- microsoft/autogen: `^1.6.4` in [autogen-studio/frontend/yarn.lock](cite:c73)\n- Helicone/helicone: `^1.6.7` in [yarn.lock](cite:c4) and [e2e/yarn.lock](cite:c5)\n\nThe pnpm and npm lockfiles in the list only record the resolved version, not the range the dependent package asked for. Transitive ranges there aren't shown, so this list may be incomplete.\n\n**The highest risk is where nothing pins the version.** These repositories have no resolved lockfile entry, so any install during the attack window would have pulled the newest matching release:\n- krayin/laravel-crm\n- continuedev/continue `extensions/vscode`\n- Helicone/helicone `worker`\n\nWhere a lockfile exists, a frozen install (`npm ci`, `pnpm install --frozen-lockfile`) would have kept the pinned version. Regenerating the lockfile in that window could have picked up 1.14.1.\n\n## Ranges that would have allowed axios 0.30.4\n\n- **langchain-ai/langchainjs:** the pnpm override `\"axios\": \">=0.30.3\"` in [package.json](cite:c97:56-95) has no upper bound. It accepts 0.30.4 and also 1.14.1. Its [pnpm-lock.yaml](cite:c59) currently resolves axios to 1.21.0.\n- **No other 0.x range** I could see includes 0.30.4:\n  - `^0.24.0` in flarum/framework's [yarn.lock](cite:c32) means at least 0.24.0 and below 0.25.0.\n  - A search of every file for an axios range mentioning `0.30` found only the langchainjs override.\n  - I didn't read the declared ranges behind nacos's 0.21.4 ([console-ui/package-lock.json](cite:c12)) or uptime-kuma's 0.34.0 ([package-lock.json](cite:c62)). Their exact ranges are therefore unknown, and a range like `^0.21.x` would exclude 0.30.4 anyway.\n\n## Not affected by range\n\n- BoundaryML/baml pins exactly `1.10.0` in [vscode-ext/package.json](cite:c106:222).\n- The ranges `^1.16.0` in ant-design ([package.json](cite:c14)) and mem0 ([community/package.json](cite:c71)), and `^1.18.0` in semantic-kernel ([yarn.lock](cite:c77)), all start above 1.14.1.",
+       "lastEventSequence": 50,
+       "answer": "I found no sign that any repository currently installs axios 1.14.1, axios 0.30.4 or plain-crypto-js. A few manifests that have no lockfile use ranges that would allow 1.14.1. No range I found allows 0.30.4.\n\n## What is installed now\n\n- **axios 1.14.1 and 0.30.4:** neither version appears in any lockfile. The index analysed all 900 repositories. 115 of them use axios, and the version list goes from 1.13.6 straight to 1.15.0, and from 0.27.2 to 0.31.1.\n- **plain-crypto-js:** not recorded in any analysed repository.\n- **The advisory:** [GHSA-fw8c-xr5c-95f9 (MAL-2026-2307)](cite:c107) lists exactly axios 0.30.4 and 1.14.1 as malicious and says the compromise added plain-crypto-js. It affects 0 of our repositories.\n\n**Two limits:**\n- The index only shows each repository's current revision. I can't see what a lockfile held on March 31, 2026, or whether a CI run or developer machine installed those versions then.\n- Some uses may be hidden: 655 npm files weren't parsed (in 42 repositories), and many manifests have no lockfile.\n\n## Ranges that would allow the malicious versions\n\nA caret range on 1.x (`^1.a.b`) accepts every version from 1.a.b up to, but not including, 2.0.0. So 1.14.1 fits any `^1.x` range starting at or below 1.14.1. On 0.x, a caret range only accepts the same minor version, so 0.30.4 would need a range like `^0.30.x`, `~0.30` or wider.\n\n**Manifests with no lockfile behind them: these resolve fresh on every install, so these are the real exposure.**\n\n| Repository | File | Range | Allows 1.14.1? |\n|---|---|---|---|\n| krayin/laravel-crm | [package.json](cite:c94:11) | `^1.6.4` | Yes |\n| krayin/laravel-crm | [Installer/package.json](cite:c95:9) | `^1.6.4` | Yes |\n| krayin/laravel-crm | [WebForm/package.json](cite:c96:9) | `^1.6.4` | Yes |\n| krayin/laravel-crm | [Admin/package.json](cite:c97:12) | `^1.7.4` | Yes |\n| continuedev/continue | [extensions/vscode/package.json](cite:c55:727) | `^1.13.1` | Yes |\n| vercel/turborepo | [nft fixture package.json](cite:c182:64) (test fixture) | `^1.8.2` | Yes |\n| Helicone/helicone | [worker/package.json](cite:c194:30); [worker/yarn.lock](cite:c7) doesn't resolve axios | `^1.11.0` | Yes |\n| ant-design/ant-design | [package.json](cite:c33:230) | `^1.16.0` | No |\n| mem0ai/mem0 | [community/package.json](cite:c133:80) | `^1.16.0` | No |\n| getsentry/sentry-javascript | [nestjs-basic/package.json](cite:c70:24) | `1.18.0` (exact) | No |\n\n**Ranges behind a lockfile:** many locked projects also use `^1.x` ranges below 1.14.1. These allowed 1.14.1 only if someone regenerated or updated the lockfile while the malicious version was available. Today they are all pinned to other versions. Examples:\n- [Helicone e2e/package.json](cite:c193:15) and [continue core/package.json](cite:c191:73) use `^1.6.7`.\n- Lockfile entries for `axios@^1.4.0` in [webpack yarn.lock](cite:c185), `^1.6.1` in [react compiler/yarn.lock](cite:c164), `^1.6.4` in [autogen-studio yarn.lock](cite:c136), `^1.7.5` in [NextChat yarn.lock](cite:c4) and `^1.7.7` in [arthas yarn.lock](cite:c26).\n\n**0.30.4:** no manifest range I found allows it. The 0.x entries I saw are `^0.24.0` in [flarum yarn.lock](cite:c60) and `^0.25.0` in [excalidraw](cite:c58), [immer](cite:c91) and [gatekeeper](cite:c144). Under caret rules these exclude 0.30.x.\n\nTo confirm whether anything was actually exposed, you would need to check the lockfile history around March 31, 2026, and the install logs. For the seven yes rows above, also check any install run on those dates. The index can't show either.",
        "evidence": [
         {
          "key": "c1",
@@ -5349,19 +7127,19 @@ export const exampleConversations: ExampleConversation[] = [
         {
          "key": "c3",
          "kind": "source",
-         "repositoryId": "62",
-         "repositoryName": "github.com/ChatGPTNextWeb/NextChat",
-         "revision": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
-         "path": "yarn.lock",
+         "repositoryId": "348",
+         "repositoryName": "github.com/BoundaryML/baml",
+         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
+         "path": "typescript2/pnpm-lock.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c4",
          "kind": "source",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
+         "repositoryId": "62",
+         "repositoryName": "github.com/ChatGPTNextWeb/NextChat",
+         "revision": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
          "path": "yarn.lock",
          "advisoryId": null,
          "findingId": null
@@ -5372,7 +7150,7 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
          "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
-         "path": "e2e/yarn.lock",
+         "path": "yarn.lock",
          "advisoryId": null,
          "findingId": null
         },
@@ -5382,12 +7160,22 @@ export const exampleConversations: ExampleConversation[] = [
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
          "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
-         "path": "worker/yarn.lock",
+         "path": "e2e/yarn.lock",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c7",
+         "kind": "source",
+         "repositoryId": "355",
+         "repositoryName": "github.com/Helicone/helicone",
+         "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
+         "path": "worker/yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c8",
          "kind": "source",
          "repositoryId": "77",
          "repositoryName": "github.com/Mintplex-Labs/anything-llm",
@@ -5397,7 +7185,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c8",
+         "key": "c9",
          "kind": "source",
          "repositoryId": "335",
          "repositoryName": "github.com/OpenHands/OpenHands",
@@ -5407,7 +7195,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c9",
+         "key": "c10",
+         "kind": "source",
+         "repositoryId": "548",
+         "repositoryName": "github.com/OrchardCMS/OrchardCore",
+         "revision": "045b6d1130eb0d917f4022826ba24730852dc52d",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
+         "kind": "source",
+         "repositoryId": "812",
+         "repositoryName": "github.com/PostHog/posthog-js",
+         "revision": "19289f0fd73b5fb8ca3de68a583c0bb056da5858",
+         "path": "examples/example-ai-mastra/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c12",
+         "kind": "source",
+         "repositoryId": "698",
+         "repositoryName": "github.com/PrefectHQ/prefect",
+         "revision": "b055980caf24955eebcb51fe6c9088522f48208a",
+         "path": "ui/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c13",
          "kind": "source",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
@@ -5417,7 +7235,117 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c10",
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "544",
+         "repositoryName": "github.com/RicoSuter/NSwag",
+         "revision": "9fa77c87ad2653e8f29903b1c0bdecc96d3df165",
+         "path": "src/NSwag.CodeGeneration.TypeScript.Tests/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/loco_example/frontend/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/loco_example/frontend/yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": "c453c64eb0a586299e5d7d254d092ba62c2dbd97",
+         "path": "examples/react_admin/frontend/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "823",
+         "repositoryName": "github.com/TanStack/ai",
+         "revision": "16026d91a71d962acc53b05c4ec832aad874a3d8",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "822",
+         "repositoryName": "github.com/TanStack/db",
+         "revision": "ee11302d5c9f972dd200b085769d8dd277ec060f",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "820",
+         "repositoryName": "github.com/TanStack/form",
+         "revision": "5de1a8de01e3d63a0e5225a7e659a384f3a0effb",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "817",
+         "repositoryName": "github.com/TanStack/query",
+         "revision": "9979ddac5378f332a0a5b069f9df4a5f41f509d1",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "818",
+         "repositoryName": "github.com/TanStack/router",
+         "revision": "ce46b21b901fefbfe629180820860a0116f10c9c",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "821",
+         "repositoryName": "github.com/TanStack/virtual",
+         "revision": "ec46ffc40078de88e18bd8a5e2ff41689d5bfcaa",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "850",
+         "repositoryName": "github.com/adobe/react-spectrum",
+         "revision": "6be3466d87cc628ee69461230c1b5f4e3b64c6e3",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
          "kind": "source",
          "repositoryId": "121",
          "repositoryName": "github.com/alibaba/arthas",
@@ -5427,7 +7355,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c11",
+         "key": "c26",
          "kind": "source",
          "repositoryId": "121",
          "repositoryName": "github.com/alibaba/arthas",
@@ -5437,7 +7365,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c12",
+         "key": "c27",
          "kind": "source",
          "repositoryId": "125",
          "repositoryName": "github.com/alibaba/nacos",
@@ -5447,7 +7375,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c13",
+         "key": "c28",
          "kind": "source",
          "repositoryId": "125",
          "repositoryName": "github.com/alibaba/nacos",
@@ -5457,7 +7385,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c14",
+         "key": "c29",
+         "kind": "source",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": "9ad9aa5e80a6762c33b0344d252ec669ae53afdc",
+         "path": "syft/pkg/cataloger/javascript/test-fixtures/bun-trailing-comma/bun.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c30",
+         "kind": "source",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": "9ad9aa5e80a6762c33b0344d252ec669ae53afdc",
+         "path": "syft/pkg/cataloger/javascript/test-fixtures/bun-variable-tuples/bun.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c31",
+         "kind": "source",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": "9ad9aa5e80a6762c33b0344d252ec669ae53afdc",
+         "path": "syft/pkg/cataloger/javascript/test-fixtures/bun/bun.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c32",
+         "kind": "source",
+         "repositoryId": "865",
+         "repositoryName": "github.com/angular/angular",
+         "revision": "3492295b9a75878e4221e7588df2dd5635402df9",
+         "path": "integration/ng_elements/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c33",
          "kind": "source",
          "repositoryId": "57",
          "repositoryName": "github.com/ant-design/ant-design",
@@ -5467,7 +7435,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c15",
+         "key": "c34",
          "kind": "source",
          "repositoryId": "73",
          "repositoryName": "github.com/anuraghazra/github-readme-stats",
@@ -5477,7 +7445,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c16",
+         "key": "c35",
+         "kind": "source",
+         "repositoryId": "699",
+         "repositoryName": "github.com/apache/airflow",
+         "revision": "e76ea94dbc9f274346d153e5347a795e70a54c11",
+         "path": "airflow-core/src/airflow/api_fastapi/auth/managers/simple/ui/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c36",
+         "kind": "source",
+         "repositoryId": "699",
+         "repositoryName": "github.com/apache/airflow",
+         "revision": "e76ea94dbc9f274346d153e5347a795e70a54c11",
+         "path": "airflow-core/src/airflow/ui/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c37",
+         "kind": "source",
+         "repositoryId": "699",
+         "repositoryName": "github.com/apache/airflow",
+         "revision": "e76ea94dbc9f274346d153e5347a795e70a54c11",
+         "path": "providers/edge3/src/airflow/providers/edge3/plugins/www/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c38",
+         "kind": "source",
+         "repositoryId": "672",
+         "repositoryName": "github.com/authelia/authelia",
+         "revision": "b935f93f891abf928d7cdee14bc1f8f32c7044cd",
+         "path": "web/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c39",
          "kind": "source",
          "repositoryId": "14",
          "repositoryName": "github.com/axios/axios",
@@ -5487,7 +7495,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c17",
+         "key": "c40",
          "kind": "source",
          "repositoryId": "473",
          "repositoryName": "github.com/babel/babel",
@@ -5497,7 +7505,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c18",
+         "key": "c41",
+         "kind": "source",
+         "repositoryId": "651",
+         "repositoryName": "github.com/backstage/backstage",
+         "revision": "139c362647ba93b9328743e5c2e31bb4ff3e0982",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c42",
          "kind": "source",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
@@ -5507,7 +7525,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c19",
+         "key": "c43",
          "kind": "source",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
@@ -5517,7 +7535,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c20",
+         "key": "c44",
          "kind": "source",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
@@ -5527,7 +7545,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c21",
+         "key": "c45",
          "kind": "source",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
@@ -5537,7 +7555,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c22",
+         "key": "c46",
          "kind": "source",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
@@ -5547,7 +7565,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c23",
+         "key": "c47",
          "kind": "source",
          "repositoryId": "276",
          "repositoryName": "github.com/cloudflare/agents",
@@ -5557,7 +7575,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c24",
+         "key": "c48",
          "kind": "source",
          "repositoryId": "263",
          "repositoryName": "github.com/cloudflare/mcp-server-cloudflare",
@@ -5567,7 +7585,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c25",
+         "key": "c49",
+         "kind": "source",
+         "repositoryId": "697",
+         "repositoryName": "github.com/conductor-oss/conductor",
+         "revision": "1e424cbe422f2f0cc4989974af8f1d6dbc5a9086",
+         "path": "ui/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c50",
          "kind": "source",
          "repositoryId": "353",
          "repositoryName": "github.com/confident-ai/deepeval",
@@ -5577,7 +7605,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c26",
+         "key": "c51",
          "kind": "source",
          "repositoryId": "339",
          "repositoryName": "github.com/continuedev/continue",
@@ -5587,7 +7615,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c27",
+         "key": "c52",
          "kind": "source",
          "repositoryId": "339",
          "repositoryName": "github.com/continuedev/continue",
@@ -5597,17 +7625,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c28",
-         "kind": "source",
-         "repositoryId": "339",
-         "repositoryName": "github.com/continuedev/continue",
-         "revision": "5522c6f44ca0ac3528b37244818fbfa39b5af470",
-         "path": "binary/package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c29",
+         "key": "c53",
          "kind": "source",
          "repositoryId": "339",
          "repositoryName": "github.com/continuedev/continue",
@@ -5617,7 +7635,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c30",
+         "key": "c54",
+         "kind": "source",
+         "repositoryId": "339",
+         "repositoryName": "github.com/continuedev/continue",
+         "revision": "5522c6f44ca0ac3528b37244818fbfa39b5af470",
+         "path": "binary/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c55",
          "kind": "source",
          "repositoryId": "339",
          "repositoryName": "github.com/continuedev/continue",
@@ -5627,7 +7655,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c31",
+         "key": "c56",
+         "kind": "source",
+         "repositoryId": "816",
+         "repositoryName": "github.com/coroot/coroot",
+         "revision": "6927e8f765cbb85132d1b7dc8f5de1f2965e06f4",
+         "path": "front/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c57",
+         "kind": "source",
+         "repositoryId": "894",
+         "repositoryName": "github.com/dotansimha/graphql-code-generator",
+         "revision": "db7be02e0a81bee88e3738ae787e3f158a9369c8",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c58",
+         "kind": "source",
+         "repositoryId": "851",
+         "repositoryName": "github.com/excalidraw/excalidraw",
+         "revision": "9c2e462ec23e54c4cf0493328840d6a27191c674",
+         "path": "dev-docs/yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c59",
          "kind": "source",
          "repositoryId": "270",
          "repositoryName": "github.com/firecrawl/firecrawl-mcp-server",
@@ -5637,7 +7695,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c32",
+         "key": "c60",
          "kind": "source",
          "repositoryId": "42",
          "repositoryName": "github.com/flarum/framework",
@@ -5647,7 +7705,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c33",
+         "key": "c61",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5657,7 +7715,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c34",
+         "key": "c62",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5667,7 +7725,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c35",
+         "key": "c63",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5677,7 +7735,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c36",
+         "key": "c64",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5687,7 +7745,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c37",
+         "key": "c65",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5697,7 +7755,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c38",
+         "key": "c66",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5707,7 +7765,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c39",
+         "key": "c67",
          "kind": "source",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
@@ -5717,7 +7775,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c40",
+         "key": "c68",
          "kind": "source",
          "repositoryId": "220",
          "repositoryName": "github.com/getredash/redash",
@@ -5727,7 +7785,27 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c41",
+         "key": "c69",
+         "kind": "source",
+         "repositoryId": "808",
+         "repositoryName": "github.com/getsentry/sentry-javascript",
+         "revision": "30efdc090b5af52a4d3990d0594a94e511d8db6c",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c70",
+         "kind": "source",
+         "repositoryId": "808",
+         "repositoryName": "github.com/getsentry/sentry-javascript",
+         "revision": "30efdc090b5af52a4d3990d0594a94e511d8db6c",
+         "path": "dev-packages/e2e-tests/test-applications/nestjs-basic/package.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c71",
          "kind": "source",
          "repositoryId": "195",
          "repositoryName": "github.com/ggml-org/whisper.cpp",
@@ -5737,7 +7815,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c42",
+         "key": "c72",
+         "kind": "source",
+         "repositoryId": "662",
+         "repositoryName": "github.com/goharbor/harbor",
+         "revision": "67748c71ef12a1caad2a3c00ab03b0e84eea9c4c",
+         "path": "src/portal/app-swagger-ui/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c73",
          "kind": "source",
          "repositoryId": "293",
          "repositoryName": "github.com/googleapis/js-genai",
@@ -5747,7 +7835,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c43",
+         "key": "c74",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5757,7 +7845,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c44",
+         "key": "c75",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5767,7 +7855,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c45",
+         "key": "c76",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5777,7 +7865,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c46",
+         "key": "c77",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5787,7 +7875,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c47",
+         "key": "c78",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5797,7 +7885,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c48",
+         "key": "c79",
          "kind": "source",
          "repositoryId": "275",
          "repositoryName": "github.com/googleapis/mcp-toolbox",
@@ -5807,7 +7895,97 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c49",
+         "key": "c80",
+         "kind": "source",
+         "repositoryId": "794",
+         "repositoryName": "github.com/grafana/faro-web-sdk",
+         "revision": "f4dbb7b18233bceb25c2fac374d4bed64c8a9da0",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c81",
+         "kind": "source",
+         "repositoryId": "895",
+         "repositoryName": "github.com/graphql-hive/graphql-yoga",
+         "revision": "b4b12d8b42222f48e0d11d50b7ed4e2eb3525b82",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c82",
+         "kind": "source",
+         "repositoryId": "533",
+         "repositoryName": "github.com/grpc/grpc-dotnet",
+         "revision": "7c1a477368ddb27327d018a344b858ace64b3fec",
+         "path": "testassets/InteropTestsGrpcWebWebsite/Tests/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c83",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "sdks/typescript/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c84",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "frontend/vscode-extension/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c85",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "frontend/app/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c86",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "sdks/typescript-serverless/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c87",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "sdks/typescript-sandbox/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c88",
+         "kind": "source",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": "a035ba79318cfbd8dfe79461e0ed98dd81b8428b",
+         "path": "sdks/typescript-pi-durable/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c89",
          "kind": "source",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
@@ -5817,7 +7995,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c50",
+         "key": "c90",
          "kind": "source",
          "repositoryId": "82",
          "repositoryName": "github.com/iamkun/dayjs",
@@ -5827,7 +8005,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c51",
+         "key": "c91",
+         "kind": "source",
+         "repositoryId": "901",
+         "repositoryName": "github.com/immerjs/immer",
+         "revision": "784c86bb234e805566481c9425fcb2a3897e8bcc",
+         "path": "website/yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c92",
          "kind": "source",
          "repositoryId": "99",
          "repositoryName": "github.com/infiniflow/ragflow",
@@ -5837,7 +8025,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c52",
+         "key": "c93",
          "kind": "source",
          "repositoryId": "117",
          "repositoryName": "github.com/jeecgboot/JeecgBoot",
@@ -5847,7 +8035,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c53",
+         "key": "c94",
          "kind": "source",
          "repositoryId": "171",
          "repositoryName": "github.com/krayin/laravel-crm",
@@ -5857,7 +8045,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c54",
+         "key": "c95",
          "kind": "source",
          "repositoryId": "171",
          "repositoryName": "github.com/krayin/laravel-crm",
@@ -5867,7 +8055,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c55",
+         "key": "c96",
          "kind": "source",
          "repositoryId": "171",
          "repositoryName": "github.com/krayin/laravel-crm",
@@ -5877,7 +8065,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c56",
+         "key": "c97",
          "kind": "source",
          "repositoryId": "171",
          "repositoryName": "github.com/krayin/laravel-crm",
@@ -5887,7 +8075,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c57",
+         "key": "c98",
          "kind": "source",
          "repositoryId": "363",
          "repositoryName": "github.com/lancedb/lancedb",
@@ -5897,7 +8085,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c58",
+         "key": "c99",
          "kind": "source",
          "repositoryId": "312",
          "repositoryName": "github.com/langchain-ai/deepagentsjs",
@@ -5907,7 +8095,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c59",
+         "key": "c100",
          "kind": "source",
          "repositoryId": "308",
          "repositoryName": "github.com/langchain-ai/langchainjs",
@@ -5917,7 +8105,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c60",
+         "key": "c101",
          "kind": "source",
          "repositoryId": "310",
          "repositoryName": "github.com/langchain-ai/langgraphjs",
@@ -5927,7 +8115,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c61",
+         "key": "c102",
          "kind": "source",
          "repositoryId": "321",
          "repositoryName": "github.com/letta-ai/letta-code",
@@ -5937,7 +8125,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c62",
+         "key": "c103",
+         "kind": "source",
+         "repositoryId": "874",
+         "repositoryName": "github.com/lit/lit",
+         "revision": "b17fb14470c69a68205c10b69451883da07f4dde",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c104",
          "kind": "source",
          "repositoryId": "71",
          "repositoryName": "github.com/louislam/uptime-kuma",
@@ -5947,7 +8145,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c63",
+         "key": "c105",
          "kind": "source",
          "repositoryId": "268",
          "repositoryName": "github.com/makenotion/notion-mcp-server",
@@ -5957,7 +8155,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c64",
+         "key": "c106",
          "kind": "source",
          "repositoryId": "273",
          "repositoryName": "github.com/mcp-use/mcp-use",
@@ -5967,7 +8165,207 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c65",
+         "key": "c107",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "GHSA-fw8c-xr5c-95f9",
+         "findingId": null
+        },
+        {
+         "key": "c108",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42042",
+         "findingId": null
+        },
+        {
+         "key": "c109",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-67314",
+         "findingId": null
+        },
+        {
+         "key": "c110",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42040",
+         "findingId": null
+        },
+        {
+         "key": "c111",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-101909",
+         "findingId": null
+        },
+        {
+         "key": "c112",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2023-45857",
+         "findingId": null
+        },
+        {
+         "key": "c113",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42041",
+         "findingId": null
+        },
+        {
+         "key": "c114",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-101908",
+         "findingId": null
+        },
+        {
+         "key": "c115",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42036",
+         "findingId": null
+        },
+        {
+         "key": "c116",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2025-54371",
+         "findingId": null
+        },
+        {
+         "key": "c117",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-101907",
+         "findingId": null
+        },
+        {
+         "key": "c118",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-39865",
+         "findingId": null
+        },
+        {
+         "key": "c119",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42264",
+         "findingId": null
+        },
+        {
+         "key": "c120",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42043",
+         "findingId": null
+        },
+        {
+         "key": "c121",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-67312",
+         "findingId": null
+        },
+        {
+         "key": "c122",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-44492",
+         "findingId": null
+        },
+        {
+         "key": "c123",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-42033",
+         "findingId": null
+        },
+        {
+         "key": "c124",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-44487",
+         "findingId": null
+        },
+        {
+         "key": "c125",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-67318",
+         "findingId": null
+        },
+        {
+         "key": "c126",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-67316",
+         "findingId": null
+        },
+        {
+         "key": "c127",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -5977,7 +8375,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c66",
+         "key": "c128",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -5987,7 +8385,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c67",
+         "key": "c129",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -5997,7 +8395,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c68",
+         "key": "c130",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -6007,7 +8405,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c69",
+         "key": "c131",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -6017,7 +8415,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c70",
+         "key": "c132",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -6027,7 +8425,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c71",
+         "key": "c133",
          "kind": "source",
          "repositoryId": "95",
          "repositoryName": "github.com/mem0ai/mem0",
@@ -6037,7 +8435,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c72",
+         "key": "c134",
          "kind": "source",
          "repositoryId": "61",
          "repositoryName": "github.com/mermaid-js/mermaid",
@@ -6047,7 +8445,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c73",
+         "key": "c135",
+         "kind": "source",
+         "repositoryId": "487",
+         "repositoryName": "github.com/microsoft/aspire",
+         "revision": "f9da20e55ed248cb56e4235772fb415b24551fe3",
+         "path": ".agents/skills/create-video/scripts/tts/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c136",
          "kind": "source",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
@@ -6057,7 +8465,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c74",
+         "key": "c137",
          "kind": "source",
          "repositoryId": "440",
          "repositoryName": "github.com/microsoft/pyright",
@@ -6067,7 +8475,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c75",
+         "key": "c138",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -6077,7 +8485,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c76",
+         "key": "c139",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -6087,7 +8495,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c77",
+         "key": "c140",
          "kind": "source",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
@@ -6097,7 +8505,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c78",
+         "key": "c141",
+         "kind": "source",
+         "repositoryId": "839",
+         "repositoryName": "github.com/motiondivision/motion",
+         "revision": "699ff927ac7e0cca77e29fbeba65ba087b9b4fd8",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c142",
          "kind": "source",
          "repositoryId": "80",
          "repositoryName": "github.com/mozilla/pdf.js",
@@ -6107,7 +8525,37 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c79",
+         "key": "c143",
+         "kind": "source",
+         "repositoryId": "858",
+         "repositoryName": "github.com/nuxt/nuxt",
+         "revision": "1986580bfcf69f637170b191e3c7bbff63c334e9",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c144",
+         "kind": "source",
+         "repositoryId": "664",
+         "repositoryName": "github.com/open-policy-agent/gatekeeper",
+         "revision": "a2bac802bc01a8a1a7639d7b52050ffa79fc785d",
+         "path": "website/yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c145",
+         "kind": "source",
+         "repositoryId": "783",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-js",
+         "revision": "c15964b822dbc6587de3b7bd6b91f147c4d7dab5",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c146",
          "kind": "source",
          "repositoryId": "305",
          "repositoryName": "github.com/openai/openai-agents-js",
@@ -6117,7 +8565,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c80",
+         "key": "c147",
          "kind": "source",
          "repositoryId": "279",
          "repositoryName": "github.com/openai/openai-node",
@@ -6127,7 +8575,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c81",
+         "key": "c148",
          "kind": "source",
          "repositoryId": "279",
          "repositoryName": "github.com/openai/openai-node",
@@ -6137,7 +8585,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c82",
+         "key": "c149",
          "kind": "source",
          "repositoryId": "279",
          "repositoryName": "github.com/openai/openai-node",
@@ -6147,7 +8595,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c83",
+         "key": "c150",
+         "kind": "source",
+         "repositoryId": "669",
+         "repositoryName": "github.com/ory/hydra",
+         "revision": "4174065ffb052799890f7480f5360a877a67ffc1",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c151",
+         "kind": "source",
+         "repositoryId": "670",
+         "repositoryName": "github.com/ory/keto",
+         "revision": "f50b4892b31d01d736720c7ec358db9a1bd3e724",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c152",
+         "kind": "source",
+         "repositoryId": "668",
+         "repositoryName": "github.com/ory/kratos",
+         "revision": "b86338da04a040247a07f46100a86dcfb3875909",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c153",
+         "kind": "source",
+         "repositoryId": "668",
+         "repositoryName": "github.com/ory/kratos",
+         "revision": "b86338da04a040247a07f46100a86dcfb3875909",
+         "path": "test/e2e/package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c154",
+         "kind": "source",
+         "repositoryId": "671",
+         "repositoryName": "github.com/ory/oathkeeper",
+         "revision": "ab46001dc7d772710066c544aeb4e1a4f78e5f6f",
+         "path": "package-lock.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c155",
          "kind": "source",
          "repositoryId": "465",
          "repositoryName": "github.com/oxc-project/oxc",
@@ -6157,7 +8655,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c84",
+         "key": "c156",
+         "kind": "source",
+         "repositoryId": "815",
+         "repositoryName": "github.com/parca-dev/parca",
+         "revision": "b69bf5aea67912b72c8587544293a292bb3a14e7",
+         "path": "ui/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c157",
+         "kind": "source",
+         "repositoryId": "884",
+         "repositoryName": "github.com/payloadcms/payload",
+         "revision": "ce66418fcf8617a215139aaf67fe161bda13c272",
+         "path": ".github/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c158",
+         "kind": "source",
+         "repositoryId": "884",
+         "repositoryName": "github.com/payloadcms/payload",
+         "revision": "ce66418fcf8617a215139aaf67fe161bda13c272",
+         "path": "examples/localization/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c159",
+         "kind": "source",
+         "repositoryId": "834",
+         "repositoryName": "github.com/pmndrs/jotai",
+         "revision": "5fe0e825f9674b16162e6952c0a1afea01c1485f",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c160",
          "kind": "source",
          "repositoryId": "352",
          "repositoryName": "github.com/promptfoo/promptfoo",
@@ -6167,7 +8705,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c85",
+         "key": "c161",
          "kind": "source",
          "repositoryId": "262",
          "repositoryName": "github.com/punkpeye/fastmcp",
@@ -6177,7 +8715,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c86",
+         "key": "c162",
          "kind": "source",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
@@ -6187,7 +8725,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c87",
+         "key": "c163",
+         "kind": "source",
+         "repositoryId": "838",
+         "repositoryName": "github.com/react-hook-form/react-hook-form",
+         "revision": "074d174816ae4b4e61856925d296f6afb686387d",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c164",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
@@ -6197,17 +8745,27 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c88",
+         "key": "c165",
          "kind": "source",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "compiler/apps/playground/yarn.lock",
+         "repositoryId": "836",
+         "repositoryName": "github.com/reduxjs/redux-toolkit",
+         "revision": "7bc9f693308130caaf51d1b3c169718b736f1db6",
+         "path": "pnpm-lock.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c89",
+         "key": "c166",
+         "kind": "source",
+         "repositoryId": "832",
+         "repositoryName": "github.com/remix-run/react-router",
+         "revision": "9916920a490c018eb78d7cc8c55a0efd6e9feac9",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c167",
          "kind": "source",
          "repositoryId": "469",
          "repositoryName": "github.com/rollup/rollup",
@@ -6217,7 +8775,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c90",
+         "key": "c168",
+         "kind": "source",
+         "repositoryId": "570",
+         "repositoryName": "github.com/scalar/scalar",
+         "revision": "214eaa520b3e3236a68bf5a4a9b66d6c73e583a0",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c169",
+         "kind": "source",
+         "repositoryId": "886",
+         "repositoryName": "github.com/sequelize/sequelize",
+         "revision": "6f4cca6a74639b5d057f3823359489b52902191e",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c170",
+         "kind": "source",
+         "repositoryId": "829",
+         "repositoryName": "github.com/shadcn-ui/ui",
+         "revision": "055aa6b7837b1808456a24beb4c97a677864aa82",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c171",
+         "kind": "source",
+         "repositoryId": "868",
+         "repositoryName": "github.com/solidjs/solid",
+         "revision": "30e7805eb1bbd9e2601d0252558e91d2547e96f4",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c172",
          "kind": "source",
          "repositoryId": "399",
          "repositoryName": "github.com/sourcegraph/scip-python",
@@ -6227,7 +8825,27 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c91",
+         "key": "c173",
+         "kind": "source",
+         "repositoryId": "900",
+         "repositoryName": "github.com/statelyai/xstate",
+         "revision": "04b26b8670ec6724279764579a74043fb83960da",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c174",
+         "kind": "source",
+         "repositoryId": "852",
+         "repositoryName": "github.com/storybookjs/storybook",
+         "revision": "30d911e5c235d7ab30c271345ccf16fe8415432d",
+         "path": "yarn.lock",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c175",
          "kind": "source",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
@@ -6237,7 +8855,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c92",
+         "key": "c176",
+         "kind": "source",
+         "repositoryId": "880",
+         "repositoryName": "github.com/trpc/trpc",
+         "revision": "0813cebf5c04e692e93f9cbc01b7f8678faa53b3",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c177",
          "kind": "source",
          "repositoryId": "84",
          "repositoryName": "github.com/usebruno/bruno",
@@ -6247,7 +8875,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c93",
+         "key": "c178",
          "kind": "source",
          "repositoryId": "325",
          "repositoryName": "github.com/vercel/ai",
@@ -6257,7 +8885,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c94",
+         "key": "c179",
+         "kind": "source",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": "d2734390df4d96b32d84b305ec653271f08315f6",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c180",
+         "kind": "source",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": "d2734390df4d96b32d84b305ec653271f08315f6",
+         "path": "turbopack/crates/turbopack-tracing/tests/node-file-trace/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c181",
+         "kind": "source",
+         "repositoryId": "828",
+         "repositoryName": "github.com/vercel/turborepo",
+         "revision": "794c10da2fc36058524ad98fc62fb0e785c3a258",
+         "path": "examples/with-gatsby/pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c182",
+         "kind": "source",
+         "repositoryId": "828",
+         "repositoryName": "github.com/vercel/turborepo",
+         "revision": "794c10da2fc36058524ad98fc62fb0e785c3a258",
+         "path": "crates/turborepo-trace-testkit/fixtures/js/nft/_root/package.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c183",
+         "kind": "source",
+         "repositoryId": "857",
+         "repositoryName": "github.com/vuejs/vitepress",
+         "revision": "40b2e090772ac11eac358d25ec92ee435fc2adbd",
+         "path": "pnpm-lock.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c184",
          "kind": "source",
          "repositoryId": "471",
          "repositoryName": "github.com/web-infra-dev/rspack",
@@ -6267,7 +8945,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c95",
+         "key": "c185",
          "kind": "source",
          "repositoryId": "78",
          "repositoryName": "github.com/webpack/webpack",
@@ -6277,7 +8955,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c96",
+         "key": "c186",
          "kind": "source",
          "repositoryId": "78",
          "repositoryName": "github.com/webpack/webpack",
@@ -6287,87 +8965,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c97",
+         "key": "c187",
          "kind": "source",
-         "repositoryId": "308",
-         "repositoryName": "github.com/langchain-ai/langchainjs",
-         "revision": "e95d84fac53e527fc2855cbdade1f98e4de2d103",
-         "path": "package.json",
+         "repositoryId": "872",
+         "repositoryName": "github.com/withastro/astro",
+         "revision": "ebcaf69d3d7b9b2ac1879d08b45ffcdc70e4cfaf",
+         "path": "pnpm-lock.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c98",
+         "key": "c188",
          "kind": "source",
-         "repositoryId": "339",
-         "repositoryName": "github.com/continuedev/continue",
-         "revision": "5522c6f44ca0ac3528b37244818fbfa39b5af470",
-         "path": "docs/package.json",
+         "repositoryId": "873",
+         "repositoryName": "github.com/withastro/starlight",
+         "revision": "06a97f8e0f3a3145a7cefe0c861d073cc2cd73af",
+         "path": "pnpm-lock.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c99",
+         "key": "c189",
          "kind": "source",
-         "repositoryId": "62",
-         "repositoryName": "github.com/ChatGPTNextWeb/NextChat",
-         "revision": "1d3dc331512929a4b1d3e82354e72acce33b5c7a",
-         "path": "package.json",
+         "repositoryId": "95",
+         "repositoryName": "github.com/mem0ai/mem0",
+         "revision": "ed1f10fc87080f0b67f99be370817504888462ab",
+         "path": "mem0-ts/package.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c100",
+         "key": "c190",
          "kind": "source",
-         "repositoryId": "73",
-         "repositoryName": "github.com/anuraghazra/github-readme-stats",
-         "revision": "54a7985aeefda00d5eadb55b80c17c7f976c37d2",
-         "path": "package.json",
+         "repositoryId": "95",
+         "repositoryName": "github.com/mem0ai/mem0",
+         "revision": "ed1f10fc87080f0b67f99be370817504888462ab",
+         "path": "server/dashboard/package.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c101",
-         "kind": "source",
-         "repositoryId": "99",
-         "repositoryName": "github.com/infiniflow/ragflow",
-         "revision": "8cab68a9a3b083da95abb2ea0789b0a5623defaf",
-         "path": "web/package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c102",
-         "kind": "source",
-         "repositoryId": "121",
-         "repositoryName": "github.com/alibaba/arthas",
-         "revision": "6d97217ed094bac8463f740796e94e2e08510779",
-         "path": "labs/arthas-jfr-frontend/package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c103",
-         "kind": "source",
-         "repositoryId": "121",
-         "repositoryName": "github.com/alibaba/arthas",
-         "revision": "6d97217ed094bac8463f740796e94e2e08510779",
-         "path": "web-ui/arthasWebConsole/package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c104",
-         "kind": "source",
-         "repositoryId": "125",
-         "repositoryName": "github.com/alibaba/nacos",
-         "revision": "81fcef03f5d9cff6b9e4b56af1558ad3fe467bf6",
-         "path": "console-ui-next/package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c105",
+         "key": "c191",
          "kind": "source",
          "repositoryId": "339",
          "repositoryName": "github.com/continuedev/continue",
@@ -6377,27 +9015,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c106",
+         "key": "c192",
          "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "typescript/apps/vscode-ext/package.json",
+         "repositoryId": "339",
+         "repositoryName": "github.com/continuedev/continue",
+         "revision": "5522c6f44ca0ac3528b37244818fbfa39b5af470",
+         "path": "docs/package.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c107",
-         "kind": "source",
-         "repositoryId": "353",
-         "repositoryName": "github.com/confident-ai/deepeval",
-         "revision": "d03e41104fa922f3ac8b82e53bf2fddbc54ae1e2",
-         "path": "typescript/package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c108",
+         "key": "c193",
          "kind": "source",
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
@@ -6407,7 +9035,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c109",
+         "key": "c194",
          "kind": "source",
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
@@ -6417,169 +9045,120 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c110",
+         "key": "c195",
          "kind": "source",
-         "repositoryId": "440",
-         "repositoryName": "github.com/microsoft/pyright",
-         "revision": "375816900bd295bdebb8583ffc5d007a134c0db8",
-         "path": "package.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c111",
-         "kind": "source",
-         "repositoryId": "465",
-         "repositoryName": "github.com/oxc-project/oxc",
-         "revision": "3d3a6f468068a3794a44c0e83e9177bd61ea2c00",
-         "path": "tasks/e2e/package.json",
+         "repositoryId": "808",
+         "repositoryName": "github.com/getsentry/sentry-javascript",
+         "revision": "30efdc090b5af52a4d3990d0594a94e511d8db6c",
+         "path": "dev-packages/browser-integration-tests/package.json",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "e3460817-7c2a-4d05-b9a7-5cc664289725",
+         "toolInvocationId": "2eab7f60-b073-4816-a9de-1c4e2641cbbe",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 50,
-         "startedAt": "2026-11-08T21:32:21.561395+00:00",
-         "completedAt": "2026-11-08T21:32:21.645347+00:00",
+         "resultCount": 100,
+         "startedAt": "2026-12-07T20:37:47.644151+00:00",
+         "completedAt": "2026-12-07T20:37:47.76325+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"npm/axios\"}",
+         "arguments": "{\"package\": \"npm/axios\", \"limit\": 100}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "d4fef5ff-9fb6-4d67-9e67-d9f4f82367c0",
+         "toolInvocationId": "fd6bc6d1-d418-4fde-9b89-b46fdbf4b1b4",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:32:21.561395+00:00",
-         "completedAt": "2026-11-08T21:32:21.595334+00:00",
+         "startedAt": "2026-12-07T20:37:47.644151+00:00",
+         "completedAt": "2026-12-07T20:37:47.70319+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"plain-crypto-js\"}",
+         "arguments": "{\"package\": \"npm/plain-crypto-js\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "965d1fe4-2ffb-4716-bbac-26726e013d72",
+         "toolInvocationId": "7485b3ed-ebc8-4003-a9c4-0348e35e3145",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 36,
-         "startedAt": "2026-11-08T21:32:28.234537+00:00",
-         "completedAt": "2026-11-08T21:32:28.284853+00:00",
+         "resultCount": 62,
+         "startedAt": "2026-12-07T20:37:55.030602+00:00",
+         "completedAt": "2026-12-07T20:37:55.102719+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"npm/axios\", \"continuation\": \"ObBhOq-X.50\"}",
+         "arguments": "{\"package\": \"npm/axios\", \"limit\": 100, \"continuation\": \"UGFja2FnZVJlcG9zaXRvcmllcwphdnB5NkhTSQoxMDA\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "2acb9adc-a735-44c9-a0d3-6a209d5b1653",
+         "toolInvocationId": "ddb34b11-6952-441a-82b7-3944bc9f7b35",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:32:28.234537+00:00",
-         "completedAt": "2026-11-08T21:32:28.275413+00:00",
+         "startedAt": "2026-12-07T20:37:55.030602+00:00",
+         "completedAt": "2026-12-07T20:37:55.075986+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"npm/axios\", \"version\": \"1.14.1\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "65311cb3-5ff0-49d7-a6a1-e4fc228e1d5b",
+         "toolInvocationId": "fb271dd0-b270-470e-843b-e660218406c0",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:32:28.234537+00:00",
-         "completedAt": "2026-11-08T21:32:28.270179+00:00",
+         "startedAt": "2026-12-07T20:37:55.030602+00:00",
+         "completedAt": "2026-12-07T20:37:55.086338+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"npm/axios\", \"version\": \"0.30.4\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "69d29a8d-ac72-4c39-87bf-b61384e6e216",
-         "name": "search_code",
+         "toolInvocationId": "e83f001e-2bba-454b-a651-32f7638d8bd9",
+         "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 0,
-         "startedAt": "2026-11-08T21:32:38.146755+00:00",
-         "completedAt": "2026-11-08T21:32:38.166601+00:00",
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:37:55.030602+00:00",
+         "completedAt": "2026-12-07T20:37:55.092472+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"plain-crypto-js\\\"\"}",
+         "arguments": "{\"package\": \"npm/axios\", \"limit\": 20}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "2d4abfa1-e246-4db0-b170-d1582462383d",
+         "name": "get_advisory",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:37:56.939251+00:00",
+         "completedAt": "2026-12-07T20:37:57.024484+00:00",
+         "subagent": false,
+         "arguments": "{\"advisory\": \"GHSA-fw8c-xr5c-95f9\"}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "962081b4-7636-4055-918e-72349d52cc8c",
+         "toolInvocationId": "7fc151a2-1024-41e6-a718-9f701cbe7fea",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 0,
-         "startedAt": "2026-11-08T21:32:38.146755+00:00",
-         "completedAt": "2026-11-08T21:32:38.172509+00:00",
+         "resultCount": 16,
+         "startedAt": "2026-12-07T20:38:06.15374+00:00",
+         "completedAt": "2026-12-07T20:38:06.172628+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"/\\\"axios\\\":\\\\s*\\\"[~^]?0\\\\.(2[5-9]|30)/ file:package\\\\.json$\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "dcc31c92-5c45-4822-a534-0f8ec799f4a5",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 19,
-         "startedAt": "2026-11-08T21:32:46.976352+00:00",
-         "completedAt": "2026-11-08T21:32:47.00517+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"/\\\"axios\\\":\\\\s*\\\"[~^>=]*\\\\s*(1\\\\.([0-9]|1[0-4])(\\\\.\\\\d+)?|1|1\\\\.x|\\\\*|latest)\\\"/ file:package\\\\.json$\", \"limit\": 20}",
+         "arguments": "{\"query\": \"\\\"\\\\\\\"axios\\\\\\\"\\\" file:package\\\\.json$\", \"repositories\": [\"ant-design/ant-design\",\"continuedev/continue\",\"krayin/laravel-crm\",\"mem0ai/mem0\",\"vercel/turborepo\",\"getsentry/sentry-javascript\",\"Helicone/helicone\"], \"limit\": 20}",
          "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "a9bbbd7b-d707-47de-b669-78bc3d0be5d2",
-         "name": "search_code",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:32:46.976352+00:00",
-         "completedAt": "2026-11-08T21:32:47.000104+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"/\\\"axios\\\":\\\\s*\\\"[^\\\"]*0\\\\.30/\", \"limit\": 20}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "71ddcc0c-acb2-49fc-b9b0-585b31e87165",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:32:53.764282+00:00",
-         "completedAt": "2026-11-08T21:32:53.781963+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/langchain-ai/langchainjs\", \"path\": \"package.json\", \"start_line\": 60, \"end_line\": 100}",
-         "stepNumber": 5
-        },
-        {
-         "toolInvocationId": "16c00e15-85d3-4828-a68b-6412d71223db",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:03.259826+00:00",
-         "completedAt": "2026-11-08T21:33:03.276622+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"github.com/langchain-ai/langchainjs\", \"path\": \"package.json\", \"start_line\": 1, \"end_line\": 59}",
-         "stepNumber": 6
         }
        ],
        "steps": [],
@@ -6599,8 +9178,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000d",
     "title": "eMudhra's intermediate CA keys were compromised in October 2026. Which of our r…",
-    "createdAt": "2026-11-08T21:33:34.440554+00:00",
-    "lastActivityAt": "2026-11-08T21:33:34.440554+00:00",
+    "createdAt": "2026-12-07T20:38:26.270763+00:00",
+    "lastActivityAt": "2026-12-07T20:38:26.270763+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -6611,7 +9190,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-00000000000f",
      "ordinal": 1,
      "text": "eMudhra's intermediate CA keys were compromised in October 2026. Which of our repositories trust them through a bundled CA store, in any ecosystem?",
-     "createdAt": "2026-11-08T21:33:34.440554+00:00",
+     "createdAt": "2026-12-07T20:38:26.270763+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -6624,76 +9203,16 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-00000000000f",
-       "createdAt": "2026-11-08T21:33:34.440554+00:00",
-       "completedAt": "2026-11-08T21:34:52.516968+00:00",
+       "createdAt": "2026-12-07T20:38:26.270763+00:00",
+       "completedAt": "2026-12-07T20:39:44.186975+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 177,
-       "answer": "**38 repositories trust the compromised eMudhra chain through certifi, 5 through uv's bundled store, and 14 through Rust root bundles.** That's 49 different repositories, because several show up in more than one group. The ecosystems with matching advisories are Python and Rust. I also found two related groups: 7 more Rust repositories whose certificate checker doesn't block the intermediates, and 3 repositories that use an affected Electron.\n\nEvery finding below is open, except one Helicone finding that is uncertain.\n\n## 1. Python: certifi before 2026.10.18 — 38 repositories\n\nThe [certifi advisory](cite:c125) says that versions before 2026.10.18 bundle the `emSign ECC Root CA - G3` root. The eight compromised intermediates chain to that root. It affects 38 repositories with 143 findings:\n\n| Repository | Example finding |\n|---|---|\n| awslabs/mcp (34 MCP servers and samples) | [src/amazon-keyspaces-mcp-server/uv.lock](cite:c150), [src/aws-api-mcp-server/uv.lock](cite:c154) |\n| run-llama/llama_index (core and many integrations) | [llama-index-core/uv.lock](cite:c186), [docs/api_reference/poetry.lock](cite:c185) |\n| traceloop/openllmetry (31 packages) | [packages/traceloop-sdk/uv.lock](cite:c258) |\n| agno-agi/agno | [libs/agno/requirements.txt](cite:c214), [libs/agno_infra/requirements.txt](cite:c215) |\n| Aider-AI/aider | [requirements.txt](cite:c221) |\n| GoogleCloudPlatform/microservices-demo | [src/emailservice](cite:c139), [src/recommendationservice](cite:c141), [src/loadgenerator](cite:c140), [src/shoppingassistantservice](cite:c142) |\n| Helicone/helicone | [tests/requirements.txt](cite:c261), [valhalla/prompt_security](cite:c262), [sdk/python/async, uncertain](cite:c260) |\n| microsoft/semantic-kernel | [python/uv.lock](cite:c133), [mcp_with_oauth](cite:c132) |\n| microsoft/semantic-kernel-starters | [sk-python-hello-world](cite:c145), [sk-python-flask-chatgpt-plugin](cite:c144) |\n| microsoft/autogen | [python/uv.lock](cite:c208) |\n| microsoft/graphrag | [uv.lock](cite:c219), [unified-search-app](cite:c218) |\n| microsoft/magentic-ui | [uv.lock](cite:c225) |\n| quickwit-oss/quickwit | [rest-api-tests/Pipfile.lock](cite:c268), [.github/workflows/requirements.txt](cite:c269) |\n| github-linguist/linguist (sample files only) | [Pipfile.lock](cite:c135), [poetry.lock](cite:c136), [requirements.lock.txt](cite:c137) |\n| urllib3/urllib3 | [uv.lock](cite:c127) |\n| pallets/flask | [uv.lock](cite:c130) |\n| openai/openai-python | [uv.lock](cite:c181) |\n| googleapis/python-genai | [requirements.txt](cite:c182) |\n| ollama/ollama-python | [uv.lock](cite:c183) |\n| aws/bedrock-agentcore-sdk-python | [uv.lock](cite:c184) |\n| unclecode/crawl4ai | [uv.lock](cite:c128) |\n| abi/screenshot-to-code | [backend/poetry.lock](cite:c129) |\n| CoplayDev/unity-mcp | [Server/uv.lock](cite:c134) |\n| libuv/libuv | [docs/requirements.txt](cite:c138) |\n| getredash/redash | [uv.lock](cite:c143) |\n| qdrant/mcp-server-qdrant | [uv.lock](cite:c146) |\n| qdrant/qdrant | [tests/uv.lock](cite:c263) |\n| stripe/ai | [benchmark server uv.lock](cite:c180) |\n| camel-ai/camel | [uv.lock](cite:c216) |\n| vercel/ai | [examples/next-fastapi](cite:c217) |\n| genkit-ai/genkit | [py/uv.lock](cite:c220) |\n| 567-labs/instructor | [uv.lock](cite:c226) |\n| dottxt-ai/outlines | [uv.lock](cite:c227) |\n| confident-ai/deepeval | [poetry.lock](cite:c259) |\n| ggml-org/llama.cpp | [scripts/snapdragon/qdc](cite:c264) |\n| huggingface/diffusers | [examples/server](cite:c265) |\n| safetensors/safetensors | [bindings/python/uv.lock](cite:c266) |\n| karpathy/nanochat | [uv.lock](cite:c267) |\n\nThe advisory lists 2026.10.18 as the first fixed version, but recommends 2026.10.19 or later. Repositories already on 2026.10.18, 2026.10.19 or 2026.10.23, such as PrefectHQ/fastmcp, docling and astral-sh/uv, have no findings.\n\n## 2. Python: uv before 0.13.4 — 5 repositories\n\nThe [uv advisory](cite:c124) says that uv checks TLS against its own copy of the `webpki-root-certs` bundle:\n- pallets/flask: [uv.lock, uv 0.12.0](cite:c270)\n- camel-ai/camel: [uv.lock, 0.7.22](cite:c271)\n- Aider-AI/aider: [requirements-dev.txt, 0.10.11](cite:c272)\n- traceloop/openllmetry: [crewai](cite:c273) and [sample-app](cite:c274), 0.11.2\n- confident-ai/deepeval: [poetry.lock, 0.10.2](cite:c275)\n\n## 3. Rust: bundled root stores — 14 repositories\n\nThese are findings of [CVE-2026-111943 / RUSTSEC-2026-0381/0383](cite:c126) against `webpki-roots` or `webpki-root-certs` before 1.0.10:\n\n- rtk-ai/rtk: [Cargo.lock 1.0.6](cite:c277), [proxy/Cargo.lock 1.0.9](cite:c279)\n- storytold/photocraft: [webpki-root-certs 1.0.9](cite:c281)\n- openinterpreter/openinterpreter: [codex-rs, roots 1.0.9](cite:c284), [root-certs 1.0.9](cite:c283)\n- FuelLabs/sway: [Cargo.lock 0.25.4](cite:c288), [root-certs 1.0.7](cite:c287), [sdk-harness](cite:c292)\n- hoppscotch/hoppscotch: [desktop 0.26.7](cite:c298), [agent 1.0.3](cite:c295)\n- elastic/mcp-server-elasticsearch: [1.0.2](cite:c301)\n- cline/cline: [desktop-app example 1.0.9](cite:c303)\n- QwenLM/qwen-code: [desktop 1.0.9](cite:c307), [cua-driver 1.0.7](cite:c305)\n- chroma-core/chroma: [roots 1.0.6](cite:c311), [root-certs 1.0.6](cite:c310)\n- milvus-io/milvus: [tantivy-binding 1.0.2](cite:c313)\n- lance-format/lance: [test_data datagen 1.0.7](cite:c315)\n- sgl-project/sglang: [rust/Cargo.lock 1.0.9](cite:c318)\n- mudler/LocalAI: [kokoros 1.0.6](cite:c320)\n- biomejs/biome: [root-certs 1.0.9](cite:c330)\n\nThe advisory notes that `webpki-roots` 0.26.11 has no roots of its own. It passes on the roots of the 1.x version that resolves next to it. That's why chroma and rtk, which have 0.26.11 next to 1.0.6, are affected. BoundaryML/baml, quickwit, lancedb and sglang's sgl-router have 0.26.11 next to 1.0.10, so they aren't affected through their root store.\n\n## Related: Rust checker without the block — 7 more repositories\n\nThese repositories have only a `rustls-webpki` finding (before 0.103.16). That library checks certificates rather than shipping roots; the fixed versions reject the compromised intermediates:\n- OpenCut-app/OpenCut ([finding](cite:c293))\n- ktorio/ktor ([finding](cite:c299))\n- vllm-project/vllm ([finding](cite:c316))\n- github/codeql (test fixtures, e.g. [CWE-295](cite:c324))\n- quickwit-oss/quickwit ([0.101.7](cite:c328))\n- meta/infer ([finding](cite:c329))\n- parcel-bundler/parcel ([finding](cite:c331))\n\nThe findings don't show whether these use a bundled store or the operating system's store.\n\n## Related: Electron — 3 repositories\n\nThe [Electron advisory](cite:c21) adds the same block to Chromium and to Node's `tls`, `https` and `fetch`. Affected:\n- Eugeny/tabby: [43.7.0](cite:c22)\n- OpenHands/OpenHands: [43.3.0](cite:c23)\n- QwenLM/qwen-code: [39.8.5](cite:c24) and [39.8.10](cite:c25)\n\n## Not covered or unresolved\n- **hex/certifi (Erlang/Elixir):** expert-lsp/expert has 2.15.0, only in a [test fixture mix.lock](cite:c26). There is no advisory for hex/certifi, so whether this version contains the emSign roots is unresolved.\n- **pip's own bundled certificates:** I found no pip advisory about eMudhra in the pip advisories I listed (10 of 14). The fastmcp [SECURITY.md](cite:c4:19) and scikit-learn's [install.sh](cite:c15:67-68) do treat pip before 26.2.2 as affected, so pip versions are not counted here.\n- **Operating system and container CA stores** (for example `ca-certificates` in Dockerfiles, as in huginn's [Dockerfile](cite:c20:14-16)) don't show up as package findings and aren't counted. The same goes for Go, which uses the system roots: the Go part of CVE-2026-111943 is a block in `crypto/x509`, not a bundled store.\n- Several matches are in samples, test fixtures or example lockfiles, for example linguist samples, codeql tests and lance `test_data`. These aren't necessarily shipped software. I counted them because the findings exist.",
+       "lastEventSequence": 168,
+       "answer": "I found **about 80 repositories** that trust the compromised eMudhra intermediates through a CA store they bundle or pin. The evidence comes from three advisories, which cover Python (certifi and uv) and Rust (webpki-roots / webpki-root-certs), plus two PEM bundle files committed to repositories. Every advisory finding below is still open. Many are in lockfiles under `samples/`, `examples/` or `testdata/`, so they aren't all shipped runtime code.\n\nOne point applies throughout. The advisories name the root **`emSign ECC Root CA - G3`** as the bundled root that the compromised intermediates chain to. Envoy's changelog also names **`AAA Certificate Services`**, because it cross-signed the eMudhra intermediates, in [tls__mobile-distrust-emudhra-compromised-roots.rst](cite:c4:1-5). Sentry-java's [DistrustedCertificates.java](cite:c6:26-51) says the same.\n\n## 1. Python: `certifi` before 2026.10.18\n[CVE-2026-144304](cite:c125) says certifi before 2026.10.18 bundles `emSign ECC Root CA - G3`. It affects `requests`, `urllib3` and `pip`. The advisory lists 2026.10.18 as the fix and recommends 2026.10.19.\n\n| Repository | Version(s) / file |\n|---|---|\n| urllib3/urllib3 | [2026.4.22 uv.lock](cite:c139) |\n| unclecode/crawl4ai | [2025.7.9 uv.lock](cite:c140) |\n| abi/screenshot-to-code | [2024.12.14 backend/poetry.lock](cite:c141) |\n| pallets/flask | [2026.7.22 uv.lock](cite:c142) |\n| microsoft/semantic-kernel | [python/uv.lock](cite:c145), [mcp_with_oauth samples](cite:c143) |\n| CoplayDev/unity-mcp | [Server/uv.lock](cite:c146) |\n| github-linguist/linguist | sample lockfiles: [Pipfile.lock](cite:c147), [poetry.lock](cite:c148), [requirements.lock.txt](cite:c149) |\n| libuv/libuv | [docs/requirements.txt](cite:c150) |\n| GoogleCloudPlatform/microservices-demo | [emailservice](cite:c151), [loadgenerator](cite:c152), [recommendationservice](cite:c153), [shoppingassistantservice](cite:c154) |\n| getredash/redash | [uv.lock](cite:c155) |\n| microsoft/semantic-kernel-starters | [flask plugin](cite:c156), [hello-world](cite:c157) |\n| qdrant/mcp-server-qdrant | [uv.lock](cite:c158) |\n| awslabs/mcp | many server lockfiles, e.g. [aws-api-mcp-server](cite:c166), [aws-documentation-mcp-server](cite:c169), [db2-mcp-server](cite:c181) |\n| stripe/ai | [benchmark server uv.lock](cite:c192) |\n| openai/openai-python | [uv.lock](cite:c193) |\n| googleapis/python-genai | [requirements.txt](cite:c194) |\n| ollama/ollama-python | [uv.lock](cite:c195) |\n| aws/bedrock-agentcore-sdk-python | [uv.lock](cite:c196) |\n| run-llama/llama_index | [root uv.lock](cite:c218), [llama-index-core](cite:c198) and many integrations |\n| microsoft/autogen | [python/uv.lock](cite:c221), [gitty sample](cite:c220) |\n| agno-agi/agno | [libs/agno/requirements.txt](cite:c227), [agno_infra](cite:c228), cookbooks |\n| camel-ai/camel | [uv.lock](cite:c229) |\n| vercel/ai | [examples/next-fastapi](cite:c230) |\n| microsoft/graphrag | [uv.lock](cite:c232), [unified-search-app](cite:c231) |\n| genkit-ai/genkit | [py/uv.lock](cite:c233) |\n| Aider-AI/aider | [requirements.txt](cite:c234) and the [requirements/](cite:c236) files |\n| microsoft/magentic-ui | [uv.lock](cite:c238) |\n| 567-labs/instructor | [uv.lock](cite:c239) |\n| dottxt-ai/outlines | [uv.lock](cite:c240) |\n| traceloop/openllmetry | [traceloop-sdk](cite:c271) and about 30 instrumentation packages |\n| confident-ai/deepeval | [poetry.lock](cite:c272) |\n| Helicone/helicone | [tests](cite:c274), [valhalla](cite:c275); the [async SDK finding](cite:c273) is *uncertain* |\n| qdrant/qdrant | [tests/uv.lock](cite:c276) |\n| ggml-org/llama.cpp | [snapdragon/qdc requirements](cite:c277) |\n| huggingface/diffusers | [examples/server](cite:c278) |\n| safetensors/safetensors | [bindings/python/uv.lock](cite:c279) |\n| karpathy/nanochat | [uv.lock](cite:c280) |\n| quickwit-oss/quickwit | [rest-api-tests Pipfile.lock](cite:c281), [workflow requirements](cite:c282) |\n| external-secrets/external-secrets | [hack/api-docs](cite:c283) |\n| istio/istio | [bookinfo productpage](cite:c284), [helloworld](cite:c285) |\n| aquasecurity/trivy | testdata, e.g. [poetry happy](cite:c287), and [docs/build](cite:c291) |\n| bridgecrewio/checkov | [Pipfile.lock](cite:c292) |\n| anchore/syft | cataloger testdata, e.g. [pypi-remote uv.lock](cite:c299) |\n| google/osv-scanner | [python-fixture testdata](cite:c304) |\n| temporalio/sdk-python | [uv.lock](cite:c305) |\n| hatchet-dev/hatchet | [sdks/python uv.lock](cite:c306), [poetry.lock](cite:c307) |\n| neondatabase/neon | [poetry.lock](cite:c308) |\n| fluent/fluent-bit | [tests/integration](cite:c309) |\n\n## 2. Python: `uv` before 0.13.4\n[GHSA-hq85-5cpj-mr62](cite:c124) says uv checks TLS against its own copy of the `webpki-root-certs` bundle, and versions before 0.13.4 include the emSign G3 root. Affected:\n- pallets/flask ([finding](cite:c132))\n- camel-ai/camel ([finding](cite:c133))\n- Aider-AI/aider ([finding](cite:c134))\n- traceloop/openllmetry ([finding](cite:c135), [finding](cite:c136))\n- confident-ai/deepeval ([finding](cite:c137))\n- open-telemetry/opentelemetry-python ([finding](cite:c138))\n\n## 3. Rust: `webpki-roots` / `webpki-root-certs` before 1.0.10\n[CVE-2026-111943](cite:c30) (RUSTSEC-2026-0381/0383) says these crates include `emSign ECC Root CA - G3` until 1.0.10. The 0.26.11 wrapper version is only safe if the 1.x version it pulls in is 1.0.10 or newer.\n\n- **webpki-roots:**\n  - influxdata/influxdb ([1.0.7](cite:c112))\n  - TanStack/ai ([1.0.9](cite:c121))\n  - tursodatabase/libsql ([0.26.3](cite:c108), [0.25.4](cite:c107))\n  - seaweedfs/seaweedfs ([seaweed-worker](cite:c118), [seaweed-volume](cite:c115))\n  - neondatabase/neon ([0.26.1](cite:c102))\n  - SeaQL/sea-orm (4 examples, e.g. [react_admin](cite:c98))\n  - sgl-project/sglang ([finding](cite:c73))\n  - lance-format/lance ([test datagen](cite:c70))\n  - milvus-io/milvus ([tantivy-binding](cite:c68))\n  - chroma-core/chroma ([finding](cite:c66))\n  - QwenLM/qwen-code ([cua-driver](cite:c60))\n  - elastic/mcp-server-elasticsearch ([finding](cite:c56))\n  - hoppscotch/hoppscotch ([desktop](cite:c53), [agent](cite:c50))\n  - FuelLabs/sway ([finding](cite:c43), [finding](cite:c47))\n  - openinterpreter/openinterpreter ([codex-rs](cite:c39))\n  - rtk-ai/rtk ([finding](cite:c32), [proxy](cite:c34))\n- **webpki-root-certs:**\n  - influxdata/influxdb ([finding](cite:c111))\n  - vercel/next.js ([1.0.5, direct](cite:c123))\n  - tursodatabase/turso ([finding](cite:c104))\n  - seaweedfs/seaweedfs ([finding](cite:c117))\n  - temporalio/sdk-typescript ([finding](cite:c90))\n  - temporalio/sdk-dotnet ([finding](cite:c88))\n  - biomejs/biome ([finding](cite:c85))\n  - mudler/LocalAI ([finding](cite:c75))\n  - chroma-core/chroma ([finding](cite:c65))\n  - QwenLM/qwen-code ([desktop](cite:c62))\n  - cline/cline ([finding](cite:c58))\n  - FuelLabs/sway ([finding](cite:c42), [finding](cite:c46))\n  - openinterpreter/openinterpreter ([finding](cite:c38))\n  - storytold/photocraft ([finding](cite:c36))\n\nThe same advisory also flags `rustls-webpki` and Go's `crypto/x509`. I left those out on purpose: they check certificates rather than bundle roots, and their fix adds a denylist.\n\n## 4. PEM bundles committed to repositories\n- **meta/flow** contains `emSign ECC Root CA - G3` in [.circleci/cacert.pem](cite:c323:2680-2682). I found no code in the repository that references this file.\n- **apollographql/apollo-server** contains it in [.cacert.pem](cite:c325:2532-2534). I didn't find what uses that file either.\n- **grpc/grpc-rust** contains `AAA Certificate Services` (the cross-signing root) in [examples/data/gcp/roots.pem](cite:c336:1-4). This is example data.\n- **siderolabs/talos** bundles [ca-certificates](cite:c334:1552). It contains the emSign G1 root but no match for either affected root.\n\n## Related, but not counted above\n- **Electron** ([CVE-2026-115570](cite:c21)): versions before 42.11.16 / 43.8.1 / 44.9.1 / 45.0.0-beta.6 lack the block for these intermediates. Affected repositories:\n  - react/react ([finding](cite:c22))\n  - Eugeny/tabby ([finding](cite:c23))\n  - OpenHands/OpenHands ([finding](cite:c24))\n  - QwenLM/qwen-code ([finding](cite:c25), [finding](cite:c26))\n  - PostHog/posthog-js ([finding](cite:c27), [finding](cite:c28), [finding](cite:c29))\n- **Go `golang.org/x/crypto/x509roots/fallback`** is a bundled root store. No advisory covers it, and I can't see what each version contains, so its exposure is **unknown**. Repositories using it:\n  - caddyserver/caddy ([go.mod](cite:c326), a 2026-10-30 version)\n  - envoyproxy/gateway ([test/go.mod](cite:c327))\n  - grafana/alloy ([go.mod](cite:c329))\n  - tailscale/tailscale ([go.mod](cite:c330))\n- **Container base images and OS `ca-certificates`** aren't covered by the dependency data. For example, Envoy Gateway's notes say `distroless-v1.38.8` / `v1.39.5` still trust the roots ([v1.8.6](cite:c10:8-11), [v1.9.3](cite:c16:8-11)).\n\n## What this covers\n- I searched code for `eMudhra`, `emSign ECC Root CA - G3` and `AAA Certificate Services`.\n- I checked the advisories on certifi, uv, webpki-roots/webpki-root-certs and Electron. I also looked for `x509roots/fallback` and npm `ssl-root-cas`; no repository uses `ssl-root-cas`.\n- The security data scanned 833 repositories: 16 weren't checked, 46 contain only actions and 5 have no dependency files.\n- Dependency analysis couldn't parse some npm and Go files, so some uses may be missing.\n- Other ecosystems (JVM `cacerts`, Ruby, NuGet) showed no bundled-store findings in my searches. That doesn't prove nothing there is affected.",
        "evidence": [
         {
          "key": "c1",
-         "kind": "source",
-         "repositoryId": "21",
-         "repositoryName": "github.com/lysine-dev/okhttp",
-         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
-         "path": "CHANGELOG.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c2",
-         "kind": "source",
-         "repositoryId": "21",
-         "repositoryName": "github.com/lysine-dev/okhttp",
-         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
-         "path": "docs/changelogs/changelog_4x.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c3",
-         "kind": "source",
-         "repositoryId": "21",
-         "repositoryName": "github.com/lysine-dev/okhttp",
-         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
-         "path": "okhttp/src/commonTest/kotlin/okhttp3/CompromisedIntermediateTest.kt",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c4",
-         "kind": "source",
-         "repositoryId": "261",
-         "repositoryName": "github.com/PrefectHQ/fastmcp",
-         "revision": "f5607e812a85c1409443bd2d0a6870d357832dca",
-         "path": "SECURITY.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c5",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "CHANGELOG.md",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c6",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "scripts/benchmark/pyproject.toml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c7",
          "kind": "source",
          "repositoryId": "157",
          "repositoryName": "github.com/Homebrew/brew",
@@ -6703,138 +9222,198 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
+         "key": "c2",
+         "kind": "source",
+         "repositoryId": "614",
+         "repositoryName": "github.com/istio/istio",
+         "revision": "a49b0c5c91d2bbf077fa224f760a7ce0ec5b65ec",
+         "path": "releasenotes/notes/distroless-emudhra-distrust.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c3",
+         "kind": "source",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "changelogs/current/minor_behavior_changes/dns_resolver__hickory-distrust-emudhra-compromised-roots.rst",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c4",
+         "kind": "source",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "changelogs/current/minor_behavior_changes/tls__mobile-distrust-emudhra-compromised-roots.rst",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c5",
+         "kind": "source",
+         "repositoryId": "157",
+         "repositoryName": "github.com/Homebrew/brew",
+         "revision": "96d2a24a745d3f7dcf41ccdbb6f67243b54c27a4",
+         "path": "Library/Homebrew/test/diagnostic/emudhra_certificates_spec.rb",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c6",
+         "kind": "source",
+         "repositoryId": "811",
+         "repositoryName": "github.com/getsentry/sentry-java",
+         "revision": "346fffa2642d548283428e42e5223475547d7dad",
+         "path": "sentry/src/main/java/io/sentry/transport/DistrustedCertificates.java",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
+         "kind": "source",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "mobile/library/common/config/certificates.inc",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
          "key": "c8",
          "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": ".github/actions/setup-all/action.yml",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "CHANGELOG.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c9",
          "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "CHANGELOG.md",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "docs/changelogs/changelog_4x.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c10",
          "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "fern/pages/changelog.mdx",
+         "repositoryId": "617",
+         "repositoryName": "github.com/envoyproxy/gateway",
+         "revision": "fa68f41a8644ad9dfed4fad5d5481b2c298747d6",
+         "path": "site/content/en/news/releases/notes/v1.8.6.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c11",
          "kind": "source",
-         "repositoryId": "402",
-         "repositoryName": "github.com/sourcegraph/scip-ruby",
-         "revision": "fe92d977da9cec04c964de881b07001f96162f0c",
-         "path": "CHANGELOG.md",
+         "repositoryId": "21",
+         "repositoryName": "github.com/lysine-dev/okhttp",
+         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
+         "path": "okhttp/src/commonTest/kotlin/okhttp3/CompromisedIntermediateTest.kt",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c12",
          "kind": "source",
-         "repositoryId": "404",
-         "repositoryName": "github.com/scip-code/scip-go",
-         "revision": "96ea8ff3c3a5add1c6c22239af31826533b876a0",
-         "path": "flake.nix",
+         "repositoryId": "43",
+         "repositoryName": "github.com/astral-sh/uv",
+         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
+         "path": "CHANGELOG.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c13",
          "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "scripts/publish/test_publish.py",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "changelogs/1.38.8.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c14",
          "kind": "source",
-         "repositoryId": "94",
-         "repositoryName": "github.com/scikit-learn/scikit-learn",
-         "revision": "d5a61d1149cb94a936d4b32212330f4ba8f24ce0",
-         "path": ".github/workflows/unit-tests.yml",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "changelogs/1.39.5.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c15",
          "kind": "source",
-         "repositoryId": "94",
-         "repositoryName": "github.com/scikit-learn/scikit-learn",
-         "revision": "d5a61d1149cb94a936d4b32212330f4ba8f24ce0",
-         "path": "build_tools/github/install.sh",
+         "repositoryId": "616",
+         "repositoryName": "github.com/envoyproxy/envoy",
+         "revision": "89ddabafc5c7f592a7c1fd9b927398357913f48e",
+         "path": "changelogs/1.40.1.yaml",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c16",
          "kind": "source",
-         "repositoryId": "94",
-         "repositoryName": "github.com/scikit-learn/scikit-learn",
-         "revision": "d5a61d1149cb94a936d4b32212330f4ba8f24ce0",
-         "path": "build_tools/shared.sh",
+         "repositoryId": "617",
+         "repositoryName": "github.com/envoyproxy/gateway",
+         "revision": "fa68f41a8644ad9dfed4fad5d5481b2c298747d6",
+         "path": "site/content/en/news/releases/notes/v1.9.3.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c17",
          "kind": "source",
-         "repositoryId": "107",
-         "repositoryName": "github.com/prometheus/prometheus",
-         "revision": "20e94e8b54b2cf608ed46bf76858bbebce9afdee",
-         "path": "CHANGELOG.md",
+         "repositoryId": "652",
+         "repositoryName": "github.com/dapr/dapr",
+         "revision": "958a210220b67c96b95ac720065b0ba14e81edf5",
+         "path": "docs/release_notes/v1.16.21.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c18",
          "kind": "source",
-         "repositoryId": "139",
-         "repositoryName": "github.com/thunderbird/thunderbird-android",
-         "revision": "83fb5d8d6deac32e74b6bd2098fec8688a353fe3",
-         "path": "core/common/src/commonMain/kotlin/net/thunderbird/core/common/net/tls/CertificateBlocklist.kt",
+         "repositoryId": "652",
+         "repositoryName": "github.com/dapr/dapr",
+         "revision": "958a210220b67c96b95ac720065b0ba14e81edf5",
+         "path": "docs/release_notes/v1.17.17.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c19",
          "kind": "source",
-         "repositoryId": "156",
-         "repositoryName": "github.com/huginn/huginn",
-         "revision": "3ce1fad9175cacd72d0613c3390b50bff76a4a25",
-         "path": "CHANGES.md",
+         "repositoryId": "652",
+         "repositoryName": "github.com/dapr/dapr",
+         "revision": "958a210220b67c96b95ac720065b0ba14e81edf5",
+         "path": "docs/release_notes/v1.18.8.md",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c20",
          "kind": "source",
-         "repositoryId": "156",
-         "repositoryName": "github.com/huginn/huginn",
-         "revision": "3ce1fad9175cacd72d0613c3390b50bff76a4a25",
-         "path": "docker/multi-process/Dockerfile",
+         "repositoryId": "813",
+         "repositoryName": "github.com/vectordotdev/vector",
+         "revision": "329446a3c0867ea8c6954062ea85fcd2195f2911",
+         "path": "website/cue/reference/releases/0.61.0.cue",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c21",
-         "kind": "advisory",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -6844,7 +9423,17 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c22",
-         "kind": "finding",
+         "kind": "advisory",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131111"
+        },
+        {
+         "key": "c23",
+         "kind": "advisory",
          "repositoryId": "67",
          "repositoryName": "github.com/Eugeny/tabby",
          "revision": null,
@@ -6853,8 +9442,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "81523"
         },
         {
-         "key": "c23",
-         "kind": "finding",
+         "key": "c24",
+         "kind": "advisory",
          "repositoryId": "335",
          "repositoryName": "github.com/OpenHands/OpenHands",
          "revision": null,
@@ -6863,8 +9452,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "109338"
         },
         {
-         "key": "c24",
-         "kind": "finding",
+         "key": "c25",
+         "kind": "advisory",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -6873,8 +9462,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "112475"
         },
         {
-         "key": "c25",
-         "kind": "finding",
+         "key": "c26",
+         "kind": "advisory",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -6883,988 +9472,978 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "112550"
         },
         {
-         "key": "c26",
-         "kind": "source",
-         "repositoryId": "452",
-         "repositoryName": "github.com/expert-lsp/expert",
-         "revision": "83b4a0dfbaf01a4fe850edd1a361aa13b22e50a8",
-         "path": "apps/forge/test/fixtures/project_config/mix.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
          "key": "c27",
-         "kind": "source",
-         "repositoryId": "345",
-         "repositoryName": "github.com/567-labs/instructor",
-         "revision": "87d36cc74978d7cc210573f9988f2e08a9fe4e2e",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "812",
+         "repositoryName": "github.com/PostHog/posthog-js",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "161125"
         },
         {
          "key": "c28",
-         "kind": "source",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
-         "path": "requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "812",
+         "repositoryName": "github.com/PostHog/posthog-js",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "161487"
         },
         {
          "key": "c29",
-         "kind": "source",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
-         "path": "requirements/requirements-browser.txt",
+         "kind": "advisory",
+         "repositoryId": "812",
+         "repositoryName": "github.com/PostHog/posthog-js",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "161501"
         },
         {
          "key": "c30",
-         "kind": "source",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
-         "path": "requirements/requirements-dev.txt",
-         "advisoryId": null,
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
+         "revision": null,
+         "path": null,
+         "advisoryId": "CVE-2026-111943",
          "findingId": null
         },
         {
          "key": "c31",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "integ-tests/python/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "44",
+         "repositoryName": "github.com/rtk-ai/rtk",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79636"
         },
         {
          "key": "c32",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "integ-tests/python/poetry.lock",
+         "kind": "advisory",
+         "repositoryId": "44",
+         "repositoryName": "github.com/rtk-ai/rtk",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79637"
         },
         {
          "key": "c33",
-         "kind": "source",
-         "repositoryId": "257",
-         "repositoryName": "github.com/ClickHouse/mcp-clickhouse",
-         "revision": "059d50aef9e94bdbaea68c6ffcb2a9638bba8527",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "44",
+         "repositoryName": "github.com/rtk-ai/rtk",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79642"
         },
         {
          "key": "c34",
-         "kind": "source",
-         "repositoryId": "152",
-         "repositoryName": "github.com/CoplayDev/unity-mcp",
-         "revision": "e2fd09c71644d1d9fa1ae134526ce913cbf97536",
-         "path": "Server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "44",
+         "repositoryName": "github.com/rtk-ai/rtk",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79644"
         },
         {
          "key": "c35",
-         "kind": "source",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": "c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712",
-         "path": "src/emailservice/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "45",
+         "repositoryName": "github.com/storytold/photocraft",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79648"
         },
         {
          "key": "c36",
-         "kind": "source",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": "c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712",
-         "path": "src/recommendationservice/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "45",
+         "repositoryName": "github.com/storytold/photocraft",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79651"
         },
         {
          "key": "c37",
-         "kind": "source",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": "c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712",
-         "path": "src/loadgenerator/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "47",
+         "repositoryName": "github.com/openinterpreter/openinterpreter",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79696"
         },
         {
          "key": "c38",
-         "kind": "source",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": "c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712",
-         "path": "src/shoppingassistantservice/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "47",
+         "repositoryName": "github.com/openinterpreter/openinterpreter",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79700"
         },
         {
          "key": "c39",
-         "kind": "source",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
-         "path": "tests/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "47",
+         "repositoryName": "github.com/openinterpreter/openinterpreter",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79701"
         },
         {
          "key": "c40",
-         "kind": "source",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
-         "path": "sdk/python/async/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79900"
         },
         {
          "key": "c41",
-         "kind": "source",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": "7720d286110391c3e3776bb46a18fb2a13f7567c",
-         "path": "valhalla/prompt_security/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79904"
         },
         {
          "key": "c42",
-         "kind": "source",
-         "repositoryId": "157",
-         "repositoryName": "github.com/Homebrew/brew",
-         "revision": "96d2a24a745d3f7dcf41ccdbb6f67243b54c27a4",
-         "path": "Library/Homebrew/formula-analytics/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79913"
         },
         {
          "key": "c43",
-         "kind": "source",
-         "repositoryId": "8",
-         "repositoryName": "github.com/Kludex/starlette",
-         "revision": "0f08970e5cce0aec4fc1cea7447c262d741795eb",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79914"
         },
         {
          "key": "c44",
-         "kind": "source",
-         "repositoryId": "261",
-         "repositoryName": "github.com/PrefectHQ/fastmcp",
-         "revision": "f5607e812a85c1409443bd2d0a6870d357832dca",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79955"
         },
         {
          "key": "c45",
-         "kind": "source",
-         "repositoryId": "261",
-         "repositoryName": "github.com/PrefectHQ/fastmcp",
-         "revision": "f5607e812a85c1409443bd2d0a6870d357832dca",
-         "path": ".github/agentic/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79959"
         },
         {
          "key": "c46",
-         "kind": "source",
-         "repositoryId": "261",
-         "repositoryName": "github.com/PrefectHQ/fastmcp",
-         "revision": "f5607e812a85c1409443bd2d0a6870d357832dca",
-         "path": "examples/smart_home/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79985"
         },
         {
          "key": "c47",
-         "kind": "source",
-         "repositoryId": "261",
-         "repositoryName": "github.com/PrefectHQ/fastmcp",
-         "revision": "f5607e812a85c1409443bd2d0a6870d357832dca",
-         "path": "examples/testing_demo/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "50",
+         "repositoryName": "github.com/FuelLabs/sway",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "79986"
         },
         {
          "key": "c48",
-         "kind": "source",
-         "repositoryId": "369",
-         "repositoryName": "github.com/Unstructured-IO/unstructured",
-         "revision": "d505b6010964de066a33fcce716a644e5887e7d3",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "60",
+         "repositoryName": "github.com/OpenCut-app/OpenCut",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "80361"
         },
         {
          "key": "c49",
-         "kind": "source",
-         "repositoryId": "329",
-         "repositoryName": "github.com/a2aproject/a2a-python",
-         "revision": "f666ba3eb32a7f99f11093d753caf3fc7ecf846b",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "65",
+         "repositoryName": "github.com/hoppscotch/hoppscotch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "81120"
         },
         {
          "key": "c50",
-         "kind": "source",
-         "repositoryId": "90",
-         "repositoryName": "github.com/abi/screenshot-to-code",
-         "revision": "a8139779f7c5ae231b7f2a86fa7f83ddc5f7badc",
-         "path": "backend/poetry.lock",
+         "kind": "advisory",
+         "repositoryId": "65",
+         "repositoryName": "github.com/hoppscotch/hoppscotch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "81137"
         },
         {
          "key": "c51",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "cookbook/91_tools/mcp/mcp_toolbox_demo/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "65",
+         "repositoryName": "github.com/hoppscotch/hoppscotch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "81210"
         },
         {
          "key": "c52",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "libs/agno_infra/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "65",
+         "repositoryName": "github.com/hoppscotch/hoppscotch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "81300"
         },
         {
          "key": "c53",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "cookbook/08_learning/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "65",
+         "repositoryName": "github.com/hoppscotch/hoppscotch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "81318"
         },
         {
          "key": "c54",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "cookbook/01_demo/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "138",
+         "repositoryName": "github.com/ktorio/ktor",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "86506"
         },
         {
          "key": "c55",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "cookbook/data_labeling/image_search/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "267",
+         "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "96449"
         },
         {
          "key": "c56",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "libs/agno/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "267",
+         "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "96457"
         },
         {
          "key": "c57",
-         "kind": "source",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": "7d6cca0685c3dfc9252a1feb994e2ac452636296",
-         "path": "cookbook/00_quickstart/requirements.txt",
+         "kind": "advisory",
+         "repositoryId": "338",
+         "repositoryName": "github.com/cline/cline",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "110027"
         },
         {
          "key": "c58",
-         "kind": "source",
-         "repositoryId": "285",
-         "repositoryName": "github.com/anthropics/anthropic-sdk-python",
-         "revision": "5752c132041af71055584632caab5ca2325cae5e",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "338",
+         "repositoryName": "github.com/cline/cline",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "110030"
         },
         {
          "key": "c59",
-         "kind": "source",
-         "repositoryId": "290",
-         "repositoryName": "github.com/anthropics/claude-agent-sdk-python",
-         "revision": "3be907edb9c86269d30d1427a77937dd788d6419",
-         "path": "scripts/requirements-build.txt",
+         "kind": "advisory",
+         "repositoryId": "342",
+         "repositoryName": "github.com/QwenLM/qwen-code",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "112397"
         },
         {
          "key": "c60",
-         "kind": "source",
-         "repositoryId": "54",
-         "repositoryName": "github.com/astral-sh/ruff",
-         "revision": "42db175e6637652a29aac228450bafa4de3accdb",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "342",
+         "repositoryName": "github.com/QwenLM/qwen-code",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "112401"
         },
         {
          "key": "c61",
-         "kind": "source",
-         "repositoryId": "443",
-         "repositoryName": "github.com/astral-sh/ty",
-         "revision": "58e168c67d3bd56ab3247e413947763640cf6dc9",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "342",
+         "repositoryName": "github.com/QwenLM/qwen-code",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "112513"
         },
         {
          "key": "c62",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "scripts/benchmark/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "342",
+         "repositoryName": "github.com/QwenLM/qwen-code",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "112520"
         },
         {
          "key": "c63",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "361",
+         "repositoryName": "github.com/chroma-core/chroma",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "120340"
         },
         {
          "key": "c64",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "test/ecosystem/cibuildwheel/pyproject.toml",
+         "kind": "advisory",
+         "repositoryId": "361",
+         "repositoryName": "github.com/chroma-core/chroma",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "120344"
         },
         {
          "key": "c65",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "test/ecosystem/httpx/pyproject.toml",
+         "kind": "advisory",
+         "repositoryId": "361",
+         "repositoryName": "github.com/chroma-core/chroma",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "120355"
         },
         {
          "key": "c66",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "test/ecosystem/warehouse/pyproject.toml",
+         "kind": "advisory",
+         "repositoryId": "361",
+         "repositoryName": "github.com/chroma-core/chroma",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "120356"
         },
         {
          "key": "c67",
-         "kind": "source",
-         "repositoryId": "43",
-         "repositoryName": "github.com/astral-sh/uv",
-         "revision": "33f003cb85d73fe2aad0079f532ff019540d72e9",
-         "path": "test/ecosystem/home-assistant-core/pyproject.toml",
+         "kind": "advisory",
+         "repositoryId": "362",
+         "repositoryName": "github.com/milvus-io/milvus",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "121165"
         },
         {
          "key": "c68",
-         "kind": "source",
-         "repositoryId": "303",
-         "repositoryName": "github.com/aws/bedrock-agentcore-sdk-python",
-         "revision": "05dc4701f2dc1116a19d01b6587e4b2a9361143d",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "362",
+         "repositoryName": "github.com/milvus-io/milvus",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "121176"
         },
         {
          "key": "c69",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "samples/mcp-integration-with-kb/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "364",
+         "repositoryName": "github.com/lance-format/lance",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "121722"
         },
         {
          "key": "c70",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "samples/mcp-integration-with-nova-canvas/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "364",
+         "repositoryName": "github.com/lance-format/lance",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "121724"
         },
         {
          "key": "c71",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-documentation-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "370",
+         "repositoryName": "github.com/vllm-project/vllm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "122070"
         },
         {
          "key": "c72",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/eks-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "371",
+         "repositoryName": "github.com/sgl-project/sglang",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "122107"
         },
         {
          "key": "c73",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-iac-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "371",
+         "repositoryName": "github.com/sgl-project/sglang",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "122109"
         },
         {
          "key": "c74",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-network-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "387",
+         "repositoryName": "github.com/mudler/LocalAI",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "122736"
         },
         {
          "key": "c75",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/dynamodb-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "387",
+         "repositoryName": "github.com/mudler/LocalAI",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "122738"
         },
         {
          "key": "c76",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/amazon-keyspaces-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126167"
         },
         {
          "key": "c77",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/amazon-mq-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126303"
         },
         {
          "key": "c78",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/amazon-sns-sqs-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126330"
         },
         {
          "key": "c79",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-api-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126352"
         },
         {
          "key": "c80",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-dataprocessing-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126373"
         },
         {
          "key": "c81",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-healthomics-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126413"
         },
         {
          "key": "c82",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-bedrock-custom-model-import-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126483"
         },
         {
          "key": "c83",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-iot-sitewise-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "408",
+         "repositoryName": "github.com/quickwit-oss/quickwit",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "125478"
         },
         {
          "key": "c84",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/document-loader-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "462",
+         "repositoryName": "github.com/meta/infer",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "128694"
         },
         {
          "key": "c85",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/healthlake-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "466",
+         "repositoryName": "github.com/biomejs/biome",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "129222"
         },
         {
          "key": "c86",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/billing-cost-management-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "470",
+         "repositoryName": "github.com/parcel-bundler/parcel",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "129412"
         },
         {
          "key": "c87",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-for-sap-management-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "568",
+         "repositoryName": "github.com/temporalio/sdk-dotnet",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "141197"
         },
         {
          "key": "c88",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/aws-transform-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "568",
+         "repositoryName": "github.com/temporalio/sdk-dotnet",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "141208"
         },
         {
          "key": "c89",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/amazon-translate-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "142040"
         },
         {
          "key": "c90",
-         "kind": "source",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": "606ee018259d4393b72e7c4d11fea7b615478620",
-         "path": "src/db2-mcp-server/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "696",
+         "repositoryName": "github.com/temporalio/sdk-typescript",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "155303"
         },
         {
          "key": "c91",
-         "kind": "source",
-         "repositoryId": "89",
-         "repositoryName": "github.com/bytedance/deer-flow",
-         "revision": "a46d9221f8ab029ef0b7b8caae25c10ab4153395",
-         "path": "backend/uv.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "155872"
         },
         {
          "key": "c92",
-         "kind": "source",
-         "repositoryId": "322",
-         "repositoryName": "github.com/camel-ai/camel",
-         "revision": "123f0c60f6efce7b420d6de2c3e046adb1f2cacc",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "155876"
         },
         {
          "key": "c93",
-         "kind": "source",
-         "repositoryId": "297",
-         "repositoryName": "github.com/cohere-ai/cohere-python",
-         "revision": "f2decac2515eab6b21c7e980f63d399df229b670",
-         "path": "poetry.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156157"
         },
         {
          "key": "c94",
-         "kind": "source",
-         "repositoryId": "353",
-         "repositoryName": "github.com/confident-ai/deepeval",
-         "revision": "d03e41104fa922f3ac8b82e53bf2fddbc54ae1e2",
-         "path": "poetry.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156161"
         },
         {
          "key": "c95",
-         "kind": "source",
-         "repositoryId": "323",
-         "repositoryName": "github.com/deepset-ai/haystack",
-         "revision": "bdc30ddba600f39391883573082bc56d721a1288",
-         "path": "pyproject.toml",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156205"
         },
         {
          "key": "c96",
-         "kind": "source",
-         "repositoryId": "368",
-         "repositoryName": "github.com/docling-project/docling",
-         "revision": "e3681a613e1be0dd3019bba61b4dc10b92e6e776",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156209"
         },
         {
          "key": "c97",
-         "kind": "source",
-         "repositoryId": "347",
-         "repositoryName": "github.com/dottxt-ai/outlines",
-         "revision": "c52af8472c6fe8a607a733ec11b709476af77a96",
-         "path": "uv.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156254"
         },
         {
          "key": "c98",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "integ-tests/rust/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "710",
+         "repositoryName": "github.com/SeaQL/sea-orm",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156258"
         },
         {
          "key": "c99",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "languages/rust/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156478"
         },
         {
          "key": "c100",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "baml_language/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156482"
         },
         {
          "key": "c101",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "engine/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156487"
         },
         {
          "key": "c102",
-         "kind": "source",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": "7dafb1c7ae52ae8247e41e8e7b36a6f444b40b71",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156502"
         },
         {
          "key": "c103",
-         "kind": "source",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": "7dafb1c7ae52ae8247e41e8e7b36a6f444b40b71",
-         "path": "test/src/sdk-harness/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "719",
+         "repositoryName": "github.com/tursodatabase/turso",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171033"
         },
         {
          "key": "c104",
-         "kind": "source",
-         "repositoryId": "342",
-         "repositoryName": "github.com/QwenLM/qwen-code",
-         "revision": "624d10532ab82edc402f7bbf717e5d11b2808074",
-         "path": "packages/cua-driver/rust/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "719",
+         "repositoryName": "github.com/tursodatabase/turso",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171038"
         },
         {
          "key": "c105",
-         "kind": "source",
-         "repositoryId": "466",
-         "repositoryName": "github.com/biomejs/biome",
-         "revision": "fca5c35007fc3ff9c55edb2085fc557a7fbfd16d",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "720",
+         "repositoryName": "github.com/tursodatabase/libsql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171141"
         },
         {
          "key": "c106",
-         "kind": "source",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": "52ce8448cb38a498f1660d55ea80df25b78f000a",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "720",
+         "repositoryName": "github.com/tursodatabase/libsql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171145"
         },
         {
          "key": "c107",
-         "kind": "source",
-         "repositoryId": "267",
-         "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
-         "revision": "9e64b842f22269eb214793e1a4885128dc4a8fd8",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "720",
+         "repositoryName": "github.com/tursodatabase/libsql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171195"
         },
         {
          "key": "c108",
-         "kind": "source",
-         "repositoryId": "91",
-         "repositoryName": "github.com/headroomlabs-ai/headroom",
-         "revision": "12dca26aa11d99b3af6c6d68cdf96ff90ef415aa",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "720",
+         "repositoryName": "github.com/tursodatabase/libsql",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "171196"
         },
         {
          "key": "c109",
-         "kind": "source",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": "39d25650bdb4e86464b2cd69174c567b86f57892",
-         "path": "packages/hoppscotch-desktop/src-tauri/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "730",
+         "repositoryName": "github.com/influxdata/influxdb",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "178038"
         },
         {
          "key": "c110",
-         "kind": "source",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": "39d25650bdb4e86464b2cd69174c567b86f57892",
-         "path": "packages/hoppscotch-agent/src-tauri/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "730",
+         "repositoryName": "github.com/influxdata/influxdb",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "178043"
         },
         {
          "key": "c111",
-         "kind": "source",
-         "repositoryId": "364",
-         "repositoryName": "github.com/lance-format/lance",
-         "revision": "04e61996311dc9907b8b588cad2503a2b8213a08",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "730",
+         "repositoryName": "github.com/influxdata/influxdb",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "178092"
         },
         {
          "key": "c112",
-         "kind": "source",
-         "repositoryId": "364",
-         "repositoryName": "github.com/lance-format/lance",
-         "revision": "04e61996311dc9907b8b588cad2503a2b8213a08",
-         "path": "test_data/fri_straddle_pre_6610/datagen/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "730",
+         "repositoryName": "github.com/influxdata/influxdb",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "178093"
         },
         {
          "key": "c113",
-         "kind": "source",
-         "repositoryId": "363",
-         "repositoryName": "github.com/lancedb/lancedb",
-         "revision": "dcda5224ee873266d937f7218eda266010bce9e6",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156844"
         },
         {
          "key": "c114",
-         "kind": "source",
-         "repositoryId": "362",
-         "repositoryName": "github.com/milvus-io/milvus",
-         "revision": "f830e57cc9fc9207f0d6cda81c51a41455f7ffa6",
-         "path": "internal/core/thirdparty/tantivy/tantivy-binding/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156892"
         },
         {
          "key": "c115",
-         "kind": "source",
-         "repositoryId": "306",
-         "repositoryName": "github.com/openai/codex",
-         "revision": "48524f337a84b570f0c2453ca43ec9a1a29375c0",
-         "path": "codex-rs/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156895"
         },
         {
          "key": "c116",
-         "kind": "source",
-         "repositoryId": "47",
-         "repositoryName": "github.com/openinterpreter/openinterpreter",
-         "revision": "f12ce327eeee679d2f2f22ce23018b0db9ae092f",
-         "path": "codex-rs/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156917"
         },
         {
          "key": "c117",
-         "kind": "source",
-         "repositoryId": "465",
-         "repositoryName": "github.com/oxc-project/oxc",
-         "revision": "3d3a6f468068a3794a44c0e83e9177bd61ea2c00",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156920"
         },
         {
          "key": "c118",
-         "kind": "source",
-         "repositoryId": "408",
-         "repositoryName": "github.com/quickwit-oss/quickwit",
-         "revision": "e13d2feb2cffd6a05d77ebd6cca2c417766d0b26",
-         "path": "quickwit/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "739",
+         "repositoryName": "github.com/seaweedfs/seaweedfs",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "156921"
         },
         {
          "key": "c119",
-         "kind": "source",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
-         "revision": "b47e05b5df0c60ba1afbf3ba2492ad9e60fa340a",
-         "path": "Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "743",
+         "repositoryName": "github.com/opensearch-project/OpenSearch",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "157139"
         },
         {
          "key": "c120",
-         "kind": "source",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
-         "revision": "b47e05b5df0c60ba1afbf3ba2492ad9e60fa340a",
-         "path": "proxy/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "823",
+         "repositoryName": "github.com/TanStack/ai",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "172265"
         },
         {
          "key": "c121",
-         "kind": "source",
-         "repositoryId": "371",
-         "repositoryName": "github.com/sgl-project/sglang",
-         "revision": "8884b4b42137c9447328f84127e220e6dc239d8a",
-         "path": "rust/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "823",
+         "repositoryName": "github.com/TanStack/ai",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "172268"
         },
         {
          "key": "c122",
-         "kind": "source",
-         "repositoryId": "371",
-         "repositoryName": "github.com/sgl-project/sglang",
-         "revision": "8884b4b42137c9447328f84127e220e6dc239d8a",
-         "path": "sgl-router/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "172732"
         },
         {
          "key": "c123",
-         "kind": "source",
-         "repositoryId": "3",
-         "repositoryName": "github.com/tokio-rs/axum",
-         "revision": "40d061fdacd468217c7a609bede16357276b6c40",
-         "path": "examples/Cargo.lock",
+         "kind": "advisory",
+         "repositoryId": "826",
+         "repositoryName": "github.com/vercel/next.js",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "172745"
         },
         {
          "key": "c124",
-         "kind": "advisory",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -7874,1457 +10453,77 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c125",
-         "kind": "advisory",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": "GHSA-6q48-6c7w-9gw2",
+         "advisoryId": "CVE-2026-144304",
          "findingId": null
         },
         {
          "key": "c126",
-         "kind": "advisory",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": "CVE-2026-111943",
+         "advisoryId": "CVE-2026-128137",
          "findingId": null
         },
         {
          "key": "c127",
-         "kind": "finding",
-         "repositoryId": "10",
-         "repositoryName": "github.com/urllib3/urllib3",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": null,
-         "findingId": "76170"
+         "advisoryId": "CVE-2026-69152",
+         "findingId": null
         },
         {
          "key": "c128",
-         "kind": "finding",
-         "repositoryId": "88",
-         "repositoryName": "github.com/unclecode/crawl4ai",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": null,
-         "findingId": "83481"
+         "advisoryId": "CVE-2026-69249",
+         "findingId": null
         },
         {
          "key": "c129",
-         "kind": "finding",
-         "repositoryId": "90",
-         "repositoryName": "github.com/abi/screenshot-to-code",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": null,
-         "findingId": "83895"
+         "advisoryId": "CVE-2026-110860",
+         "findingId": null
         },
         {
          "key": "c130",
-         "kind": "finding",
-         "repositoryId": "93",
-         "repositoryName": "github.com/pallets/flask",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": null,
-         "findingId": "84130"
+         "advisoryId": "CVE-2026-114098",
+         "findingId": null
         },
         {
          "key": "c131",
-         "kind": "finding",
-         "repositoryId": "145",
-         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "kind": "package",
+         "repositoryId": null,
+         "repositoryName": null,
          "revision": null,
          "path": null,
-         "advisoryId": null,
-         "findingId": "86720"
+         "advisoryId": "CVE-2026-24122",
+         "findingId": null
         },
         {
          "key": "c132",
-         "kind": "finding",
-         "repositoryId": "145",
-         "repositoryName": "github.com/microsoft/semantic-kernel",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "86736"
-        },
-        {
-         "key": "c133",
-         "kind": "finding",
-         "repositoryId": "145",
-         "repositoryName": "github.com/microsoft/semantic-kernel",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "86764"
-        },
-        {
-         "key": "c134",
-         "kind": "finding",
-         "repositoryId": "152",
-         "repositoryName": "github.com/CoplayDev/unity-mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "86943"
-        },
-        {
-         "key": "c135",
-         "kind": "finding",
-         "repositoryId": "163",
-         "repositoryName": "github.com/github-linguist/linguist",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "87571"
-        },
-        {
-         "key": "c136",
-         "kind": "finding",
-         "repositoryId": "163",
-         "repositoryName": "github.com/github-linguist/linguist",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "87596"
-        },
-        {
-         "key": "c137",
-         "kind": "finding",
-         "repositoryId": "163",
-         "repositoryName": "github.com/github-linguist/linguist",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "87941"
-        },
-        {
-         "key": "c138",
-         "kind": "finding",
-         "repositoryId": "186",
-         "repositoryName": "github.com/libuv/libuv",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "88400"
-        },
-        {
-         "key": "c139",
-         "kind": "finding",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "88947"
-        },
-        {
-         "key": "c140",
-         "kind": "finding",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "88975"
-        },
-        {
-         "key": "c141",
-         "kind": "finding",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "88992"
-        },
-        {
-         "key": "c142",
-         "kind": "finding",
-         "repositoryId": "214",
-         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "89019"
-        },
-        {
-         "key": "c143",
-         "kind": "finding",
-         "repositoryId": "220",
-         "repositoryName": "github.com/getredash/redash",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "89309"
-        },
-        {
-         "key": "c144",
-         "kind": "finding",
-         "repositoryId": "240",
-         "repositoryName": "github.com/microsoft/semantic-kernel-starters",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "90186"
-        },
-        {
-         "key": "c145",
-         "kind": "finding",
-         "repositoryId": "240",
-         "repositoryName": "github.com/microsoft/semantic-kernel-starters",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "90281"
-        },
-        {
-         "key": "c146",
-         "kind": "finding",
-         "repositoryId": "256",
-         "repositoryName": "github.com/qdrant/mcp-server-qdrant",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "90666"
-        },
-        {
-         "key": "c147",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "90828"
-        },
-        {
-         "key": "c148",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "90889"
-        },
-        {
-         "key": "c149",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91026"
-        },
-        {
-         "key": "c150",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91306"
-        },
-        {
-         "key": "c151",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91365"
-        },
-        {
-         "key": "c152",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91651"
-        },
-        {
-         "key": "c153",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91805"
-        },
-        {
-         "key": "c154",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "91886"
-        },
-        {
-         "key": "c155",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92028"
-        },
-        {
-         "key": "c156",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92087"
-        },
-        {
-         "key": "c157",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92160"
-        },
-        {
-         "key": "c158",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92221"
-        },
-        {
-         "key": "c159",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92293"
-        },
-        {
-         "key": "c160",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92437"
-        },
-        {
-         "key": "c161",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92506"
-        },
-        {
-         "key": "c162",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92645"
-        },
-        {
-         "key": "c163",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92778"
-        },
-        {
-         "key": "c164",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92862"
-        },
-        {
-         "key": "c165",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "92936"
-        },
-        {
-         "key": "c166",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93095"
-        },
-        {
-         "key": "c167",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93269"
-        },
-        {
-         "key": "c168",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93347"
-        },
-        {
-         "key": "c169",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93420"
-        },
-        {
-         "key": "c170",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93456"
-        },
-        {
-         "key": "c171",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93646"
-        },
-        {
-         "key": "c172",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93725"
-        },
-        {
-         "key": "c173",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93764"
-        },
-        {
-         "key": "c174",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93914"
-        },
-        {
-         "key": "c175",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "93989"
-        },
-        {
-         "key": "c176",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "94055"
-        },
-        {
-         "key": "c177",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "94259"
-        },
-        {
-         "key": "c178",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "94477"
-        },
-        {
-         "key": "c179",
-         "kind": "finding",
-         "repositoryId": "258",
-         "repositoryName": "github.com/awslabs/mcp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "94667"
-        },
-        {
-         "key": "c180",
-         "kind": "finding",
-         "repositoryId": "264",
-         "repositoryName": "github.com/stripe/ai",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "95670"
-        },
-        {
-         "key": "c181",
-         "kind": "finding",
-         "repositoryId": "278",
-         "repositoryName": "github.com/openai/openai-python",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "97403"
-        },
-        {
-         "key": "c182",
-         "kind": "finding",
-         "repositoryId": "292",
-         "repositoryName": "github.com/googleapis/python-genai",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "99010"
-        },
-        {
-         "key": "c183",
-         "kind": "finding",
-         "repositoryId": "299",
-         "repositoryName": "github.com/ollama/ollama-python",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "99440"
-        },
-        {
-         "key": "c184",
-         "kind": "finding",
-         "repositoryId": "303",
-         "repositoryName": "github.com/aws/bedrock-agentcore-sdk-python",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "99857"
-        },
-        {
-         "key": "c185",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102124"
-        },
-        {
-         "key": "c186",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102145"
-        },
-        {
-         "key": "c187",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102232"
-        },
-        {
-         "key": "c188",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102291"
-        },
-        {
-         "key": "c189",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102395"
-        },
-        {
-         "key": "c190",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102500"
-        },
-        {
-         "key": "c191",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102605"
-        },
-        {
-         "key": "c192",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102709"
-        },
-        {
-         "key": "c193",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102813"
-        },
-        {
-         "key": "c194",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "102917"
-        },
-        {
-         "key": "c195",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103021"
-        },
-        {
-         "key": "c196",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103125"
-        },
-        {
-         "key": "c197",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103230"
-        },
-        {
-         "key": "c198",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103335"
-        },
-        {
-         "key": "c199",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103457"
-        },
-        {
-         "key": "c200",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103561"
-        },
-        {
-         "key": "c201",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103665"
-        },
-        {
-         "key": "c202",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103778"
-        },
-        {
-         "key": "c203",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "103937"
-        },
-        {
-         "key": "c204",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104056"
-        },
-        {
-         "key": "c205",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104175"
-        },
-        {
-         "key": "c206",
-         "kind": "finding",
-         "repositoryId": "313",
-         "repositoryName": "github.com/run-llama/llama_index",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104279"
-        },
-        {
-         "key": "c207",
-         "kind": "finding",
-         "repositoryId": "318",
-         "repositoryName": "github.com/microsoft/autogen",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "100806"
-        },
-        {
-         "key": "c208",
-         "kind": "finding",
-         "repositoryId": "318",
-         "repositoryName": "github.com/microsoft/autogen",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "100952"
-        },
-        {
-         "key": "c209",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104440"
-        },
-        {
-         "key": "c210",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104523"
-        },
-        {
-         "key": "c211",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104572"
-        },
-        {
-         "key": "c212",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104656"
-        },
-        {
-         "key": "c213",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104838"
-        },
-        {
-         "key": "c214",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104915"
-        },
-        {
-         "key": "c215",
-         "kind": "finding",
-         "repositoryId": "320",
-         "repositoryName": "github.com/agno-agi/agno",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "104919"
-        },
-        {
-         "key": "c216",
-         "kind": "finding",
-         "repositoryId": "322",
-         "repositoryName": "github.com/camel-ai/camel",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "105178"
-        },
-        {
-         "key": "c217",
-         "kind": "finding",
-         "repositoryId": "325",
-         "repositoryName": "github.com/vercel/ai",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "105970"
-        },
-        {
-         "key": "c218",
-         "kind": "finding",
-         "repositoryId": "326",
-         "repositoryName": "github.com/microsoft/graphrag",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "105994"
-        },
-        {
-         "key": "c219",
-         "kind": "finding",
-         "repositoryId": "326",
-         "repositoryName": "github.com/microsoft/graphrag",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "106202"
-        },
-        {
-         "key": "c220",
-         "kind": "finding",
-         "repositoryId": "332",
-         "repositoryName": "github.com/genkit-ai/genkit",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "106806"
-        },
-        {
-         "key": "c221",
-         "kind": "finding",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "109459"
-        },
-        {
-         "key": "c222",
-         "kind": "finding",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "109605"
-        },
-        {
-         "key": "c223",
-         "kind": "finding",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "109722"
-        },
-        {
-         "key": "c224",
-         "kind": "finding",
-         "repositoryId": "337",
-         "repositoryName": "github.com/Aider-AI/aider",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "109881"
-        },
-        {
-         "key": "c225",
-         "kind": "finding",
-         "repositoryId": "344",
-         "repositoryName": "github.com/microsoft/magentic-ui",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112805"
-        },
-        {
-         "key": "c226",
-         "kind": "finding",
-         "repositoryId": "345",
-         "repositoryName": "github.com/567-labs/instructor",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112958"
-        },
-        {
-         "key": "c227",
-         "kind": "finding",
-         "repositoryId": "347",
-         "repositoryName": "github.com/dottxt-ai/outlines",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "113462"
-        },
-        {
-         "key": "c228",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115248"
-        },
-        {
-         "key": "c229",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115335"
-        },
-        {
-         "key": "c230",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115411"
-        },
-        {
-         "key": "c231",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115446"
-        },
-        {
-         "key": "c232",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115460"
-        },
-        {
-         "key": "c233",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115490"
-        },
-        {
-         "key": "c234",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115529"
-        },
-        {
-         "key": "c235",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115665"
-        },
-        {
-         "key": "c236",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115689"
-        },
-        {
-         "key": "c237",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115697"
-        },
-        {
-         "key": "c238",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115753"
-        },
-        {
-         "key": "c239",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115796"
-        },
-        {
-         "key": "c240",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "115852"
-        },
-        {
-         "key": "c241",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116025"
-        },
-        {
-         "key": "c242",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116051"
-        },
-        {
-         "key": "c243",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116121"
-        },
-        {
-         "key": "c244",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116135"
-        },
-        {
-         "key": "c245",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116175"
-        },
-        {
-         "key": "c246",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116260"
-        },
-        {
-         "key": "c247",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116274"
-        },
-        {
-         "key": "c248",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116288"
-        },
-        {
-         "key": "c249",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116304"
-        },
-        {
-         "key": "c250",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116351"
-        },
-        {
-         "key": "c251",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116424"
-        },
-        {
-         "key": "c252",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116446"
-        },
-        {
-         "key": "c253",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116500"
-        },
-        {
-         "key": "c254",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116582"
-        },
-        {
-         "key": "c255",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116606"
-        },
-        {
-         "key": "c256",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116639"
-        },
-        {
-         "key": "c257",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "116734"
-        },
-        {
-         "key": "c258",
-         "kind": "finding",
-         "repositoryId": "351",
-         "repositoryName": "github.com/traceloop/openllmetry",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "117132"
-        },
-        {
-         "key": "c259",
-         "kind": "finding",
-         "repositoryId": "353",
-         "repositoryName": "github.com/confident-ai/deepeval",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "117318"
-        },
-        {
-         "key": "c260",
-         "kind": "finding",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "119970"
-        },
-        {
-         "key": "c261",
-         "kind": "finding",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "119990"
-        },
-        {
-         "key": "c262",
-         "kind": "finding",
-         "repositoryId": "355",
-         "repositoryName": "github.com/Helicone/helicone",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120071"
-        },
-        {
-         "key": "c263",
-         "kind": "finding",
-         "repositoryId": "356",
-         "repositoryName": "github.com/qdrant/qdrant",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120153"
-        },
-        {
-         "key": "c264",
-         "kind": "finding",
-         "repositoryId": "372",
-         "repositoryName": "github.com/ggml-org/llama.cpp",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122276"
-        },
-        {
-         "key": "c265",
-         "kind": "finding",
-         "repositoryId": "378",
-         "repositoryName": "github.com/huggingface/diffusers",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122494"
-        },
-        {
-         "key": "c266",
-         "kind": "finding",
-         "repositoryId": "382",
-         "repositoryName": "github.com/safetensors/safetensors",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122591"
-        },
-        {
-         "key": "c267",
-         "kind": "finding",
-         "repositoryId": "390",
-         "repositoryName": "github.com/karpathy/nanochat",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "124584"
-        },
-        {
-         "key": "c268",
-         "kind": "finding",
-         "repositoryId": "408",
-         "repositoryName": "github.com/quickwit-oss/quickwit",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "125515"
-        },
-        {
-         "key": "c269",
-         "kind": "finding",
-         "repositoryId": "408",
-         "repositoryName": "github.com/quickwit-oss/quickwit",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "125519"
-        },
-        {
-         "key": "c270",
-         "kind": "finding",
+         "kind": "advisory",
          "repositoryId": "93",
          "repositoryName": "github.com/pallets/flask",
          "revision": null,
@@ -9333,8 +10532,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "84147"
         },
         {
-         "key": "c271",
-         "kind": "finding",
+         "key": "c133",
+         "kind": "advisory",
          "repositoryId": "322",
          "repositoryName": "github.com/camel-ai/camel",
          "revision": null,
@@ -9343,8 +10542,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "105463"
         },
         {
-         "key": "c272",
-         "kind": "finding",
+         "key": "c134",
+         "kind": "advisory",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -9353,8 +10552,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "109821"
         },
         {
-         "key": "c273",
-         "kind": "finding",
+         "key": "c135",
+         "kind": "advisory",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -9363,8 +10562,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "115660"
         },
         {
-         "key": "c274",
-         "kind": "finding",
+         "key": "c136",
+         "kind": "advisory",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -9373,8 +10572,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "117072"
         },
         {
-         "key": "c275",
-         "kind": "finding",
+         "key": "c137",
+         "kind": "advisory",
          "repositoryId": "353",
          "repositoryName": "github.com/confident-ai/deepeval",
          "revision": null,
@@ -9383,933 +10582,2382 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "117696"
         },
         {
-         "key": "c276",
-         "kind": "finding",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
+         "key": "c138",
+         "kind": "advisory",
+         "repositoryId": "784",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-python",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "79636"
+         "findingId": "157585"
+        },
+        {
+         "key": "c139",
+         "kind": "advisory",
+         "repositoryId": "10",
+         "repositoryName": "github.com/urllib3/urllib3",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "76170"
+        },
+        {
+         "key": "c140",
+         "kind": "advisory",
+         "repositoryId": "88",
+         "repositoryName": "github.com/unclecode/crawl4ai",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "83481"
+        },
+        {
+         "key": "c141",
+         "kind": "advisory",
+         "repositoryId": "90",
+         "repositoryName": "github.com/abi/screenshot-to-code",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "83895"
+        },
+        {
+         "key": "c142",
+         "kind": "advisory",
+         "repositoryId": "93",
+         "repositoryName": "github.com/pallets/flask",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "84130"
+        },
+        {
+         "key": "c143",
+         "kind": "advisory",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "86720"
+        },
+        {
+         "key": "c144",
+         "kind": "advisory",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "86736"
+        },
+        {
+         "key": "c145",
+         "kind": "advisory",
+         "repositoryId": "145",
+         "repositoryName": "github.com/microsoft/semantic-kernel",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "86764"
+        },
+        {
+         "key": "c146",
+         "kind": "advisory",
+         "repositoryId": "152",
+         "repositoryName": "github.com/CoplayDev/unity-mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "86943"
+        },
+        {
+         "key": "c147",
+         "kind": "advisory",
+         "repositoryId": "163",
+         "repositoryName": "github.com/github-linguist/linguist",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "87571"
+        },
+        {
+         "key": "c148",
+         "kind": "advisory",
+         "repositoryId": "163",
+         "repositoryName": "github.com/github-linguist/linguist",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "87596"
+        },
+        {
+         "key": "c149",
+         "kind": "advisory",
+         "repositoryId": "163",
+         "repositoryName": "github.com/github-linguist/linguist",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "87941"
+        },
+        {
+         "key": "c150",
+         "kind": "advisory",
+         "repositoryId": "186",
+         "repositoryName": "github.com/libuv/libuv",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "88400"
+        },
+        {
+         "key": "c151",
+         "kind": "advisory",
+         "repositoryId": "214",
+         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "88947"
+        },
+        {
+         "key": "c152",
+         "kind": "advisory",
+         "repositoryId": "214",
+         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "88975"
+        },
+        {
+         "key": "c153",
+         "kind": "advisory",
+         "repositoryId": "214",
+         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "88992"
+        },
+        {
+         "key": "c154",
+         "kind": "advisory",
+         "repositoryId": "214",
+         "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "89019"
+        },
+        {
+         "key": "c155",
+         "kind": "advisory",
+         "repositoryId": "220",
+         "repositoryName": "github.com/getredash/redash",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "89309"
+        },
+        {
+         "key": "c156",
+         "kind": "advisory",
+         "repositoryId": "240",
+         "repositoryName": "github.com/microsoft/semantic-kernel-starters",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "90186"
+        },
+        {
+         "key": "c157",
+         "kind": "advisory",
+         "repositoryId": "240",
+         "repositoryName": "github.com/microsoft/semantic-kernel-starters",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "90281"
+        },
+        {
+         "key": "c158",
+         "kind": "advisory",
+         "repositoryId": "256",
+         "repositoryName": "github.com/qdrant/mcp-server-qdrant",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "90666"
+        },
+        {
+         "key": "c159",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "90828"
+        },
+        {
+         "key": "c160",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "90889"
+        },
+        {
+         "key": "c161",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91026"
+        },
+        {
+         "key": "c162",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91306"
+        },
+        {
+         "key": "c163",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91365"
+        },
+        {
+         "key": "c164",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91651"
+        },
+        {
+         "key": "c165",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91805"
+        },
+        {
+         "key": "c166",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "91886"
+        },
+        {
+         "key": "c167",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92028"
+        },
+        {
+         "key": "c168",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92087"
+        },
+        {
+         "key": "c169",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92160"
+        },
+        {
+         "key": "c170",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92221"
+        },
+        {
+         "key": "c171",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92293"
+        },
+        {
+         "key": "c172",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92437"
+        },
+        {
+         "key": "c173",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92506"
+        },
+        {
+         "key": "c174",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92645"
+        },
+        {
+         "key": "c175",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92778"
+        },
+        {
+         "key": "c176",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92862"
+        },
+        {
+         "key": "c177",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "92936"
+        },
+        {
+         "key": "c178",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93095"
+        },
+        {
+         "key": "c179",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93269"
+        },
+        {
+         "key": "c180",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93347"
+        },
+        {
+         "key": "c181",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93420"
+        },
+        {
+         "key": "c182",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93456"
+        },
+        {
+         "key": "c183",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93646"
+        },
+        {
+         "key": "c184",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93725"
+        },
+        {
+         "key": "c185",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93764"
+        },
+        {
+         "key": "c186",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93914"
+        },
+        {
+         "key": "c187",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "93989"
+        },
+        {
+         "key": "c188",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "94055"
+        },
+        {
+         "key": "c189",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "94259"
+        },
+        {
+         "key": "c190",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "94477"
+        },
+        {
+         "key": "c191",
+         "kind": "advisory",
+         "repositoryId": "258",
+         "repositoryName": "github.com/awslabs/mcp",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "94667"
+        },
+        {
+         "key": "c192",
+         "kind": "advisory",
+         "repositoryId": "264",
+         "repositoryName": "github.com/stripe/ai",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "95670"
+        },
+        {
+         "key": "c193",
+         "kind": "advisory",
+         "repositoryId": "278",
+         "repositoryName": "github.com/openai/openai-python",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "97403"
+        },
+        {
+         "key": "c194",
+         "kind": "advisory",
+         "repositoryId": "292",
+         "repositoryName": "github.com/googleapis/python-genai",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "99010"
+        },
+        {
+         "key": "c195",
+         "kind": "advisory",
+         "repositoryId": "299",
+         "repositoryName": "github.com/ollama/ollama-python",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "99440"
+        },
+        {
+         "key": "c196",
+         "kind": "advisory",
+         "repositoryId": "303",
+         "repositoryName": "github.com/aws/bedrock-agentcore-sdk-python",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "99857"
+        },
+        {
+         "key": "c197",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102124"
+        },
+        {
+         "key": "c198",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102145"
+        },
+        {
+         "key": "c199",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102232"
+        },
+        {
+         "key": "c200",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102291"
+        },
+        {
+         "key": "c201",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102395"
+        },
+        {
+         "key": "c202",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102500"
+        },
+        {
+         "key": "c203",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102605"
+        },
+        {
+         "key": "c204",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102709"
+        },
+        {
+         "key": "c205",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102813"
+        },
+        {
+         "key": "c206",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "102917"
+        },
+        {
+         "key": "c207",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103021"
+        },
+        {
+         "key": "c208",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103125"
+        },
+        {
+         "key": "c209",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103230"
+        },
+        {
+         "key": "c210",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103335"
+        },
+        {
+         "key": "c211",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103457"
+        },
+        {
+         "key": "c212",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103561"
+        },
+        {
+         "key": "c213",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "103665"
+        },
+        {
+         "key": "c214",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131422"
+        },
+        {
+         "key": "c215",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131526"
+        },
+        {
+         "key": "c216",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131630"
+        },
+        {
+         "key": "c217",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131734"
+        },
+        {
+         "key": "c218",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131838"
+        },
+        {
+         "key": "c219",
+         "kind": "advisory",
+         "repositoryId": "313",
+         "repositoryName": "github.com/run-llama/llama_index",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "132026"
+        },
+        {
+         "key": "c220",
+         "kind": "advisory",
+         "repositoryId": "318",
+         "repositoryName": "github.com/microsoft/autogen",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "100806"
+        },
+        {
+         "key": "c221",
+         "kind": "advisory",
+         "repositoryId": "318",
+         "repositoryName": "github.com/microsoft/autogen",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "100952"
+        },
+        {
+         "key": "c222",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104440"
+        },
+        {
+         "key": "c223",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104523"
+        },
+        {
+         "key": "c224",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104572"
+        },
+        {
+         "key": "c225",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104656"
+        },
+        {
+         "key": "c226",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104838"
+        },
+        {
+         "key": "c227",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104915"
+        },
+        {
+         "key": "c228",
+         "kind": "advisory",
+         "repositoryId": "320",
+         "repositoryName": "github.com/agno-agi/agno",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "104919"
+        },
+        {
+         "key": "c229",
+         "kind": "advisory",
+         "repositoryId": "322",
+         "repositoryName": "github.com/camel-ai/camel",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "105178"
+        },
+        {
+         "key": "c230",
+         "kind": "advisory",
+         "repositoryId": "325",
+         "repositoryName": "github.com/vercel/ai",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "105970"
+        },
+        {
+         "key": "c231",
+         "kind": "advisory",
+         "repositoryId": "326",
+         "repositoryName": "github.com/microsoft/graphrag",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "105994"
+        },
+        {
+         "key": "c232",
+         "kind": "advisory",
+         "repositoryId": "326",
+         "repositoryName": "github.com/microsoft/graphrag",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "106202"
+        },
+        {
+         "key": "c233",
+         "kind": "advisory",
+         "repositoryId": "332",
+         "repositoryName": "github.com/genkit-ai/genkit",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "106806"
+        },
+        {
+         "key": "c234",
+         "kind": "advisory",
+         "repositoryId": "337",
+         "repositoryName": "github.com/Aider-AI/aider",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "109459"
+        },
+        {
+         "key": "c235",
+         "kind": "advisory",
+         "repositoryId": "337",
+         "repositoryName": "github.com/Aider-AI/aider",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "109605"
+        },
+        {
+         "key": "c236",
+         "kind": "advisory",
+         "repositoryId": "337",
+         "repositoryName": "github.com/Aider-AI/aider",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "109722"
+        },
+        {
+         "key": "c237",
+         "kind": "advisory",
+         "repositoryId": "337",
+         "repositoryName": "github.com/Aider-AI/aider",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "109881"
+        },
+        {
+         "key": "c238",
+         "kind": "advisory",
+         "repositoryId": "344",
+         "repositoryName": "github.com/microsoft/magentic-ui",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "112805"
+        },
+        {
+         "key": "c239",
+         "kind": "advisory",
+         "repositoryId": "345",
+         "repositoryName": "github.com/567-labs/instructor",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "112958"
+        },
+        {
+         "key": "c240",
+         "kind": "advisory",
+         "repositoryId": "347",
+         "repositoryName": "github.com/dottxt-ai/outlines",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "113462"
+        },
+        {
+         "key": "c241",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115248"
+        },
+        {
+         "key": "c242",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115335"
+        },
+        {
+         "key": "c243",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115411"
+        },
+        {
+         "key": "c244",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115446"
+        },
+        {
+         "key": "c245",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115460"
+        },
+        {
+         "key": "c246",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115490"
+        },
+        {
+         "key": "c247",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115529"
+        },
+        {
+         "key": "c248",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115665"
+        },
+        {
+         "key": "c249",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115689"
+        },
+        {
+         "key": "c250",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115697"
+        },
+        {
+         "key": "c251",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115753"
+        },
+        {
+         "key": "c252",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115796"
+        },
+        {
+         "key": "c253",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "115852"
+        },
+        {
+         "key": "c254",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116025"
+        },
+        {
+         "key": "c255",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116051"
+        },
+        {
+         "key": "c256",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116121"
+        },
+        {
+         "key": "c257",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116135"
+        },
+        {
+         "key": "c258",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116175"
+        },
+        {
+         "key": "c259",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116260"
+        },
+        {
+         "key": "c260",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116274"
+        },
+        {
+         "key": "c261",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116288"
+        },
+        {
+         "key": "c262",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116304"
+        },
+        {
+         "key": "c263",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116351"
+        },
+        {
+         "key": "c264",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116424"
+        },
+        {
+         "key": "c265",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116446"
+        },
+        {
+         "key": "c266",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116500"
+        },
+        {
+         "key": "c267",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116582"
+        },
+        {
+         "key": "c268",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116606"
+        },
+        {
+         "key": "c269",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116639"
+        },
+        {
+         "key": "c270",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "116734"
+        },
+        {
+         "key": "c271",
+         "kind": "advisory",
+         "repositoryId": "351",
+         "repositoryName": "github.com/traceloop/openllmetry",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "117132"
+        },
+        {
+         "key": "c272",
+         "kind": "advisory",
+         "repositoryId": "353",
+         "repositoryName": "github.com/confident-ai/deepeval",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "117318"
+        },
+        {
+         "key": "c273",
+         "kind": "advisory",
+         "repositoryId": "355",
+         "repositoryName": "github.com/Helicone/helicone",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "119970"
+        },
+        {
+         "key": "c274",
+         "kind": "advisory",
+         "repositoryId": "355",
+         "repositoryName": "github.com/Helicone/helicone",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "119990"
+        },
+        {
+         "key": "c275",
+         "kind": "advisory",
+         "repositoryId": "355",
+         "repositoryName": "github.com/Helicone/helicone",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "120071"
+        },
+        {
+         "key": "c276",
+         "kind": "advisory",
+         "repositoryId": "356",
+         "repositoryName": "github.com/qdrant/qdrant",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "120153"
         },
         {
          "key": "c277",
-         "kind": "finding",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
+         "kind": "advisory",
+         "repositoryId": "372",
+         "repositoryName": "github.com/ggml-org/llama.cpp",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "79637"
+         "findingId": "122276"
         },
         {
          "key": "c278",
-         "kind": "finding",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
+         "kind": "advisory",
+         "repositoryId": "378",
+         "repositoryName": "github.com/huggingface/diffusers",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "79642"
+         "findingId": "122494"
         },
         {
          "key": "c279",
-         "kind": "finding",
-         "repositoryId": "44",
-         "repositoryName": "github.com/rtk-ai/rtk",
+         "kind": "advisory",
+         "repositoryId": "382",
+         "repositoryName": "github.com/safetensors/safetensors",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "79644"
+         "findingId": "122591"
         },
         {
          "key": "c280",
-         "kind": "finding",
-         "repositoryId": "45",
-         "repositoryName": "github.com/storytold/photocraft",
+         "kind": "advisory",
+         "repositoryId": "390",
+         "repositoryName": "github.com/karpathy/nanochat",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "79648"
+         "findingId": "124584"
         },
         {
          "key": "c281",
-         "kind": "finding",
-         "repositoryId": "45",
-         "repositoryName": "github.com/storytold/photocraft",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79651"
-        },
-        {
-         "key": "c282",
-         "kind": "finding",
-         "repositoryId": "47",
-         "repositoryName": "github.com/openinterpreter/openinterpreter",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79696"
-        },
-        {
-         "key": "c283",
-         "kind": "finding",
-         "repositoryId": "47",
-         "repositoryName": "github.com/openinterpreter/openinterpreter",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79700"
-        },
-        {
-         "key": "c284",
-         "kind": "finding",
-         "repositoryId": "47",
-         "repositoryName": "github.com/openinterpreter/openinterpreter",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79701"
-        },
-        {
-         "key": "c285",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79900"
-        },
-        {
-         "key": "c286",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79904"
-        },
-        {
-         "key": "c287",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79913"
-        },
-        {
-         "key": "c288",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79914"
-        },
-        {
-         "key": "c289",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79955"
-        },
-        {
-         "key": "c290",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79959"
-        },
-        {
-         "key": "c291",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79985"
-        },
-        {
-         "key": "c292",
-         "kind": "finding",
-         "repositoryId": "50",
-         "repositoryName": "github.com/FuelLabs/sway",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "79986"
-        },
-        {
-         "key": "c293",
-         "kind": "finding",
-         "repositoryId": "60",
-         "repositoryName": "github.com/OpenCut-app/OpenCut",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "80361"
-        },
-        {
-         "key": "c294",
-         "kind": "finding",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "81120"
-        },
-        {
-         "key": "c295",
-         "kind": "finding",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "81137"
-        },
-        {
-         "key": "c296",
-         "kind": "finding",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "81210"
-        },
-        {
-         "key": "c297",
-         "kind": "finding",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "81300"
-        },
-        {
-         "key": "c298",
-         "kind": "finding",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "81318"
-        },
-        {
-         "key": "c299",
-         "kind": "finding",
-         "repositoryId": "138",
-         "repositoryName": "github.com/ktorio/ktor",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "86506"
-        },
-        {
-         "key": "c300",
-         "kind": "finding",
-         "repositoryId": "267",
-         "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "96449"
-        },
-        {
-         "key": "c301",
-         "kind": "finding",
-         "repositoryId": "267",
-         "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "96457"
-        },
-        {
-         "key": "c302",
-         "kind": "finding",
-         "repositoryId": "338",
-         "repositoryName": "github.com/cline/cline",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "110027"
-        },
-        {
-         "key": "c303",
-         "kind": "finding",
-         "repositoryId": "338",
-         "repositoryName": "github.com/cline/cline",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "110030"
-        },
-        {
-         "key": "c304",
-         "kind": "finding",
-         "repositoryId": "342",
-         "repositoryName": "github.com/QwenLM/qwen-code",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112397"
-        },
-        {
-         "key": "c305",
-         "kind": "finding",
-         "repositoryId": "342",
-         "repositoryName": "github.com/QwenLM/qwen-code",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112401"
-        },
-        {
-         "key": "c306",
-         "kind": "finding",
-         "repositoryId": "342",
-         "repositoryName": "github.com/QwenLM/qwen-code",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112513"
-        },
-        {
-         "key": "c307",
-         "kind": "finding",
-         "repositoryId": "342",
-         "repositoryName": "github.com/QwenLM/qwen-code",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "112520"
-        },
-        {
-         "key": "c308",
-         "kind": "finding",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120340"
-        },
-        {
-         "key": "c309",
-         "kind": "finding",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120344"
-        },
-        {
-         "key": "c310",
-         "kind": "finding",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120355"
-        },
-        {
-         "key": "c311",
-         "kind": "finding",
-         "repositoryId": "361",
-         "repositoryName": "github.com/chroma-core/chroma",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "120356"
-        },
-        {
-         "key": "c312",
-         "kind": "finding",
-         "repositoryId": "362",
-         "repositoryName": "github.com/milvus-io/milvus",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "121165"
-        },
-        {
-         "key": "c313",
-         "kind": "finding",
-         "repositoryId": "362",
-         "repositoryName": "github.com/milvus-io/milvus",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "121176"
-        },
-        {
-         "key": "c314",
-         "kind": "finding",
-         "repositoryId": "364",
-         "repositoryName": "github.com/lance-format/lance",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "121722"
-        },
-        {
-         "key": "c315",
-         "kind": "finding",
-         "repositoryId": "364",
-         "repositoryName": "github.com/lance-format/lance",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "121724"
-        },
-        {
-         "key": "c316",
-         "kind": "finding",
-         "repositoryId": "370",
-         "repositoryName": "github.com/vllm-project/vllm",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122070"
-        },
-        {
-         "key": "c317",
-         "kind": "finding",
-         "repositoryId": "371",
-         "repositoryName": "github.com/sgl-project/sglang",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122107"
-        },
-        {
-         "key": "c318",
-         "kind": "finding",
-         "repositoryId": "371",
-         "repositoryName": "github.com/sgl-project/sglang",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122109"
-        },
-        {
-         "key": "c319",
-         "kind": "finding",
-         "repositoryId": "387",
-         "repositoryName": "github.com/mudler/LocalAI",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122736"
-        },
-        {
-         "key": "c320",
-         "kind": "finding",
-         "repositoryId": "387",
-         "repositoryName": "github.com/mudler/LocalAI",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "122738"
-        },
-        {
-         "key": "c321",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126167"
-        },
-        {
-         "key": "c322",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126303"
-        },
-        {
-         "key": "c323",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126330"
-        },
-        {
-         "key": "c324",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126352"
-        },
-        {
-         "key": "c325",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126373"
-        },
-        {
-         "key": "c326",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126413"
-        },
-        {
-         "key": "c327",
-         "kind": "finding",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "126483"
-        },
-        {
-         "key": "c328",
-         "kind": "finding",
+         "kind": "advisory",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
          "revision": null,
          "path": null,
          "advisoryId": null,
-         "findingId": "125478"
+         "findingId": "125515"
+        },
+        {
+         "key": "c282",
+         "kind": "advisory",
+         "repositoryId": "408",
+         "repositoryName": "github.com/quickwit-oss/quickwit",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "125519"
+        },
+        {
+         "key": "c283",
+         "kind": "advisory",
+         "repositoryId": "596",
+         "repositoryName": "github.com/external-secrets/external-secrets",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "138710"
+        },
+        {
+         "key": "c284",
+         "kind": "advisory",
+         "repositoryId": "614",
+         "repositoryName": "github.com/istio/istio",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "141912"
+        },
+        {
+         "key": "c285",
+         "kind": "advisory",
+         "repositoryId": "614",
+         "repositoryName": "github.com/istio/istio",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "141930"
+        },
+        {
+         "key": "c286",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146602"
+        },
+        {
+         "key": "c287",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146787"
+        },
+        {
+         "key": "c288",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146823"
+        },
+        {
+         "key": "c289",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146837"
+        },
+        {
+         "key": "c290",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146869"
+        },
+        {
+         "key": "c291",
+         "kind": "advisory",
+         "repositoryId": "680",
+         "repositoryName": "github.com/aquasecurity/trivy",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "146871"
+        },
+        {
+         "key": "c292",
+         "kind": "advisory",
+         "repositoryId": "681",
+         "repositoryName": "github.com/bridgecrewio/checkov",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "147284"
+        },
+        {
+         "key": "c293",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143643"
+        },
+        {
+         "key": "c294",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143660"
+        },
+        {
+         "key": "c295",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143669"
+        },
+        {
+         "key": "c296",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143700"
+        },
+        {
+         "key": "c297",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143713"
+        },
+        {
+         "key": "c298",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143714"
+        },
+        {
+         "key": "c299",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143715"
+        },
+        {
+         "key": "c300",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143721"
+        },
+        {
+         "key": "c301",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143737"
+        },
+        {
+         "key": "c302",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143745"
+        },
+        {
+         "key": "c303",
+         "kind": "advisory",
+         "repositoryId": "682",
+         "repositoryName": "github.com/anchore/syft",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "143771"
+        },
+        {
+         "key": "c304",
+         "kind": "advisory",
+         "repositoryId": "687",
+         "repositoryName": "github.com/google/osv-scanner",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "147580"
+        },
+        {
+         "key": "c305",
+         "kind": "advisory",
+         "repositoryId": "695",
+         "repositoryName": "github.com/temporalio/sdk-python",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "155258"
+        },
+        {
+         "key": "c306",
+         "kind": "advisory",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "155385"
+        },
+        {
+         "key": "c307",
+         "kind": "advisory",
+         "repositoryId": "700",
+         "repositoryName": "github.com/hatchet-dev/hatchet",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "155632"
+        },
+        {
+         "key": "c308",
+         "kind": "advisory",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "156691"
+        },
+        {
+         "key": "c309",
+         "kind": "advisory",
+         "repositoryId": "814",
+         "repositoryName": "github.com/fluent/fluent-bit",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "153302"
+        },
+        {
+         "key": "c310",
+         "kind": "source",
+         "repositoryId": "157",
+         "repositoryName": "github.com/Homebrew/brew",
+         "revision": "96d2a24a745d3f7dcf41ccdbb6f67243b54c27a4",
+         "path": "Library/Homebrew/extend/os/mac/diagnostic.rb",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c311",
+         "kind": "source",
+         "repositoryId": "314",
+         "repositoryName": "github.com/pydantic/pydantic-ai",
+         "revision": "82f9625d822ad259a0e38a39e8467153c9c3d914",
+         "path": "pyproject.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c312",
+         "kind": "source",
+         "repositoryId": "324",
+         "repositoryName": "github.com/stanfordnlp/dspy",
+         "revision": "6457efed1d172250b72f59e65c380d9557f85b68",
+         "path": ".github/actions/pypi-publish/Dockerfile",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c313",
+         "kind": "source",
+         "repositoryId": "369",
+         "repositoryName": "github.com/Unstructured-IO/unstructured",
+         "revision": "d505b6010964de066a33fcce716a644e5887e7d3",
+         "path": "pyproject.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c314",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "pyproject.toml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c315",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/backend/requirements/engines/sglang-linux-cu130-torch213.in",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c316",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/backend/requirements/engines/sglang-linux-cu130.in",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c317",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/backend/requirements/engines/vllm-linux-cu130-torch213.in",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c318",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/backend/requirements/engines/vllm-linux-cu130.in",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c319",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/backend/requirements/engines/vllm-linux-rocm723.in",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c320",
+         "kind": "source",
+         "repositoryId": "389",
+         "repositoryName": "github.com/unslothai/unsloth",
+         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
+         "path": "studio/install_python_stack.py",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c321",
+         "kind": "source",
+         "repositoryId": "403",
+         "repositoryName": "github.com/scip-code/scip-java",
+         "revision": "e66c04f33242322f41e18b5cb93a1c4969d56e49",
+         "path": "bin/docker-setup.sh",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c322",
+         "kind": "source",
+         "repositoryId": "404",
+         "repositoryName": "github.com/scip-code/scip-go",
+         "revision": "96ea8ff3c3a5add1c6c22239af31826533b876a0",
+         "path": "flake.nix",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c323",
+         "kind": "source",
+         "repositoryId": "463",
+         "repositoryName": "github.com/meta/flow",
+         "revision": "93703dd4ee6b1449bd1a87e47ae54ccac9e3a4ad",
+         "path": ".circleci/cacert.pem",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c324",
+         "kind": "source",
+         "repositoryId": "698",
+         "repositoryName": "github.com/PrefectHQ/prefect",
+         "revision": "b055980caf24955eebcb51fe6c9088522f48208a",
+         "path": "scripts/check_image_ca_trust.py",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c325",
+         "kind": "source",
+         "repositoryId": "892",
+         "repositoryName": "github.com/apollographql/apollo-server",
+         "revision": "89486b20b528db5c4dee9af2b84aa72bd7a70248",
+         "path": ".cacert.pem",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c326",
+         "kind": "source",
+         "repositoryId": "104",
+         "repositoryName": "github.com/caddyserver/caddy",
+         "revision": "b5d67d65400e723c4c4863624d3dffab1f34db57",
+         "path": "go.mod",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c327",
+         "kind": "source",
+         "repositoryId": "617",
+         "repositoryName": "github.com/envoyproxy/gateway",
+         "revision": "fa68f41a8644ad9dfed4fad5d5481b2c298747d6",
+         "path": "test/go.mod",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c328",
+         "kind": "source",
+         "repositoryId": "792",
+         "repositoryName": "github.com/grafana/alloy",
+         "revision": "64f2c2e324cc86b485f40136cac41d4670f55c46",
+         "path": "collector/go.mod",
+         "advisoryId": null,
+         "findingId": null
         },
         {
          "key": "c329",
-         "kind": "finding",
-         "repositoryId": "462",
-         "repositoryName": "github.com/meta/infer",
-         "revision": null,
-         "path": null,
+         "kind": "source",
+         "repositoryId": "792",
+         "repositoryName": "github.com/grafana/alloy",
+         "revision": "64f2c2e324cc86b485f40136cac41d4670f55c46",
+         "path": "go.mod",
          "advisoryId": null,
-         "findingId": "128694"
+         "findingId": null
         },
         {
          "key": "c330",
-         "kind": "finding",
-         "repositoryId": "466",
-         "repositoryName": "github.com/biomejs/biome",
-         "revision": null,
-         "path": null,
+         "kind": "source",
+         "repositoryId": "622",
+         "repositoryName": "github.com/tailscale/tailscale",
+         "revision": "8c3db134d8f790f14f0b1a0850120788bd17dffd",
+         "path": "go.mod",
          "advisoryId": null,
-         "findingId": "129222"
+         "findingId": null
         },
         {
          "key": "c331",
-         "kind": "finding",
-         "repositoryId": "470",
-         "repositoryName": "github.com/parcel-bundler/parcel",
-         "revision": null,
-         "path": null,
+         "kind": "source",
+         "repositoryId": "698",
+         "repositoryName": "github.com/PrefectHQ/prefect",
+         "revision": "b055980caf24955eebcb51fe6c9088522f48208a",
+         "path": "scripts/tests/test_image_ca_trust.py",
          "advisoryId": null,
-         "findingId": "129412"
+         "findingId": null
         },
         {
          "key": "c332",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "PYSEC-2020-192",
+         "kind": "source",
+         "repositoryId": "107",
+         "repositoryName": "github.com/prometheus/prometheus",
+         "revision": "20e94e8b54b2cf608ed46bf76858bbebce9afdee",
+         "path": "CHANGELOG.md",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c333",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2026-8643",
+         "kind": "source",
+         "repositoryId": "369",
+         "repositoryName": "github.com/Unstructured-IO/unstructured",
+         "revision": "d505b6010964de066a33fcce716a644e5887e7d3",
+         "path": "CHANGELOG.md",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c334",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2026-13346",
+         "kind": "source",
+         "repositoryId": "606",
+         "repositoryName": "github.com/siderolabs/talos",
+         "revision": "2c8c6bf0f39cf4bc537d43a3857e704634ca7be2",
+         "path": "internal/app/machined/pkg/controllers/secrets/data/ca-certificates",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c335",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2023-5752",
+         "kind": "source",
+         "repositoryId": "608",
+         "repositoryName": "github.com/prometheus-operator/prometheus-operator",
+         "revision": "e8b8b0e18862a65d9b665ab64b0d4af0c667467c",
+         "path": "CHANGELOG.md",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c336",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2026-6357",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "examples/data/gcp/roots.pem",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c337",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2019-20916",
+         "kind": "source",
+         "repositoryId": "811",
+         "repositoryName": "github.com/getsentry/sentry-java",
+         "revision": "346fffa2642d548283428e42e5223475547d7dad",
+         "path": "sentry/src/test/java/io/sentry/transport/DistrustedCertificatesTest.kt",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c338",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2013-1629",
+         "kind": "source",
+         "repositoryId": "892",
+         "repositoryName": "github.com/apollographql/apollo-server",
+         "revision": "89486b20b528db5c4dee9af2b84aa72bd7a70248",
+         "path": "docs/source/security/proxy-configuration.md",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c339",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2013-5123",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic-xds/src/xds/cert_provider/mod.rs",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c340",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2026-1703",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic-xds/src/xds/cert_provider/verifier.rs",
+         "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c341",
-         "kind": "advisory",
-         "repositoryId": null,
-         "repositoryName": null,
-         "revision": null,
-         "path": null,
-         "advisoryId": "CVE-2021-3572",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic-xds/src/xds/cert_provider/file_watcher.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c342",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic-xds/src/xds/bootstrap.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c343",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic-xds/src/xds/cluster_discovery.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c344",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "grpc-xds/src/dependency_manager/cluster_graph.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c345",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic/src/transport/channel/tls.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c346",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "grpc-rustls/src/lib.rs",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c347",
+         "kind": "source",
+         "repositoryId": "771",
+         "repositoryName": "github.com/grpc/grpc-rust",
+         "revision": "831ba3d911d6ca03ce4b04f699defae2919bb7d7",
+         "path": "tonic/src/transport/tls.rs",
+         "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "ae591962-21dd-4dab-a411-a99aab96a208",
-         "name": "list_advisories",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:40.814601+00:00",
-         "completedAt": "2026-11-08T21:33:41.104474+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"eMudhra\"}",
-         "stepNumber": 1
-        },
-        {
-         "toolInvocationId": "4324f1c8-848a-4364-93eb-c35f021732bc",
+         "toolInvocationId": "65e3a294-09b0-45b9-a4d2-438067006969",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 20,
-         "startedAt": "2026-11-08T21:33:40.814601+00:00",
-         "completedAt": "2026-11-08T21:33:40.844917+00:00",
+         "startedAt": "2026-12-07T20:38:29.034515+00:00",
+         "completedAt": "2026-12-07T20:38:29.06766+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"\\\"eMudhra\\\"\", \"limit\": 20}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "9220c72e-a338-4861-a1fa-63e29a6d9337",
-         "name": "find_package",
+         "toolInvocationId": "3c73fea7-7c7a-4ede-b3c4-d8e9e8c2e7d0",
+         "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:33:40.814601+00:00",
-         "completedAt": "2026-11-08T21:33:40.87487+00:00",
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:38:29.034515+00:00",
+         "completedAt": "2026-12-07T20:38:29.360555+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"certifi\"}",
+         "arguments": "{\"query\": \"eMudhra\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "4cbb05bf-6ac1-4e9d-8dea-ccce8b6f3644",
+         "toolInvocationId": "85c2e2a8-383e-4438-8aa7-4044a6417049",
          "name": "get_advisory",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.501915+00:00",
+         "startedAt": "2026-12-07T20:38:32.822471+00:00",
+         "completedAt": "2026-12-07T20:38:32.966027+00:00",
+         "subagent": false,
+         "arguments": "{\"advisory\": \"CVE-2026-111943\"}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "37f75b77-812c-4fbc-9481-d64b93524fc0",
+         "name": "get_advisory",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:38:32.822471+00:00",
+         "completedAt": "2026-12-07T20:38:32.933186+00:00",
          "subagent": false,
          "arguments": "{\"advisory\": \"CVE-2026-115570\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "3f33bd78-4811-45d0-b2a7-b1054f23c31e",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 4,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.509143+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2026-115570\", \"states\": [\"open\", \"uncertain\", \"dismissed\", \"resolved\"]}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "9928093f-a5af-4437-884d-08f4d2f015ea",
-         "name": "find_package",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 50,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.586025+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"pypi/certifi\"}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "6bfe1cac-49c4-4882-9693-ff0a25932cd0",
-         "name": "find_package",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.539579+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"hex/certifi\"}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "dc830ec7-d091-494f-a2d5-ea17c0f48f70",
-         "name": "find_package",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 28,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.602705+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"webpki-roots\"}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "7907d67a-59b6-4793-bc0f-a1f676c3c9c1",
+         "toolInvocationId": "ce5036c2-4478-4d91-aac1-f7a47fedccc2",
          "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 3,
-         "startedAt": "2026-11-08T21:33:48.454053+00:00",
-         "completedAt": "2026-11-08T21:33:48.778972+00:00",
+         "startedAt": "2026-12-07T20:38:32.822471+00:00",
+         "completedAt": "2026-12-07T20:38:33.139181+00:00",
          "subagent": false,
          "arguments": "{\"query\": \"emSign\"}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "da2181d9-5af5-4c78-9c7f-d7726a10bca0",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.510592+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"GHSA-6q48-6c7w-9gw2\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "729446ed-360e-4d57-802b-8e22982f4b0c",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.530687+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"GHSA-hq85-5cpj-mr62\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "cd73c9fb-7655-4dc4-b2e1-7c7d0629da83",
-         "name": "get_advisory",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.530687+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2026-111943\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "afd7b141-96e4-4854-b517-c3830f1dd6c6",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 100,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.530687+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"GHSA-6q48-6c7w-9gw2\", \"limit\": 100}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "52d1a791-5d47-462d-9059-b0749edb4a9c",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 6,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.55335+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"GHSA-hq85-5cpj-mr62\", \"limit\": 100}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "34f2739e-c7a0-40fa-85ab-cf13287dc3cb",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 56,
-         "startedAt": "2026-11-08T21:33:55.454255+00:00",
-         "completedAt": "2026-11-08T21:33:55.55335+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"CVE-2026-111943\", \"limit\": 100}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "58431b0a-c808-46d3-bd69-ca3d09d95b58",
-         "name": "list_security_findings",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 43,
-         "startedAt": "2026-11-08T21:34:06.630213+00:00",
-         "completedAt": "2026-11-08T21:34:06.675063+00:00",
-         "subagent": false,
-         "arguments": "{\"advisory\": \"GHSA-6q48-6c7w-9gw2\", \"limit\": 100, \"continuation\": \"MAo5MzQ1Ngo1\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "a5f7ab4b-1652-46eb-b3e1-419124fb5580",
-         "name": "list_advisories",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 2,
-         "startedAt": "2026-11-08T21:34:06.630213+00:00",
-         "completedAt": "2026-11-08T21:34:06.927542+00:00",
-         "subagent": false,
-         "arguments": "{\"query\": \"compromised intermediate\"}",
-         "stepNumber": 4
-        },
-        {
-         "toolInvocationId": "1d0f6e19-b24b-4e20-950f-c80e370f37ed",
+         "toolInvocationId": "767c2e34-72c5-4c8d-bc4d-ff20f9381af0",
          "name": "list_advisories",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 10,
-         "startedAt": "2026-11-08T21:34:06.630213+00:00",
-         "completedAt": "2026-11-08T21:34:06.669995+00:00",
+         "startedAt": "2026-12-07T20:38:32.822471+00:00",
+         "completedAt": "2026-12-07T20:38:33.174272+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"pypi/pip\", \"limit\": 10}",
+         "arguments": "{\"query\": \"intermediate\", \"affected\": true}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "e9cd6705-a5a9-493b-b36e-71e43eb43b29",
+         "name": "get_advisory",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:38:38.681765+00:00",
+         "completedAt": "2026-12-07T20:38:38.821747+00:00",
+         "subagent": false,
+         "arguments": "{\"advisory\": \"CVE-2026-144304\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "fc3f52ed-9042-4e29-b244-1ddc867d8d01",
+         "name": "get_advisory",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:38:38.681765+00:00",
+         "completedAt": "2026-12-07T20:38:38.802375+00:00",
+         "subagent": false,
+         "arguments": "{\"advisory\": \"GHSA-hq85-5cpj-mr62\"}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "15a95ad3-153a-4fe2-a64d-5d85373d7972",
+         "name": "list_security_findings",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 24,
+         "startedAt": "2026-12-07T20:38:38.681765+00:00",
+         "completedAt": "2026-12-07T20:38:38.796381+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"cargo/webpki-roots\", \"limit\": 100}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "12146d58-7765-4047-8695-36905091a377",
+         "name": "list_security_findings",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 15,
+         "startedAt": "2026-12-07T20:38:38.681765+00:00",
+         "completedAt": "2026-12-07T20:38:38.802375+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"cargo/webpki-root-certs\", \"limit\": 100}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "082c748a-a44e-4ac5-a6eb-daa5b1d3b773",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:38:46.377468+00:00",
+         "completedAt": "2026-12-07T20:38:46.409764+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"emSign ECC Root CA - G3\\\" -file:\\\\.md$ -file:CHANGELOG\", \"limit\": 20}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "d7f4e355-8d33-4889-910e-e3ed51e3c8a7",
-         "name": "list_advisories",
+         "toolInvocationId": "4a52cd51-b1c3-4ba2-b434-3112777ce44c",
+         "name": "find_package",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 4,
+         "startedAt": "2026-12-07T20:38:46.377468+00:00",
+         "completedAt": "2026-12-07T20:38:46.479899+00:00",
+         "subagent": false,
+         "arguments": "{\"package\": \"golang.org/x/crypto/x509roots/fallback\"}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "dfd8000b-a615-44a5-929d-b0027cc64837",
+         "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:34:06.630213+00:00",
-         "completedAt": "2026-11-08T21:34:06.660411+00:00",
+         "startedAt": "2026-12-07T20:38:46.377468+00:00",
+         "completedAt": "2026-12-07T20:38:46.447249+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"hex/certifi\"}",
+         "arguments": "{\"package\": \"npm/ssl-root-cas\"}",
          "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "19ee9a8f-a378-4d5f-9042-d55a3bb0cb01",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:38:52.305232+00:00",
+         "completedAt": "2026-12-07T20:38:52.32557+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"emSign ECC Root CA - G3\\\" -file:\\\\.md$ -file:CHANGELOG\", \"limit\": 20, \"continuation\": \"AQEHZGVtby12MQjfVKIXZjyyCN9UpC_XVrIyaUg1VDGBMq4gJ0pnLG5ONCxKhChhNlkHxorvYVUBngF_______he3wAAAGQAAAAAAAACmgAAAAAAAADOzzMPznJFTnbiVmu9miI_ZL8V8VzSVmyvAy8xZBBbXy8\"}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "fcf6edf0-f652-4eac-975b-011dba2819d6",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:38:52.305232+00:00",
+         "completedAt": "2026-12-07T20:38:52.330153+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"emSign Root CA - G1\\\" OR \\\"emSign ECC Root CA - G3\\\" OR \\\"CN=emSign\\\"\", \"limit\": 20}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "b450712b-ed91-4fa7-9e52-2c0efdc06cb7",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:38:56.777283+00:00",
+         "completedAt": "2026-12-07T20:38:56.791283+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"ECC Root CA - G3\\\" OR \\\"AAA Certificate Services\\\"\", \"repositories\": [\"siderolabs/talos\"]}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "1b6f71df-8a68-4ffe-b3b3-ab4273be9af7",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:38:56.777283+00:00",
+         "completedAt": "2026-12-07T20:38:56.796026+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"cacert.pem\\\"\", \"repositories\": [\"meta/flow\",\"apollographql/apollo-server\"]}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "71cb6dd4-c988-4848-a6e9-a525b1990800",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 6,
+         "startedAt": "2026-12-07T20:38:56.777283+00:00",
+         "completedAt": "2026-12-07T20:38:56.803957+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"AAA Certificate Services\\\" file:(cacert|ca-bundle|ca-certificates|roots|certificates)\", \"limit\": 20}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "7179c9dc-b43a-498a-a0bc-665d67c0b75e",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:39:00.140191+00:00",
+         "completedAt": "2026-12-07T20:39:00.166012+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"cacert\", \"repositories\": [\"meta/flow\"]}",
+         "stepNumber": 7
+        },
+        {
+         "toolInvocationId": "089a18c3-e3b5-47f9-968d-cebb6cbff022",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:39:00.140191+00:00",
+         "completedAt": "2026-12-07T20:39:00.159817+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\".cacert\\\" OR NODE_EXTRA_CA_CERTS OR cafile\", \"repositories\": [\"apollographql/apollo-server\"]}",
+         "stepNumber": 7
+        },
+        {
+         "toolInvocationId": "672e4b32-1791-41fc-9ba0-97f2d9b9068c",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:39:00.140191+00:00",
+         "completedAt": "2026-12-07T20:39:00.170319+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"roots.pem\", \"repositories\": [\"grpc/grpc-rust\"]}",
+         "stepNumber": 7
         }
        ],
-       "steps": [
-        {
-         "stepNumber": 1,
-         "text": "I'll check advisories, CA-bundle packages and literal eMudhra certificates in parallel."
-        },
-        {
-         "stepNumber": 2,
-         "text": "I'll check the advisory's findings and the main bundled CA-store packages next."
-        },
-        {
-         "stepNumber": 3,
-         "text": "I'll pull the findings for the three CA-store advisories and their affected ranges."
-        },
-        {
-         "stepNumber": 4,
-         "text": "I have about 100 of the 143 certifi findings so far. Next I'll get the rest, and check pip, hex certifi and other advisory titles for ecosystems I haven't covered yet."
-        }
-       ],
+       "steps": [],
        "profileId": "a0c0a200-0000-4000-8000-000000000002",
        "profileName": "Deep review",
        "artifacts": []
@@ -10326,8 +12974,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000e",
     "title": "tj-actions/changed-files was compromised in March 2025. Which workflows use it,…",
-    "createdAt": "2026-11-08T21:34:55.953327+00:00",
-    "lastActivityAt": "2026-11-08T21:34:55.953327+00:00",
+    "createdAt": "2026-12-07T20:43:14.010751+00:00",
+    "lastActivityAt": "2026-12-07T20:43:14.010751+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -10338,7 +12986,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000010",
      "ordinal": 1,
      "text": "tj-actions/changed-files was compromised in March 2025. Which workflows use it, how is each pinned, and which have findings?",
-     "createdAt": "2026-11-08T21:34:55.953327+00:00",
+     "createdAt": "2026-12-07T20:43:14.010751+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -10351,13 +12999,13 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000010",
-       "createdAt": "2026-11-08T21:34:55.953327+00:00",
-       "completedAt": "2026-11-08T21:35:33.347186+00:00",
+       "createdAt": "2026-12-07T20:43:14.010751+00:00",
+       "completedAt": "2026-12-07T20:43:50.838518+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 43,
-       "answer": "Nine repositories use `tj-actions/changed-files`, in 11 files. Five pin it to a full commit SHA and four use a movable tag. Only two repositories have findings, and all four of those findings are **uncertain**, not confirmed. None are open, dismissed or resolved. No file references the malicious commit `0e58ed8671d6b60d0890c21b07f8835ace038e67` named in [CVE-2025-30066 / GHSA-mrrh-fwg8-r2c3](cite:c26).\n\n## Usage and pinning\n\n| Repository | File (job) | Pin | Findings |\n|---|---|---|---|\n| argoproj/argo-cd | [ci-build.yaml](cite:c2:48) (`changes`) | SHA `9426d409…` with comment `# v47.0.6` | none |\n| deepset-ai/haystack | [release_notes.yml](cite:c3:40) (`reno`) | SHA `9426d409…` with comment `# v47.0.6` | none |\n| deepset-ai/haystack | [tests.yml](cite:c4:191) (`mypy`) | SHA `9426d409…` with comment `# v47.0.6` | none |\n| vitejs/vite | [ci.yml](cite:c11:50) (`changed`) | SHA `9426d409…` with comment `# v47.0.6` | none |\n| huggingface/peft | [test-docker-build.yml](cite:c7:24) (`get_changed_files`) | SHA `9426d409…` with comment `# v47.0.6` | none |\n| huggingface/accelerate | [build_and_run_tests.yml](cite:c6:27) (`check-for-source`) | SHA `9426d409…` with comment **`#v42`** | none |\n| a2aproject/A2A | [links.yaml](cite:c1:36) (`linkCheckerPR`) | tag `@v47` | none |\n| triton-lang/triton | [runner-preparation.yml](cite:c10:40) (`prepare`) | tag `@v47` | none |\n| milvus-io/milvus | [main.yaml](cite:c8:76) (`Build`) | tag `@v46` | [CVE-2025-30066, uncertain, high](cite:c25) |\n| milvus-io/milvus | [python-lint.yaml](cite:c9:41) (`ruff`) | tag `@v46` | [CVE-2025-30066, uncertain, high](cite:c24) |\n| github/codeql | [action1/action.yml](cite:c5:43) (test fixture, composite action) | tag `@v40` | [CVE-2025-30066, uncertain, high](cite:c22); [CVE-2023-51664, uncertain, high](cite:c23) |\n\n## Notes\n\n- **The findings and why they are uncertain.** The advisory covers versions from 0 up to the fix in 46.0.1 ([advisory](cite:c26)). A major-version tag like `v46` or `v40` doesn't name an exact release, so the tool can't place it in that range. That is why the milvus and codeql findings are uncertain. `v47` sits above the fixed version, so A2A and triton have no finding. The codeql file is a test fixture, not a workflow that runs. Its `v40` also matches CVE-2023-51664 (command injection in output filenames, fixed in 41).\n- **Tags can still be moved.** The advisory says the attack worked by repointing existing tags to the malicious commit. That means the four tag-based uses (`v47`, `v46`, `v40`) run whatever the tag points to when the job runs. The five SHA-pinned repositories are not exposed to that.\n- **The accelerate comment doesn't match.** accelerate pins the same SHA `9426d409…` as the four repositories whose comment says `v47.0.6`, but its comment says `#v42` ([build_and_run_tests.yml](cite:c6:27)). I can't check which tag that commit belongs to, because I can't read the upstream repository. So the comment is wrong, or at least out of date.\n- **More codeql test files.** Other codeql test files also use the action with `@v40`, `@v41` and a few SHAs: [changed-files.yml](cite:c17:17-55), [test.yml](cite:c20:17) and [reusable_workflow.yml](cite:c21:33). They didn't appear in the package index or the findings. They are inputs for CodeQL's own query tests, and [vulnerable_actions.yml](cite:c12:16-39) lists vulnerable tag/SHA pairs.\n- **Mentions without usage.** modelcontextprotocol/rust-sdk refers to the attack only in a comment ([ci.yml](cite:c15:458-461)). unsloth checks that actions are pinned to commits ([test_actions_are_pinned_to_commits.py](cite:c19:181-185)). That test's message gives the advisory ID as `GHSA-mrrh-fwg8-l2gq`, but the advisory's alias is `GHSA-mrrh-fwg8-r2c3`.\n\nThe code can't tell you whether any of these workflows actually ran during the 14–15 March 2025 window. To find out, you'd need to check the Actions logs from those days, as the advisory recommends.",
+       "lastEventSequence": 83,
+       "answer": "I found tj-actions/changed-files in **22 repositories**. Four findings exist, and all are **uncertain**, not confirmed: three for CVE-2025-30066 (the March 2025 compromise) and one for CVE-2023-51664. They are in milvus-io/milvus (2) and a test fixture in github/codeql (2). No repository references the malicious commit `0e58ed8671d6b60d0890c21b07f8835ace038e67`: an exact-text search for it returned nothing.\n\n## What the advisory says\nThe [CVE-2025-30066 / GHSA-mrrh-fwg8-r2c3 advisory](cite:c45) says attackers moved existing version tags to point at a malicious commit. That commit printed runner secrets into the workflow logs between **14 and 15 March 2025**. Its affected range is everything below **46.0.1**, the fixed version. According to the advisory, the tags have since been reset and are safe again, but any secrets exposed in runs during that window should be rotated. Scanning the code can't show whether a workflow actually ran in that window.\n\n## Pinned to a full commit SHA (no findings)\n\nThese refer to a fixed commit, so a moved tag can't change what they run.\n\n| Repository | Workflow (job) | Pin / comment |\n|---|---|---|\n| argoproj/argo-cd | [ci-build.yaml](cite:c2:48) (changes) | `9426d409…` # v47.0.6 |\n| argoproj/argo-rollouts | [go.yml](cite:c3:28), [testing.yaml](cite:c4:33) | `9426d409…` # v47.0.6 |\n| argoproj/argo-workflows | [ci-build.yaml](cite:c5:47), [pr-feature.yaml](cite:c6:51) | `9426d409…` # v47.0.6 |\n| deepset-ai/haystack | [release_notes.yml](cite:c8:40), [tests.yml](cite:c9:191) | `9426d409…` # v47.0.6 |\n| huggingface/accelerate | [build_and_run_tests.yml](cite:c12:27) | `9426d409…` **# v42** ⚠️ |\n| huggingface/peft | [test-docker-build.yml](cite:c13:24) | `9426d409…` # v47.0.6 |\n| kubernetes-sigs/cluster-api | [release.yaml](cite:c14:25) (push_release_tags) | `9426d409…` # tag=v47.0.6 |\n| kyverno/kyverno | [check-devcontainer.yaml](cite:c15:33) | `9426d409…` # v47.0.6 |\n| linkerd/linkerd2 | [go.yml](cite:c16:12), [integration.yml](cite:c17:32) | `9426d409…` (no comment) |\n| linkerd/linkerd2-proxy | [fuzzers.yml](cite:c18:35), [pr.yml](cite:c19:21-43) (4×), [release.yml](cite:c20:68-74) (2×) | `9426d409…` (no comment) |\n| open-telemetry/opentelemetry-python | [check-links.yml](cite:c24:48) | `9426d409…` # v47.0.6 |\n| opensearch-project/OpenSearch | [gradle-check.yml](cite:c25:27) | `9426d409…` # v47.0.6 |\n| testcontainers/testcontainers-dotnet | [cicd.yml](cite:c26:45) | `9426d409…` # v47.0.6 |\n| vitejs/vite | [ci.yml](cite:c28:50) | `9426d409…` # v47.0.6 |\n| withastro/astro | [check-merge.yml](cite:c29:37) | `9426d409…` # v47.0.6 |\n| bridgecrewio/checkov | [pr-test.yml](cite:c7:43-363) (cfn-lint, eval-keys-test) | `ed68ef82…` **# v44** ⚠️ |\n| neondatabase/neon | [pre-merge-checks.yml](cite:c23:37-48) (meta, 2×) | `ed68ef82…` # v46.0.5 |\n\n⚠️ **The version comments next to some SHAs disagree:**\n- huggingface/accelerate labels `9426d409…` as `v42`, but 12 other repositories label the same commit `v47.0.6`.\n- bridgecrewio/checkov labels `ed68ef82…` as `v44`, but neondatabase/neon labels the same commit `v46.0.5`.\n\nThe index can't show which label is correct, because I can't look up tags in the upstream repository. The SHA is what actually runs. Neither SHA is the malicious commit, and the scanner raised no findings for them.\n\n## Pinned to a moving major tag\n\nThese refer to a tag that can be moved, which is how the 2025 attack worked.\n\n| Repository | Workflow (job) | Pin | Findings |\n|---|---|---|---|\n| a2aproject/A2A | [links.yaml](cite:c1:36) (linkCheckerPR) | `@v47` | none |\n| duckdb/duckdb | [Main.yml](cite:c10:152) (prepare) | `@v47` | none |\n| triton-lang/triton | [runner-preparation.yml](cite:c27:40) (prepare) | `@v47` | none |\n| milvus-io/milvus | [main.yaml](cite:c21:76) (Build) | `@v46` | [CVE-2025-30066, high, uncertain](cite:c33) |\n| milvus-io/milvus | [python-lint.yaml](cite:c22:41) (ruff) | `@v46` | [CVE-2025-30066, high, uncertain](cite:c32) |\n| github/codeql | [Models/action1/action.yml](cite:c11:43) | `@v40` | [CVE-2025-30066](cite:c30) and [CVE-2023-51664](cite:c31), both high, uncertain |\n\n**Why these are \"uncertain\":** for milvus, the [finding details](cite:c33) say it matched on \"action moving tag\". `v46` covers both affected releases (below 46.0.1) and fixed ones, so the scanner can't tell which commit the tag points to. The `@v47` tags are above the affected range and have no findings, but they can still be moved in future.\n\n## The github/codeql test fixtures\nAll the github/codeql uses are test inputs for CodeQL's own Actions queries, not workflows that run in CI. The dependency index only picked up [action1/action.yml](cite:c11:43). Code search found more fixtures using `@v40`/`@v41` and older SHAs, with no findings recorded:\n- [test.yml](cite:c35:17)\n- [reusable_workflow.yml](cite:c37:33)\n- [changed-files.yml](cite:c38:17-55)\n- [inter-job0.yml](cite:c39:24), [inter-job1.yml](cite:c40:24), [inter-job2.yml](cite:c41:24), [inter-job4.yml](cite:c42:24), [inter-job5.yml](cite:c43:24)\n- [matrix.yml](cite:c44:19)\n\nThis fits the index's warning that 62 workflow files in 15 repositories weren't parsed. Uses could be hidden in those files too.\n\n## What needs attention\n1. **milvus-io/milvus** is the only repository with findings on a real workflow. It uses a moving `@v46` tag in two workflows.\n2. **a2aproject/A2A, duckdb/duckdb and triton-lang/triton** have no findings, but use moving `@v47` tags.\n3. **huggingface/accelerate and bridgecrewio/checkov** pin by SHA, but their version comments disagree with other repositories pinning the same SHA.",
        "evidence": [
         {
          "key": "c1",
@@ -10382,6 +13030,56 @@ export const exampleConversations: ExampleConversation[] = [
         {
          "key": "c3",
          "kind": "source",
+         "repositoryId": "627",
+         "repositoryName": "github.com/argoproj/argo-rollouts",
+         "revision": "40088cc78ffc0e13366189227f95b4e3ff24fbea",
+         "path": ".github/workflows/go.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c4",
+         "kind": "source",
+         "repositoryId": "627",
+         "repositoryName": "github.com/argoproj/argo-rollouts",
+         "revision": "40088cc78ffc0e13366189227f95b4e3ff24fbea",
+         "path": ".github/workflows/testing.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c5",
+         "kind": "source",
+         "repositoryId": "626",
+         "repositoryName": "github.com/argoproj/argo-workflows",
+         "revision": "a25c64b80fc9295ebdc5729b4b50b2155c9ff190",
+         "path": ".github/workflows/ci-build.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c6",
+         "kind": "source",
+         "repositoryId": "626",
+         "repositoryName": "github.com/argoproj/argo-workflows",
+         "revision": "a25c64b80fc9295ebdc5729b4b50b2155c9ff190",
+         "path": ".github/workflows/pr-feature.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c7",
+         "kind": "source",
+         "repositoryId": "681",
+         "repositoryName": "github.com/bridgecrewio/checkov",
+         "revision": "7da6ab8de6c69c5fa7553aa6611afb79ea54009e",
+         "path": ".github/workflows/pr-test.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c8",
+         "kind": "source",
          "repositoryId": "323",
          "repositoryName": "github.com/deepset-ai/haystack",
          "revision": "bdc30ddba600f39391883573082bc56d721a1288",
@@ -10390,7 +13088,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c4",
+         "key": "c9",
          "kind": "source",
          "repositoryId": "323",
          "repositoryName": "github.com/deepset-ai/haystack",
@@ -10400,7 +13098,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c5",
+         "key": "c10",
+         "kind": "source",
+         "repositoryId": "718",
+         "repositoryName": "github.com/duckdb/duckdb",
+         "revision": "620752ed3cb3b5e05a05176263779b634f3432c9",
+         "path": ".github/workflows/Main.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c11",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -10410,7 +13118,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c6",
+         "key": "c12",
          "kind": "source",
          "repositoryId": "381",
          "repositoryName": "github.com/huggingface/accelerate",
@@ -10420,7 +13128,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c7",
+         "key": "c13",
          "kind": "source",
          "repositoryId": "379",
          "repositoryName": "github.com/huggingface/peft",
@@ -10430,7 +13138,77 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c8",
+         "key": "c14",
+         "kind": "source",
+         "repositoryId": "586",
+         "repositoryName": "github.com/kubernetes-sigs/cluster-api",
+         "revision": "9c88b01e98368c43c97e87c7a47f2fc9979fe479",
+         "path": ".github/workflows/release.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c15",
+         "kind": "source",
+         "repositoryId": "665",
+         "repositoryName": "github.com/kyverno/kyverno",
+         "revision": "19139f4b7983fc3373351913acf079640f573180",
+         "path": ".github/workflows/check-devcontainer.yaml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c16",
+         "kind": "source",
+         "repositoryId": "618",
+         "repositoryName": "github.com/linkerd/linkerd2",
+         "revision": "e64ff8dd4f3a6cfc81ffa207e075e0af72fa0608",
+         "path": ".github/workflows/go.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c17",
+         "kind": "source",
+         "repositoryId": "618",
+         "repositoryName": "github.com/linkerd/linkerd2",
+         "revision": "e64ff8dd4f3a6cfc81ffa207e075e0af72fa0608",
+         "path": ".github/workflows/integration.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c18",
+         "kind": "source",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": "24f771f67e4e416ff7a9ad66833006f8e0b341b8",
+         "path": ".github/workflows/fuzzers.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c19",
+         "kind": "source",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": "24f771f67e4e416ff7a9ad66833006f8e0b341b8",
+         "path": ".github/workflows/pr.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "619",
+         "repositoryName": "github.com/linkerd/linkerd2-proxy",
+         "revision": "24f771f67e4e416ff7a9ad66833006f8e0b341b8",
+         "path": ".github/workflows/release.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
          "kind": "source",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
@@ -10440,7 +13218,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c9",
+         "key": "c22",
          "kind": "source",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
@@ -10450,7 +13228,47 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c10",
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "712",
+         "repositoryName": "github.com/neondatabase/neon",
+         "revision": "fa504217c61bbcaf5c512d75830564541f917f8f",
+         "path": ".github/workflows/pre-merge-checks.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "784",
+         "repositoryName": "github.com/open-telemetry/opentelemetry-python",
+         "revision": "9ec2d312462e12ae5677a6a4dc1c03b0deb32af5",
+         "path": ".github/workflows/check-links.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
+         "kind": "source",
+         "repositoryId": "743",
+         "repositoryName": "github.com/opensearch-project/OpenSearch",
+         "revision": "2220907d3119897b8bd58cbc3c926787cd05ed2c",
+         "path": ".github/workflows/gradle-check.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "529",
+         "repositoryName": "github.com/testcontainers/testcontainers-dotnet",
+         "revision": "a4e439a300a3a05155f784cf455a5c226142b596",
+         "path": ".github/workflows/cicd.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
          "kind": "source",
          "repositoryId": "392",
          "repositoryName": "github.com/triton-lang/triton",
@@ -10460,7 +13278,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c11",
+         "key": "c28",
          "kind": "source",
          "repositoryId": "64",
          "repositoryName": "github.com/vitejs/vite",
@@ -10470,27 +13288,57 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c12",
+         "key": "c29",
          "kind": "source",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
-         "path": "actions/ql/lib/ext/config/vulnerable_actions.yml",
+         "repositoryId": "872",
+         "repositoryName": "github.com/withastro/astro",
+         "revision": "ebcaf69d3d7b9b2ac1879d08b45ffcdc70e4cfaf",
+         "path": ".github/workflows/check-merge.yml",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c13",
-         "kind": "source",
+         "key": "c30",
+         "kind": "advisory",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
-         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
-         "path": "actions/ql/lib/codeql/actions/dataflow/FlowSources.qll",
+         "revision": null,
+         "path": null,
          "advisoryId": null,
-         "findingId": null
+         "findingId": "126491"
         },
         {
-         "key": "c14",
+         "key": "c31",
+         "kind": "advisory",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "126490"
+        },
+        {
+         "key": "c32",
+         "kind": "advisory",
+         "repositoryId": "362",
+         "repositoryName": "github.com/milvus-io/milvus",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "121199"
+        },
+        {
+         "key": "c33",
+         "kind": "advisory",
+         "repositoryId": "362",
+         "repositoryName": "github.com/milvus-io/milvus",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "121198"
+        },
+        {
+         "key": "c34",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -10500,57 +13348,7 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c15",
-         "kind": "source",
-         "repositoryId": "243",
-         "repositoryName": "github.com/modelcontextprotocol/rust-sdk",
-         "revision": "d66a74d7fb8bb07cdb665bb21e61a6acacf04332",
-         "path": ".github/workflows/ci.yml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c16",
-         "kind": "source",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
-         "path": "actions/ql/lib/codeql/actions/dataflow/TaintSteps.qll",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c17",
-         "kind": "source",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
-         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/changed-files.yml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c18",
-         "kind": "source",
-         "repositoryId": "406",
-         "repositoryName": "github.com/github/codeql",
-         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
-         "path": "actions/ql/test/library-tests/basic/test.expected",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c19",
-         "kind": "source",
-         "repositoryId": "389",
-         "repositoryName": "github.com/unslothai/unsloth",
-         "revision": "7d896d8eec5a1b931c65cc579f7ba0369d08b602",
-         "path": "tests/studio/test_actions_are_pinned_to_commits.py",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c20",
+         "key": "c35",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -10560,7 +13358,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c21",
+         "key": "c36",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/library-tests/basic/test.expected",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c37",
          "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
@@ -10570,48 +13378,78 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c22",
-         "kind": "finding",
+         "key": "c38",
+         "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/changed-files.yml",
          "advisoryId": null,
-         "findingId": "126491"
+         "findingId": null
         },
         {
-         "key": "c23",
-         "kind": "finding",
+         "key": "c39",
+         "kind": "source",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
-         "revision": null,
-         "path": null,
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/inter-job0.yml",
          "advisoryId": null,
-         "findingId": "126490"
+         "findingId": null
         },
         {
-         "key": "c24",
-         "kind": "finding",
-         "repositoryId": "362",
-         "repositoryName": "github.com/milvus-io/milvus",
-         "revision": null,
-         "path": null,
+         "key": "c40",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/inter-job1.yml",
          "advisoryId": null,
-         "findingId": "121199"
+         "findingId": null
         },
         {
-         "key": "c25",
-         "kind": "finding",
-         "repositoryId": "362",
-         "repositoryName": "github.com/milvus-io/milvus",
-         "revision": null,
-         "path": null,
+         "key": "c41",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/inter-job2.yml",
          "advisoryId": null,
-         "findingId": "121198"
+         "findingId": null
         },
         {
-         "key": "c26",
-         "kind": "advisory",
+         "key": "c42",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/inter-job4.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c43",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/inter-job5.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c44",
+         "kind": "source",
+         "repositoryId": "406",
+         "repositoryName": "github.com/github/codeql",
+         "revision": "5780a0ddcecb1f5597cb17faa0927ee21779eb1a",
+         "path": "actions/ql/test/query-tests/Security/CWE-094/.github/workflows/matrix.yml",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c45",
+         "kind": "package",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10622,82 +13460,108 @@ export const exampleConversations: ExampleConversation[] = [
        ],
        "tools": [
         {
-         "toolInvocationId": "64c255b9-c16a-4ab1-9990-61730c36830c",
+         "toolInvocationId": "32d625d3-fc29-4021-8884-6df36e9e8811",
          "name": "find_package",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 9,
-         "startedAt": "2026-11-08T21:35:00.250798+00:00",
-         "completedAt": "2026-11-08T21:35:00.338751+00:00",
+         "resultCount": 22,
+         "startedAt": "2026-12-07T20:43:15.46412+00:00",
+         "completedAt": "2026-12-07T20:43:15.599073+00:00",
          "subagent": false,
          "arguments": "{\"package\": \"tj-actions/changed-files\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "d4bff572-a801-47de-b46a-497e6ab1f65e",
+         "toolInvocationId": "f660f826-cd7d-4c5c-95f0-ba2e3a12aa47",
          "name": "list_security_findings",
          "kind": "core",
          "state": "failed",
          "errorCode": "invalid_argument",
          "resultCount": null,
-         "startedAt": "2026-11-08T21:35:00.250798+00:00",
-         "completedAt": "2026-11-08T21:35:00.268356+00:00",
+         "startedAt": "2026-12-07T20:43:15.46412+00:00",
+         "completedAt": "2026-12-07T20:43:15.476923+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"actions/tj-actions/changed-files\", \"states\": [\"open\", \"uncertain\", \"dismissed\", \"resolved\"]}",
+         "arguments": "{\"package\": \"action/tj-actions/changed-files\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "a2795a96-0e39-4fcb-af9b-6aad1c329469",
+         "toolInvocationId": "1e06cb7a-1274-44f2-9089-08360c29fa03",
          "name": "list_security_findings",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 4,
-         "startedAt": "2026-11-08T21:35:04.414713+00:00",
-         "completedAt": "2026-11-08T21:35:04.454831+00:00",
+         "startedAt": "2026-12-07T20:43:17.013129+00:00",
+         "completedAt": "2026-12-07T20:43:17.119564+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"github-actions/tj-actions/changed-files\", \"states\": [\"open\", \"uncertain\", \"dismissed\", \"resolved\"]}",
+         "arguments": "{\"package\": \"github-actions/tj-actions/changed-files\", \"states\": [\"open\",\"uncertain\",\"dismissed\",\"resolved\"]}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "1065b74c-b660-4435-abcc-71e4ee2c4ff8",
+         "toolInvocationId": "6c27d169-b5c4-411a-b77f-4cd381268161",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 20,
-         "startedAt": "2026-11-08T21:35:04.414713+00:00",
-         "completedAt": "2026-11-08T21:35:04.44016+00:00",
+         "startedAt": "2026-12-07T20:43:19.918487+00:00",
+         "completedAt": "2026-12-07T20:43:19.948192+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"tj-actions/changed-files\\\"\", \"limit\": 20}",
-         "stepNumber": 2
+         "arguments": "{\"query\": \"\\\"tj-actions/changed-files@\\\"\", \"limit\": 20}",
+         "stepNumber": 3
         },
         {
-         "toolInvocationId": "1598c150-3f88-48fc-8284-51b873c5a79d",
-         "name": "read_file",
+         "toolInvocationId": "e8c7fb27-9285-4505-8a9e-e4c86663ec1a",
+         "name": "get_security_finding",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:10.508185+00:00",
-         "completedAt": "2026-11-08T21:35:10.527631+00:00",
+         "startedAt": "2026-12-07T20:43:19.918487+00:00",
+         "completedAt": "2026-12-07T20:43:19.981495+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"github/codeql\", \"path\": \"actions/ql/test/query-tests/Models/action1/action.yml\"}",
+         "arguments": "{\"repository\": \"milvus-io/milvus\", \"finding\": 121198}",
          "stepNumber": 3
         },
         {
-         "toolInvocationId": "eb159a11-5216-4aa5-8e9d-e6a4ffda6251",
+         "toolInvocationId": "5c5346b2-af3c-4eef-a004-f8dccbf34c67",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 20,
+         "startedAt": "2026-12-07T20:43:22.801116+00:00",
+         "completedAt": "2026-12-07T20:43:22.826411+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"tj-actions/changed-files@\\\"\", \"limit\": 20, \"continuation\": \"AQEHZGVtby12MQjfVKK6cRc4CN9UpNLiMTiQQaYeK2T8zu1GmePtt5Q78PHnfnswjzx7wVPgxe7kVQF_______C9vwAAAGQAAAAAAAACcgAAAAAAAABoGveSYDWEZMnr6u3WYJ9swu4qoihxPmiA9H5WepYmNJU\"}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "ea1a8499-c1b1-48db-a2a0-3b86a9929f82",
          "name": "get_advisory",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:10.508185+00:00",
-         "completedAt": "2026-11-08T21:35:10.544184+00:00",
+         "startedAt": "2026-12-07T20:43:25.361398+00:00",
+         "completedAt": "2026-12-07T20:43:25.457055+00:00",
          "subagent": false,
          "arguments": "{\"advisory\": \"CVE-2025-30066\"}",
-         "stepNumber": 3
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "0b8a3de0-8bd3-45da-b155-ecfeae8bdff7",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:43:27.261418+00:00",
+         "completedAt": "2026-12-07T20:43:27.279491+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"0e58ed8671d6b60d0890c21b07f8835ace038e67\\\"\"}",
+         "stepNumber": 6
         }
        ],
        "steps": [],
@@ -10717,8 +13581,8 @@ export const exampleConversations: ExampleConversation[] = [
    "conversation": {
     "conversationId": "a0c0a300-0000-4000-8000-00000000000f",
     "title": "React has high-severity ua-parser-js findings. Are they in code React ships?",
-    "createdAt": "2026-11-08T21:35:36.802226+00:00",
-    "lastActivityAt": "2026-11-08T21:35:36.802226+00:00",
+    "createdAt": "2026-12-07T20:40:18.410532+00:00",
+    "lastActivityAt": "2026-12-07T20:40:18.410532+00:00",
     "running": false,
     "revision": "1",
     "source": "Web"
@@ -10729,7 +13593,7 @@ export const exampleConversations: ExampleConversation[] = [
      "clientMessageId": "a0c0a600-0000-4000-8000-000000000011",
      "ordinal": 1,
      "text": "React has high-severity ua-parser-js findings. Are they in code React ships?",
-     "createdAt": "2026-11-08T21:35:36.802226+00:00",
+     "createdAt": "2026-12-07T20:40:18.410532+00:00",
      "profileId": "a0c0a200-0000-4000-8000-000000000002",
      "profileVersion": 4,
      "profileName": "Deep review",
@@ -10742,17 +13606,47 @@ export const exampleConversations: ExampleConversation[] = [
      "runs": [
       {
        "runId": "a0c0a400-0000-4000-8000-000000000011",
-       "createdAt": "2026-11-08T21:35:36.802226+00:00",
-       "completedAt": "2026-11-08T21:36:08.39947+00:00",
+       "createdAt": "2026-12-07T20:40:18.410532+00:00",
+       "completedAt": "2026-12-07T20:40:54.75164+00:00",
        "status": "terminal",
        "outcome": "completed",
        "failureCategory": null,
-       "lastEventSequence": 48,
-       "answer": "**No.** At revision `76baa3b5434f`, none of the 12 high-severity ua-parser-js findings are in code React publishes. All of them come from lockfiles of test and demo apps under `fixtures/`.\n\n## Where the findings are\n\nAll 12 open high findings involve three CVEs (CVE-2020-7733, CVE-2020-7793, CVE-2021-27292). Every one is a **transitive** dependency in a fixture lockfile:\n\n| Fixture lockfile | ua-parser-js version | Findings |\n|---|---|---|\n| [fixtures/legacy-jsx-runtimes/react-15/yarn.lock](cite:c39) | 0.7.22 | [c1](cite:c1), [c2](cite:c2) |\n| [fixtures/legacy-jsx-runtimes/react-14/yarn.lock](cite:c38) | 0.7.22 | [c3](cite:c3), [c4](cite:c4) |\n| [fixtures/fiber-debugger/yarn.lock](cite:c35) | 0.7.12 | [c5](cite:c5), [c6](cite:c6) |\n| [fixtures/expiration/yarn.lock](cite:c37) | 0.7.17 | [c7](cite:c7), [c8](cite:c8), [c9](cite:c9) |\n| [fixtures/attribute-behavior/yarn.lock](cite:c36) | 0.7.14 | [c10](cite:c10), [c11](cite:c11), [c12](cite:c12) |\n\nA sixth fixture, [fixtures/concurrent/time-slicing/yarn.lock](cite:c40), has ua-parser-js 0.7.28. It has no open high findings.\n\n## How it gets in\n\nThe details of [finding 78827](cite:c1) show the dependency path `react-dom 15.6.2 > fbjs 0.8.17 > ua-parser-js 0.7.22`. The fixture asks for that old release on purpose: its [package.json](cite:c42:1-6) declares `\"react\": \"15\"` and `\"react-dom\": \"15\"`. So the vulnerable package comes from **old React releases from the npm registry** that these test apps install, not from React's current source.\n\n## Why the published packages are not affected\n\n- **[packages/react-dom/package.json](cite:c43:19-24)** (version 19.3.0) depends only on `scheduler`, plus a peer dependency on `react`.\n- **[packages/react/package.json](cite:c44:1-52)** declares no dependencies at all.\n- Both `files` lists, [react-dom](cite:c43:25-50) and [react](cite:c44:11-22), contain only entry files and `cjs/`. No `fixtures/` content goes into the packages.\n- I searched every `package.json` under `packages/` for `\"ua-parser-js\"` or `\"fbjs\"` and found nothing.\n\n## Limits\n\n- I only read the `package.json` of the `react-15` fixture. The dependency path for the other fixtures (most likely an old `react`/`react-dom` pulling in `fbjs`) is inferred, not read.\n- The scan reports 75 npm files it could not parse and 15 manifests without a lockfile in this repository, so its coverage is incomplete. Still, the `packages/` manifests I checked rule out ua-parser-js as a dependency of the published `react` and `react-dom`.\n\nThe risk is limited to anyone who installs and runs these fixture apps locally, for example in a browser test.",
+       "lastEventSequence": 58,
+       "answer": "Mostly no. 10 of the 13 findings come from test fixtures that aren't published. The other 3 come from the root lockfile, and one of the packages behind them is a published one: `react-art` lists `create-react-class` as a runtime dependency. So `ua-parser-js` can end up in a consumer's install of `react-art`. It isn't bundled into React's own build output, though.\n\n## The 13 findings, grouped by lockfile\n\nAll are high-severity ReDoS advisories, and every one is transitive:\n\n| Lockfile | Version | Findings |\n|---|---|---|\n| root `yarn.lock` | 0.7.20 | [CVE-2021-27292](cite:c1), [CVE-2020-7733](cite:c2), [CVE-2020-7793](cite:c3) |\n| `fixtures/legacy-jsx-runtimes/react-15/yarn.lock` | 0.7.22 | [c4](cite:c4), [c5](cite:c5) |\n| `fixtures/fiber-debugger/yarn.lock` | 0.7.12 | [c6](cite:c6), [c7](cite:c7) |\n| `fixtures/expiration/yarn.lock` | 0.7.17 | [c8](cite:c8), [c9](cite:c9), [c10](cite:c10) |\n| `fixtures/attribute-behavior/yarn.lock` | 0.7.14 | [c11](cite:c11), [c12](cite:c12), [c13](cite:c13) |\n\n## Fixtures (10 findings): not shipped\n\nThese lockfiles belong to standalone test apps under `fixtures/`. For example, [the react-15 fixture finding](cite:c4) traces back to that fixture's own `package.json`, which pulls in `react-dom 15.6.2 > fbjs 0.8.17 > ua-parser-js`. They aren't part of any published package.\n\n## Root `yarn.lock` (3 findings): partly relevant\n\nAccording to [the finding](cite:c1), the chain is `create-react-class 15.6.3 > fbjs 0.8.16 > ua-parser-js 0.7.20`, plus 3 other paths that the tool doesn't name. It's declared in two places:\n\n1. **Root `package.json`:** `create-react-class` is under `devDependencies` in a `\"private\": true` workspace root ([package.json](cite:c18:1-6), [line 61](cite:c18:61)). This is build and test tooling only.\n2. **`packages/react-art/package.json`:** `create-react-class: ^15.6.2` is under **`dependencies`** ([package.json](cite:c22:24-28)). The `files` list publishes `Circle.js`, `Rectangle.js` and `Wedge.js` ([lines 32-40](cite:c22:32-40)). These files `require('create-react-class')` at runtime, as in [Circle.js](cite:c19:24) (same in [Rectangle.js](cite:c20:31) and [Wedge.js](cite:c21:27)).\n\nSo anyone who installs `react-art` also gets `create-react-class`, and through it whatever `fbjs` and `ua-parser-js` their own package manager resolves. React's `yarn.lock` doesn't ship, so the 0.7.20 pinned here isn't necessarily what they get.\n\n## What React's bundles contain\n\nThe Rollup build has a `forbidFBJSImports` plugin. It fails the build if any bundled module imports `fbjs/...` ([build.js](cite:c26:341-353)), and it runs in every bundle's plugin chain ([build.js](cite:c26:402-403)). So `fbjs`, and with it `ua-parser-js`, isn't bundled into `react`, `react-dom` and the other packages built this way. This is a guard on direct `fbjs/` imports. I didn't trace every external setting per bundle.\n\n## What I couldn't confirm\n\n- **The other 3 paths:** the tool doesn't name them, and searching inside `yarn.lock` returned nothing. I can't say which packages they belong to.\n- **Whether the vulnerable code is ever called:** the code of `create-react-class`, `fbjs` and `ua-parser-js` isn't in the index. I can't tell whether `react-art`'s use of `create-react-class` ever reaches the user-agent parsing.\n\n**Summary:** none of these findings is in React's bundled output. The only shipped exposure is a transitive runtime dependency for people who install `react-art`. Whether it's exploitable depends on code I couldn't read. The advisories list 0.7.24 as the fixed version for CVE-2021-27292, which covers the other two as well.",
        "evidence": [
         {
          "key": "c1",
-         "kind": "finding",
+         "kind": "advisory",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131331"
+        },
+        {
+         "key": "c2",
+         "kind": "advisory",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131330"
+        },
+        {
+         "key": "c3",
+         "kind": "advisory",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": null,
+         "path": null,
+         "advisoryId": null,
+         "findingId": "131329"
+        },
+        {
+         "key": "c4",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10761,8 +13655,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78827"
         },
         {
-         "key": "c2",
-         "kind": "finding",
+         "key": "c5",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10771,28 +13665,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78826"
         },
         {
-         "key": "c3",
-         "kind": "finding",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "78824"
-        },
-        {
-         "key": "c4",
-         "kind": "finding",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": null,
-         "path": null,
-         "advisoryId": null,
-         "findingId": "78823"
-        },
-        {
-         "key": "c5",
-         "kind": "finding",
+         "key": "c6",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10801,8 +13675,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78429"
         },
         {
-         "key": "c6",
-         "kind": "finding",
+         "key": "c7",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10811,8 +13685,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78428"
         },
         {
-         "key": "c7",
-         "kind": "finding",
+         "key": "c8",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10821,8 +13695,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78205"
         },
         {
-         "key": "c8",
-         "kind": "finding",
+         "key": "c9",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10831,8 +13705,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78204"
         },
         {
-         "key": "c9",
-         "kind": "finding",
+         "key": "c10",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10841,8 +13715,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "78203"
         },
         {
-         "key": "c10",
-         "kind": "finding",
+         "key": "c11",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10851,8 +13725,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "77440"
         },
         {
-         "key": "c11",
-         "kind": "finding",
+         "key": "c12",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10861,8 +13735,8 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "77439"
         },
         {
-         "key": "c12",
-         "kind": "finding",
+         "key": "c13",
+         "kind": "advisory",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -10871,267 +13745,17 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": "77438"
         },
         {
-         "key": "c13",
-         "kind": "source",
-         "repositoryId": "348",
-         "repositoryName": "github.com/BoundaryML/baml",
-         "revision": "8df529f9d19f80167f84be1a36b643ae3e05874b",
-         "path": "pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
          "key": "c14",
          "kind": "source",
-         "repositoryId": "135",
-         "repositoryName": "github.com/JetBrains/compose-multiplatform",
-         "revision": "986ae65bdb403552b21f4fdaad47d9bd90cbcebc",
-         "path": "examples/imageviewer/kotlin-js-store/yarn.lock",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "yarn.lock",
          "advisoryId": null,
          "findingId": null
         },
         {
          "key": "c15",
-         "kind": "source",
-         "repositoryId": "135",
-         "repositoryName": "github.com/JetBrains/compose-multiplatform",
-         "revision": "986ae65bdb403552b21f4fdaad47d9bd90cbcebc",
-         "path": "examples/nav_cupcake/kotlin-js-store/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c16",
-         "kind": "source",
-         "repositoryId": "135",
-         "repositoryName": "github.com/JetBrains/compose-multiplatform",
-         "revision": "986ae65bdb403552b21f4fdaad47d9bd90cbcebc",
-         "path": "html/kotlinx-browser-common-subset/kotlin-js-store/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c17",
-         "kind": "source",
-         "repositoryId": "77",
-         "repositoryName": "github.com/Mintplex-Labs/anything-llm",
-         "revision": "eda0eb5e25a4facbe2ea92d86612a39618bcb54c",
-         "path": "frontend/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c18",
-         "kind": "source",
-         "repositoryId": "76",
-         "repositoryName": "github.com/chartjs/Chart.js",
-         "revision": "71d44219e79e3ac41e6f9dc907022eebf574868d",
-         "path": "pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c19",
-         "kind": "source",
-         "repositoryId": "40",
-         "repositoryName": "github.com/dotnet/aspnetcore",
-         "revision": "e57553674668f6831bbe3af92758cc0cb12122ed",
-         "path": "package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c20",
-         "kind": "source",
-         "repositoryId": "332",
-         "repositoryName": "github.com/genkit-ai/genkit",
-         "revision": "8ee17216ec9c0aa973c78eef00ff3c89ff689ee0",
-         "path": "samples/js-angular/genkit-app/package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c21",
-         "kind": "source",
-         "repositoryId": "332",
-         "repositoryName": "github.com/genkit-ai/genkit",
-         "revision": "8ee17216ec9c0aa973c78eef00ff3c89ff689ee0",
-         "path": "samples/js-chatbot/genkit-app/package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c22",
-         "kind": "source",
-         "repositoryId": "332",
-         "repositoryName": "github.com/genkit-ai/genkit",
-         "revision": "8ee17216ec9c0aa973c78eef00ff3c89ff689ee0",
-         "path": "js/pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c23",
-         "kind": "source",
-         "repositoryId": "65",
-         "repositoryName": "github.com/hoppscotch/hoppscotch",
-         "revision": "39d25650bdb4e86464b2cd69174c567b86f57892",
-         "path": "pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c24",
-         "kind": "source",
-         "repositoryId": "302",
-         "repositoryName": "github.com/huggingface/huggingface.js",
-         "revision": "ecf362e3f3025c759940fd1e65803f3cb1aac0e9",
-         "path": "pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c25",
-         "kind": "source",
-         "repositoryId": "221",
-         "repositoryName": "github.com/jitsi/jitsi-meet",
-         "revision": "6404230885b5485190901f7fc1208c0c04ac13cf",
-         "path": "package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c26",
-         "kind": "source",
-         "repositoryId": "221",
-         "repositoryName": "github.com/jitsi/jitsi-meet",
-         "revision": "6404230885b5485190901f7fc1208c0c04ac13cf",
-         "path": "tests/package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c27",
-         "kind": "source",
-         "repositoryId": "74",
-         "repositoryName": "github.com/juliangarnier/anime",
-         "revision": "01b81be1df6843ccfe0a71c0699a746bf740dd77",
-         "path": "package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c28",
-         "kind": "source",
-         "repositoryId": "138",
-         "repositoryName": "github.com/ktorio/ktor",
-         "revision": "7542218509db74d7e99c7850974ec38642bcc859",
-         "path": "kotlin-js-store/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c29",
-         "kind": "source",
-         "repositoryId": "21",
-         "repositoryName": "github.com/lysine-dev/okhttp",
-         "revision": "00a922dca6ae2c7610545434e34ccc7786591209",
-         "path": "kotlin-js-store/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c30",
-         "kind": "source",
-         "repositoryId": "260",
-         "repositoryName": "github.com/mark3labs/mcp-go",
-         "revision": "acf999d599ff294f82b586d787d6d793daf2f9be",
-         "path": "www/bun.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c31",
-         "kind": "source",
-         "repositoryId": "463",
-         "repositoryName": "github.com/meta/flow",
-         "revision": "93703dd4ee6b1449bd1a87e47ae54ccac9e3a4ad",
-         "path": "website/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c32",
-         "kind": "source",
-         "repositoryId": "442",
-         "repositoryName": "github.com/meta/pyrefly",
-         "revision": "b738752eff2a89b61fd1ba65b260c81acceb1d67",
-         "path": "website/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c33",
-         "kind": "source",
-         "repositoryId": "318",
-         "repositoryName": "github.com/microsoft/autogen",
-         "revision": "d07c667a3239ea4ab7af62a53b0f4ff205a1f23d",
-         "path": "python/packages/autogen-studio/frontend/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c34",
-         "kind": "source",
-         "repositoryId": "305",
-         "repositoryName": "github.com/openai/openai-agents-js",
-         "revision": "a52bc6fab24a0b967befa5220c3430b4edbedb52",
-         "path": "pnpm-lock.yaml",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c35",
-         "kind": "source",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/fiber-debugger/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c36",
-         "kind": "source",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/attribute-behavior/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c37",
-         "kind": "source",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/expiration/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c38",
-         "kind": "source",
-         "repositoryId": "41",
-         "repositoryName": "github.com/react/react",
-         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/legacy-jsx-runtimes/react-14/yarn.lock",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c39",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
@@ -11141,147 +13765,289 @@ export const exampleConversations: ExampleConversation[] = [
          "findingId": null
         },
         {
-         "key": "c40",
+         "key": "c16",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/concurrent/time-slicing/yarn.lock",
+         "path": "CHANGELOG.md",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c41",
-         "kind": "source",
-         "repositoryId": "84",
-         "repositoryName": "github.com/usebruno/bruno",
-         "revision": "ec84bc09d9dfbbb000d3570f09e0a988da9db992",
-         "path": "package-lock.json",
-         "advisoryId": null,
-         "findingId": null
-        },
-        {
-         "key": "c42",
+         "key": "c17",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "fixtures/legacy-jsx-runtimes/react-15/package.json",
+         "path": "flow-typed.config.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c43",
+         "key": "c18",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "packages/react-dom/package.json",
+         "path": "package.json",
          "advisoryId": null,
          "findingId": null
         },
         {
-         "key": "c44",
+         "key": "c19",
          "kind": "source",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
-         "path": "packages/react/package.json",
+         "path": "packages/react-art/npm/Circle.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c20",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react-art/npm/Rectangle.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c21",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react-art/npm/Wedge.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c22",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react-art/package.json",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c23",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "scripts/flow/environment.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c24",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react-refresh/src/__tests__/ReactFresh-test.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c25",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react/src/__tests__/createReactClassIntegration-test.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c26",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "scripts/rollup/build.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c27",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "scripts/flow/config/flowconfig",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c28",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "packages/react-native-renderer/src/__mocks__/react-native/Libraries/ReactPrivate/deepFreezeAndThrowOnMutationInDev.js",
+         "advisoryId": null,
+         "findingId": null
+        },
+        {
+         "key": "c29",
+         "kind": "source",
+         "repositoryId": "41",
+         "repositoryName": "github.com/react/react",
+         "revision": "76baa3b5434fad315ece9cfd4d20d7a8d6c34a25",
+         "path": "scripts/jest/preprocessor.js",
          "advisoryId": null,
          "findingId": null
         }
        ],
        "tools": [
         {
-         "toolInvocationId": "2745cb1b-2f54-4497-8982-8393f08146dc",
+         "toolInvocationId": "c701c87e-0583-4d5f-b081-c0d86540a2dc",
          "name": "list_security_findings",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
-         "resultCount": 12,
-         "startedAt": "2026-11-08T21:35:40.477158+00:00",
-         "completedAt": "2026-11-08T21:35:40.539243+00:00",
+         "resultCount": 13,
+         "startedAt": "2026-12-07T20:40:20.143338+00:00",
+         "completedAt": "2026-12-07T20:40:20.271014+00:00",
          "subagent": false,
-         "arguments": "{\"package\": \"npm/ua-parser-js\", \"repository\": \"react\", \"severities\": [\"high\", \"critical\"]}",
+         "arguments": "{\"package\": \"npm/ua-parser-js\", \"repository\": \"react\"}",
          "stepNumber": 1
         },
         {
-         "toolInvocationId": "15a27fcf-afb4-46f4-90b0-2d89aeafd300",
-         "name": "find_package",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 25,
-         "startedAt": "2026-11-08T21:35:44.844847+00:00",
-         "completedAt": "2026-11-08T21:35:44.91074+00:00",
-         "subagent": false,
-         "arguments": "{\"package\": \"npm/ua-parser-js\"}",
-         "stepNumber": 2
-        },
-        {
-         "toolInvocationId": "f8ed4a54-353e-4d57-9ad8-95a9c2fbb1e7",
+         "toolInvocationId": "43f504e9-b3ca-4bf1-88d2-aa4508c86851",
          "name": "get_security_finding",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:44.844847+00:00",
-         "completedAt": "2026-11-08T21:35:45.122965+00:00",
+         "startedAt": "2026-12-07T20:40:22.38685+00:00",
+         "completedAt": "2026-12-07T20:40:22.763291+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"react/react\", \"finding\": 78827}",
+         "arguments": "{\"repository\": \"github.com/react/react\", \"finding\": 131331}",
          "stepNumber": 2
         },
         {
-         "toolInvocationId": "5766d062-854b-48da-b38b-ec046019e0c7",
+         "toolInvocationId": "2f779716-cb62-4227-8133-4e0483894df4",
+         "name": "get_security_finding",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:40:22.38685+00:00",
+         "completedAt": "2026-12-07T20:40:22.769694+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/react/react\", \"finding\": 78827}",
+         "stepNumber": 2
+        },
+        {
+         "toolInvocationId": "8278ea8f-2072-46de-bca1-451663d9cf4f",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 10,
+         "startedAt": "2026-12-07T20:40:26.615474+00:00",
+         "completedAt": "2026-12-07T20:40:26.631023+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"create-react-class\\\"\", \"repositories\": [\"github.com/react/react\"], \"limit\": 20}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "3fa5662a-ed2e-4e1a-bee0-058fa1c7e970",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 6,
+         "startedAt": "2026-12-07T20:40:26.615474+00:00",
+         "completedAt": "2026-12-07T20:40:26.636506+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"ua-parser-js\\\" OR \\\"fbjs\\\" -file:yarn\\\\.lock$\", \"repositories\": [\"github.com/react/react\"], \"limit\": 20}",
+         "stepNumber": 3
+        },
+        {
+         "toolInvocationId": "e25ddbcc-b6a9-41ae-91ea-217d19459b92",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:40:31.273452+00:00",
+         "completedAt": "2026-12-07T20:40:31.306105+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/react/react\", \"path\": \"packages/react-art/package.json\"}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "37e229cf-8e98-4f5f-b856-16aea8dc4f16",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:40:31.273452+00:00",
+         "completedAt": "2026-12-07T20:40:31.306105+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/react/react\", \"path\": \"package.json\", \"start_line\": 1, \"end_line\": 62}",
+         "stepNumber": 4
+        },
+        {
+         "toolInvocationId": "12665cdb-2c25-4820-ac0f-25802a46e8db",
          "name": "search_code",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 0,
-         "startedAt": "2026-11-08T21:35:49.740288+00:00",
-         "completedAt": "2026-11-08T21:35:49.756078+00:00",
+         "startedAt": "2026-12-07T20:40:31.273452+00:00",
+         "completedAt": "2026-12-07T20:40:31.289357+00:00",
          "subagent": false,
-         "arguments": "{\"query\": \"\\\"ua-parser-js\\\" OR \\\"fbjs\\\" file:^packages/.*package\\\\.json$\", \"repositories\": [\"react/react\"]}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "85192d14-fb56-4744-991f-3b49a3cea2c2",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:49.740288+00:00",
-         "completedAt": "2026-11-08T21:35:49.76154+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"react/react\", \"path\": \"fixtures/legacy-jsx-runtimes/react-15/package.json\", \"revision\": \"76baa3b5434f\"}",
-         "stepNumber": 3
-        },
-        {
-         "toolInvocationId": "97c632db-4cf3-4df0-9392-f73cfaae80a8",
-         "name": "read_file",
-         "kind": "core",
-         "state": "completed",
-         "errorCode": null,
-         "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:54.968545+00:00",
-         "completedAt": "2026-11-08T21:35:54.98874+00:00",
-         "subagent": false,
-         "arguments": "{\"repository\": \"react/react\", \"path\": \"packages/react-dom/package.json\", \"revision\": \"76baa3b5434f\"}",
+         "arguments": "{\"query\": \"/^(create-react-class|fbjs|ua-parser-js)@/ file:^yarn\\\\.lock$\", \"repositories\": [\"github.com/react/react\"]}",
          "stepNumber": 4
         },
         {
-         "toolInvocationId": "b6ffc7d4-34c5-433b-b4ba-0058d4a0bcb6",
+         "toolInvocationId": "df667699-e26b-41de-865e-b1a54f9b15c7",
+         "name": "search_code",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 0,
+         "startedAt": "2026-12-07T20:40:33.332393+00:00",
+         "completedAt": "2026-12-07T20:40:33.347596+00:00",
+         "subagent": false,
+         "arguments": "{\"query\": \"\\\"ua-parser-js\\\" OR \\\"create-react-class@\\\" OR \\\"fbjs@\\\" file:^yarn\\\\.lock$\", \"repositories\": [\"github.com/react/react\"]}",
+         "stepNumber": 5
+        },
+        {
+         "toolInvocationId": "bb2f434b-4424-4ea8-afea-62ed17b5b350",
          "name": "read_file",
          "kind": "core",
          "state": "completed",
          "errorCode": null,
          "resultCount": 1,
-         "startedAt": "2026-11-08T21:35:54.968545+00:00",
-         "completedAt": "2026-11-08T21:35:54.993384+00:00",
+         "startedAt": "2026-12-07T20:40:38.831341+00:00",
+         "completedAt": "2026-12-07T20:40:38.848943+00:00",
          "subagent": false,
-         "arguments": "{\"repository\": \"react/react\", \"path\": \"packages/react/package.json\", \"revision\": \"76baa3b5434f\"}",
-         "stepNumber": 4
+         "arguments": "{\"repository\": \"github.com/react/react\", \"path\": \"scripts/rollup/build.js\", \"start_line\": 335, \"end_line\": 360}",
+         "stepNumber": 6
+        },
+        {
+         "toolInvocationId": "2f4bb7a8-5d9c-46d0-bc6e-42df65b1ecf2",
+         "name": "read_file",
+         "kind": "core",
+         "state": "completed",
+         "errorCode": null,
+         "resultCount": 1,
+         "startedAt": "2026-12-07T20:40:38.831341+00:00",
+         "completedAt": "2026-12-07T20:40:38.853642+00:00",
+         "subagent": false,
+         "arguments": "{\"repository\": \"github.com/react/react\", \"path\": \"packages/react-art/npm/Circle.js\", \"start_line\": 1, \"end_line\": 40}",
+         "stepNumber": 6
         }
        ],
        "steps": [],
