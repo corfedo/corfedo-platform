@@ -144,6 +144,32 @@ public sealed class StatelessPaginationTests
         Assert.Equal(calls, f.First.Requests.Count + f.Second.Requests.Count);
     }
 
+    // A continuation continues only the request that produced it, and a changed request fails without an engine call. A request of
+    // another projection (select:repo, type:path) reads keys of another layout, so it answers as expired; a request changed within its
+    // projection (text, the case of a phrase, range cap, page size) is an invalid argument.
+    [Fact]
+    public async Task A_changed_request_answers_as_expired_for_another_projection_and_as_invalid_within_its_own()
+    {
+        await using var f = await FixtureAsync(TestOperations.Register, Capture());
+        var gateway = f.Serving.Forge.Search(false);
+        var request = new SearchCodeRequest { Query = "\"needle\"" };
+        var token = (await gateway.InvokeAsync(request, f.Authority, TestContext.Current.CancellationToken)).Page.Continuation!;
+        var calls = f.First.Requests.Count + f.Second.Requests.Count;
+        foreach (var (changed, code) in new[]
+        {
+            (request with { Query = "\"needle\" select:repo" }, FailureCode.ContinuationExpired),
+            (request with { Query = "type:path \"needle\"" }, FailureCode.ContinuationExpired),
+            (request with { Query = "\"other\"" }, FailureCode.InvalidArgument),
+            (request with { Query = "case:yes \"needle\"" }, FailureCode.InvalidArgument),
+            (request with { Options = new() { MaxRangesPerHit = 1 } }, FailureCode.InvalidArgument),
+            (request with { Options = new() { PageSize = 1 } }, FailureCode.InvalidArgument)
+        })
+            Assert.Equal(code, (await Assert.ThrowsAsync<OperationFailure>(() =>
+                gateway.InvokeAsync(changed with { Continuation = token }, f.Authority, TestContext.Current.CancellationToken).AsTask())).Code);
+        Assert.Equal(calls, f.First.Requests.Count + f.Second.Requests.Count);
+        Assert.Single((await gateway.InvokeAsync(request with { Continuation = token }, f.Authority, TestContext.Current.CancellationToken)).Page.Results);
+    }
+
     // Two groups page through file names and through repositories with signed continuations: each page continues where the merged
     // page ended, and following the continuations delivers every result once, in order.
     [Theory]

@@ -89,11 +89,13 @@ public sealed class ClassicSubstringSearchTests
             var request = new SearchCodeRequest { Query = "\"client\"", Options = new() { PageSize = 1 } };
             var first = (await gateway.InvokeAsync(request, calls.Authority, TestContext.Current.CancellationToken)).Page;
             Assert.NotNull(first.Continuation);
-            foreach (var changed in new SearchCodeRequest[]
-                { request with { Query = "\"client\" select:repo" },
-                  request with { Options = request.Options! with { MaxRangesPerHit = 1 } },
-                  request with { Query = "case:yes \"client\"" } })
-                Assert.Equal(FailureCode.InvalidArgument, (await Assert.ThrowsAsync<OperationFailure>(() => gateway.InvokeAsync(changed with { Continuation = first.Continuation }, calls.Authority, TestContext.Current.CancellationToken).AsTask())).Code);
+            // A request of another projection reads keys of another layout and answers as expired; one changed within its projection
+            // is an invalid argument.
+            foreach (var (changed, code) in new[]
+                { (request with { Query = "\"client\" select:repo" }, FailureCode.ContinuationExpired),
+                  (request with { Options = request.Options! with { MaxRangesPerHit = 1 } }, FailureCode.InvalidArgument),
+                  (request with { Query = "case:yes \"client\"" }, FailureCode.InvalidArgument) })
+                Assert.Equal(code, (await Assert.ThrowsAsync<OperationFailure>(() => gateway.InvokeAsync(changed with { Continuation = first.Continuation }, calls.Authority, TestContext.Current.CancellationToken).AsTask())).Code);
         }
         Assert.Empty(calls.First.HydrateRequests); Assert.Empty(calls.Second.HydrateRequests);
         Assert.Empty(calls.First.FileRequests); Assert.Empty(calls.Second.FileRequests);
