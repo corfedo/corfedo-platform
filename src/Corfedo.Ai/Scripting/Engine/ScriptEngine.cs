@@ -122,8 +122,8 @@ public sealed partial class ScriptEngine(ScriptingOptions options, LiveMemoryGua
         var message = error is JsError ? error.Get("name") + ": " + error.Get("message") : error.ToString();
         // Code that does not parse fails before it runs, with its location in the message.
         if (error is JsError && ParseLocation().Match(message) is { Success: true } parse)
-            return ScriptFailure.Of(ScriptFailure.SyntaxError, $"{message[..parse.Index]} at line {Line(int.Parse(parse.Groups[1].ValueSpan))}, column "
-                + $"{parse.Groups[2].ValueSpan}. Write plain JavaScript without TypeScript annotations.");
+            return ScriptFailure.Of(ScriptFailure.SyntaxError, $"{parse.Groups[1].ValueSpan} at line {Line(int.Parse(parse.Groups[2].ValueSpan))}, column "
+                + $"{parse.Groups[3].ValueSpan}. Write plain JavaScript without TypeScript annotations.");
         // The stack's first frame in the script locates the error; the code starts on the wrapper's second line.
         var frame = error is JsError && error.Get("stack") is { } stack && stack.IsString() ? ScriptFrame().Match(stack.AsString()) : null;
         var (line, column) = frame is { Success: true } ? (int.Parse(frame.Groups[1].ValueSpan), int.Parse(frame.Groups[2].ValueSpan))
@@ -159,7 +159,7 @@ public sealed partial class ScriptEngine(ScriptingOptions options, LiveMemoryGua
     [GeneratedRegex(@"script\.js:(\d+):(\d+)")]
     private static partial Regex ScriptFrame();
 
-    [GeneratedRegex(@"^SyntaxError: .* \(script\.js:(\d+):(\d+)\)$")]
+    [GeneratedRegex(@"^SyntaxError: (.*) \(script\.js:(\d+):(\d+)\)$")]
     private static partial Regex ParseLocation();
 }
 

@@ -93,9 +93,8 @@ public sealed class ScriptEngineTests
     public async Task Syntax_errors_and_thrown_errors_name_the_line_and_column_of_the_code()
     {
         var typed = await RunAsync("const a = 1;\nconst b: number = 2;\nreturn b;");
-        Assert.Equal(ScriptFailure.SyntaxError, typed.Failure!.Code);
-        Assert.Contains("at line 2, column 8", typed.Failure.Message);
-        Assert.EndsWith("Write plain JavaScript without TypeScript annotations.", typed.Failure.Message);
+        Assert.Equal((ScriptFailure.SyntaxError, "Missing initializer in const declaration at line 2, column 8. Write plain JavaScript without TypeScript annotations."),
+            (typed.Failure!.Code, typed.Failure.Message));
         var thrown = await RunAsync("const a = 1;\n\nthrow new RangeError('too far');");
         Assert.Equal((ScriptFailure.Failed, "RangeError: too far at line 3, column 7"), (thrown.Failure!.Code, thrown.Failure.Message));
         var awaited = await RunAsync("await tools.call('search_code', {});\nnull.x;");
