@@ -16,7 +16,18 @@ public sealed record ListRepositoriesArguments
 
 public sealed record SearchCodeArguments
 {
-    [Description("What to find: a description or identifiers, text in double quotes such as \"PlatformComposition\" (inside quotes, \\\" is a quote and other backslashes are literal), or a regular expression between slashes such as /Require\\w+/. Quoted text and patterns match exactly. Uppercase AND, OR and NOT combine words, quoted texts, patterns and filters, such as \"retry\" OR \"backoff\". Add file: with a path regular expression to limit paths, or case:yes to match the case of quoted text and patterns. Scope filters joined by OR in parentheses, such as (depends_on:npm/axios OR depends_on:npm/got), match any of them. Filters Corfedo does not support, such as rev: or author:, are errors; quote them to search the text. depends_on:ecosystem/package, such as depends_on:nuget/Npgsql, optionally with a version constraint after @ such as depends_on:npm/lodash@<4.17.21 or @>=2.0.0,<2.17.1 (a bare version is exact, , joins conditions and || alternatives), and affected_by: with an advisory ID such as affected_by:GHSA-xxxx-xxxx-xxxx limit the search to the repositories that depend on the package or are affected by the advisory. A filter prefixed with - leaves out what it matches, such as -file:\\.md$; select:repo returns the repositories with matches instead of files."), StringLength(1000, MinimumLength = 1)]
+    [Description(
+        "The whole search in one string: what to find, then the filters that narrow it. For example, the arguments {\"query\": \"retry file:^src/\", \"repositories\": [\"acme/api\"]} search acme/api for retry in files under src/.\n"
+        + "What to find: words (a description or identifiers), text in double quotes, which matches exactly (inside quotes, \\\" is a quote and other backslashes are literal), or a regular expression between slashes. Uppercase AND, OR and NOT and parentheses combine them.\n"
+        + "Filters follow what to find, and a - before a filter leaves out what it matches:\n"
+        + "- Paths, by regular expression: \"DefaultTimeout\" file:^src/ or (\"retry\" OR \"backoff\") file:^(lib|pkg)/ or \"retry\" -file:\\.md$\n"
+        + "- Language: /Require\\w+/ lang:csharp\n"
+        + "- Matching the case of quoted text and patterns: \"ID\" case:yes\n"
+        + "- Repositories that depend on a package: \"NpgsqlConnection\" depends_on:nuget/Npgsql\n"
+        + "- The same at some versions: \"merge\" depends_on:npm/lodash@<4.17.21 (a bare version is exact; , joins conditions, as in @>=2.0.0,<2.17.1, and || joins alternatives)\n"
+        + "- Repositories that depend on any of several packages: \"get\" (depends_on:npm/axios OR depends_on:npm/got)\n"
+        + "- Repositories affected by an advisory: \"parse\" affected_by:GHSA-xxxx-xxxx-xxxx\n"
+        + "- The repositories with matches instead of the files: \"NpgsqlConnection\" select:repo"), StringLength(1000, MinimumLength = 1)]
     public required string Query { get; init; }
     [Description("Repository names to search, as results show them or as owner/name or name; a name with * or ? is a glob over the whole owner/name without the forge host, such as acme/* or *-sdk; a plain name also matches by name alone. All repositories you can read when omitted, the same as *."), MaxLength(20)]
     public string[]? Repositories { get; init; }

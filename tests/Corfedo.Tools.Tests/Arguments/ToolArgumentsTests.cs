@@ -50,8 +50,8 @@ public sealed class ToolArgumentsTests
     [InlineData("""{"query":"x","limit":21}""", "limit")]
     [InlineData("""{"query":"x","limit":0}""", "limit")]
     [InlineData("""{"query":""}""", "query")]
-    [InlineData("""{"query":"x","next":"a"}""", "next")]
-    [InlineData("""{"limit":5}""", "parameters")]
+    [InlineData("""{"query":"x","next":"a"}""", "at $.next. The parameters are query (required), repositories, limit, continuation.")]
+    [InlineData("""{"limit":5}""", "The parameters are query (required), repositories, limit, continuation.")]
     [InlineData("""[]""", "parameters")]
     public void Invalid_arguments_fail_with_a_message_the_model_can_correct_from(string arguments, string named)
     {

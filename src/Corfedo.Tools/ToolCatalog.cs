@@ -51,8 +51,8 @@ public static class ToolCatalog
             "Finds code in the repositories you can read and returns matching files with line excerpts, the most relevant first, a page at a "
             + "time; a matched line has a colon after its number. A description or identifiers find the files that contain their words, also "
             + "when you do not know the repository or the exact name. Text in double quotes matches exactly and a regular expression between "
-            + "slashes matches a pattern. Uppercase AND, OR and NOT combine them. Narrow with repository names, or with depends_on: and "
-            + "affected_by: to the repositories that depend on a package or are affected by an advisory."),
+            + "slashes matches a pattern. Name the repositories to search in repositories. Everything else that narrows the search, such as "
+            + "paths, languages, packages and advisories, is a filter written inside query."),
         Define<FindUsagesArguments, FindUsagesResult>(FindUsages, Code,
             "Finds where an identifier is used in code: the files in which a parser finds the exact name outside comments and strings and "
             + "other than where it is declared, in repository order a page at a time. Files in languages without a parser are not searched. "

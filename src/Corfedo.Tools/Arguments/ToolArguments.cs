@@ -35,7 +35,7 @@ public static class ToolArguments
         catch (JsonException error)
         {
             throw new OperationFailure(FailureCode.InvalidArgument,
-                $"The arguments do not match the tool's parameters{(error.Path is { Length: > 1 } path ? " at " + path : "")}.");
+                $"The arguments do not match the tool's parameters{(error.Path is { Length: > 1 } path ? " at " + path : "")}.{Parameters<T>()}");
         }
 
         if (value is null)
@@ -45,6 +45,12 @@ public static class ToolArguments
             throw new OperationFailure(FailureCode.InvalidArgument, string.Join(" ", errors.Select(Message)));
         return value;
     }
+
+    // The parameters a call may pass, so a model that passed another one sees what the tool takes.
+    private static string Parameters<T>() where T : class =>
+        Options.GetTypeInfo(typeof(T)).Properties is { Count: > 0 } properties
+            ? " The parameters are " + string.Join(", ", properties.Select(x => x.IsRequired ? x.Name + " (required)" : x.Name)) + "."
+            : "";
 
     /// <summary>The JSON Schema of an argument record.</summary>
     public static JsonElement SchemaOf<T>() where T : class => AIJsonUtilities.CreateJsonSchema(typeof(T), serializerOptions: Options, inferenceOptions: Schema);
