@@ -25,7 +25,7 @@ public static class CodeLanguages
         ["objc++"] = "objective-cpp", ["sh"] = "shell", ["bash"] = "shell", ["zsh"] = "shell", ["yml"] = "yaml", ["md"] = "markdown",
         ["terraform"] = "hcl", ["proto"] = "protobuf", ["protocol buffer"] = "protobuf", ["docker"] = "dockerfile", ["make"] = "makefile",
         ["pwsh"] = "powershell", ["tex"] = "latex", ["rst"] = "restructuredtext", ["bazel"] = "starlark", ["ex"] = "elixir",
-        ["erl"] = "erlang", ["hs"] = "haskell", ["pl"] = "perl", ["asm"] = "assembly", ["plaintext"] = "text",
+        ["erl"] = "erlang", ["hs"] = "haskell", ["pl"] = "perl", ["asm"] = "assembly", ["plaintext"] = "text", ["txt"] = "text",
         ["cshtml"] = "razor", ["mmd"] = "mermaid",
     };
 
@@ -33,6 +33,6 @@ public static class CodeLanguages
     {
         if (Identifiers.Contains(name, StringComparer.OrdinalIgnoreCase)) return name.ToLowerInvariant();
         return Aliases.TryGetValue(name, out var identifier) ? identifier
-            : throw new OperationFailure(FailureCode.InvalidArgument, "Unknown language; supported languages: " + string.Join(", ", Identifiers) + ".");
+            : throw new OperationFailure(FailureCode.InvalidArgument, $"Unknown language \"{name}\"; supported languages: " + string.Join(", ", Identifiers) + ".");
     }
 }

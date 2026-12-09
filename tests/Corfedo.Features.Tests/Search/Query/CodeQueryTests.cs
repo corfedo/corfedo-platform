@@ -431,14 +431,15 @@ public sealed class CodeQueryTests
     [InlineData("C#", "csharp")] [InlineData("cs", "csharp")] [InlineData("CSharp", "csharp")] [InlineData("c++", "cpp")] [InlineData("cpp", "cpp")]
     [InlineData("golang", "go")] [InlineData("Go", "go")] [InlineData("ts", "typescript")] [InlineData("TypeScript", "typescript")]
     [InlineData("js", "javascript")] [InlineData("py", "python")] [InlineData("Objective-C", "objective-c")] [InlineData("\"protocol buffer\"", "protobuf")]
-    [InlineData("Razor", "razor")] [InlineData("cshtml", "razor")] [InlineData("mmd", "mermaid")]
+    [InlineData("Razor", "razor")] [InlineData("cshtml", "razor")] [InlineData("mmd", "mermaid")] [InlineData("txt", "text")]
     public void Language_aliases_resolve_to_engine_identifiers(string name, string identifier) =>
         Assert.Equal(identifier, Assert.IsType<CodeFilter>(CodeQueryParser.Parse("lang:" + name).Query).Text);
 
     [Fact]
-    public void Unknown_language_lists_supported_identifiers()
+    public void Unknown_language_names_the_value_and_lists_supported_identifiers()
     {
         var error = Assert.Throws<OperationFailure>(() => CodeQueryParser.Parse("lang:klingon"));
+        Assert.StartsWith("Unknown language \"klingon\";", error.Message);
         Assert.All(CodeLanguages.Identifiers, x => Assert.Contains(x, error.Message));
     }
 

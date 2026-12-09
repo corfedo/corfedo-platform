@@ -4,6 +4,7 @@ import { CorfedoMark } from '../../../components/corfedo/brand/CorfedoMark';
 import type { WriteAction } from '../../../app/writeAction';
 import { capture } from '../../../app/analytics';
 import { ago } from '../../../lib/time';
+import { LanguageIcon } from '../../../lib/code-icons/CodeIcons';
 import { ForgeIcon } from '../../repositories/parts';
 import type { HistoryEntry } from '../model';
 import type { QueryCompletion } from './completions';
@@ -158,6 +159,7 @@ export function QueryMenu({
                   ? row(
                       index,
                       <>
+                        {option.completion.language && <LanguageIcon language={option.completion.language} />}
                         <span
                           className={cn(
                             'min-w-0 shrink-0 truncate font-mono text-code',

@@ -1,3 +1,4 @@
+import { languageName, languagesMatching } from '@/lib/languages';
 import { symbolKinds, type Completion } from '../model';
 import { repositoryValue } from './edit';
 import { writeValue } from './lexer';
@@ -24,11 +25,7 @@ export const queryFields = [
   { name: 'visibility:', detail: 'Repository visibility', scope: true },
 ];
 
-/** The `lang:` values offered by completion. */
-export const languages = ['csharp', 'go', 'typescript', 'javascript', 'python', 'rust', 'java', 'yaml', 'protobuf'];
-
 const fixedValues: Record<string, { label: string; detail?: string }[]> = {
-  language: languages.map((label) => ({ label })),
   kind: symbolKinds.map((label) => ({ label })),
   type: [
     { label: 'file', detail: 'Files with matches' },
@@ -68,6 +65,8 @@ export type QueryCompletion = {
   insert: string;
   continues: boolean;
   field: boolean;
+  /** The language label of a `lang:` value, shown with its icon. */
+  language?: string;
 };
 /** A group of completions under a heading; `empty` says why a field with value completion has none. */
 export type CompletionGroup = { title: string; items: QueryCompletion[]; empty?: string };
@@ -116,8 +115,12 @@ export async function completionsAt(
     if (!field) return undefined;
     const from = word.from + colon + 1;
     const prefix = word.before.slice(colon + 1).replace(/^"/, '');
-    const fixed = fixedValues[field];
-    const found = fixed ? fixed.filter((option) => option.label.startsWith(prefix.toLowerCase())) : await values(field, prefix, signal);
+    // Languages match by label, display name or alias, and a value completes to its label.
+    const fixed =
+      field === 'language'
+        ? languagesMatching(prefix).map((label) => ({ label, detail: languageName(label) }))
+        : fixedValues[field]?.filter((option) => option.label.startsWith(prefix.toLowerCase()));
+    const found = fixed ?? (await values(field, prefix, signal));
     const empty = fixed ? 'No matching values' : noMatches[field];
     if (!found.length && !empty) return undefined;
     const title = queryFields.find((entry) => canonicalField(entry.name.replace(/^-|:$/g, '')) === field)?.detail ?? `${typed}:`;
@@ -141,6 +144,7 @@ export async function completionsAt(
           insert,
           continues: partial,
           field: false,
+          language: field === 'language' ? option.label : undefined,
         };
       }),
     };

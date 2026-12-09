@@ -40,8 +40,8 @@ type Row = {
 };
 
 /**
- * Facets: Repositories with the forge icon and the short name, Owners when there are two or
- * more, and Languages, counted by the tally or, for symbols, by the page's declaration totals; incomplete counts are lower bounds.
+ * Facets: Repositories with the forge icon and the short name, Owners when there are two or more or one is selected, and Languages,
+ * counted by the tally or, for symbols, by the page's declaration totals; incomplete counts are lower bounds.
  * Clicking a row includes it by editing the filters in the query text; "−" excludes a repository, which then stays in the list struck
  * through. Without counts (the tally failed, or type:repo) the rows are those of the page's results without counts.
  */
@@ -95,6 +95,13 @@ export function Facets({
     const owner = nameParts(row.value, table).owner;
     if (owner) owners.set(owner, (owners.get(owner) ?? 0) + (row.count ?? 0));
   }
+  // Selected owners no result has stay listed, without a count, so they can be cleared.
+  const ownerRows = [
+    ...byCount([...owners].map(([value, count]) => ({ value, count }))),
+    ...[...selection.owners]
+      .filter((owner) => ![...owners.keys()].some((value) => value.toLowerCase() === owner))
+      .map((value) => ({ value, count: undefined })),
+  ];
   const languages: { value: string; count?: number }[] = counts
     ? byCount(counts.languages.map((row) => ({ value: row.language.toLowerCase(), count: row.count })))
     : fromResults((result) => (result.kind === 'Repository' ? undefined : result.language));
@@ -114,10 +121,10 @@ export function Facets({
           }
         />
       )}
-      {owners.size > 1 && (
+      {(owners.size > 1 || selection.owners.size > 0) && (
         <FacetGroup
           title="Owners"
-          rows={byCount([...owners].map(([value, count]) => ({ value, count }))).map(({ value: owner, count }) => ({
+          rows={ownerRows.map(({ value: owner, count }) => ({
             key: owner,
             label: owner,
             icon: undefined,

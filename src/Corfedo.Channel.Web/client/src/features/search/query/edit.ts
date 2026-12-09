@@ -1,3 +1,4 @@
+import { languageLabel } from '@/lib/languages';
 import { writeValue } from './lexer';
 import { hoist, readQuery, scopeUnions, topFilters, topLevel, topLevelOr, wholeUnion, type QueryToken } from './syntax';
 
@@ -175,11 +176,15 @@ export function narrow(text: string, narrowing: Narrowing) {
   return replace(text, previous, filters);
 }
 
-/** Adds an owner, or removes it when selected; several owners are one union `(org:a or org:b)`, since a repository has one owner. */
+/**
+ * Adds an owner, or removes it when selected, comparing names case-insensitively as the facets do; several owners are one union
+ * `(org:a or org:b)`, since a repository has one owner.
+ */
 export function toggleOwner(text: string, owner: string) {
   const { removed, values } = owners(readQuery(text), 'org');
+  const same = (value: string) => value.toLowerCase() === owner.toLowerCase();
   const selected = [...new Set(values)];
-  const next = selected.includes(owner) ? selected.filter((value) => value !== owner) : [...selected, owner];
+  const next = selected.some(same) ? selected.filter((value) => !same(value)) : [...selected, owner];
   // A union's filters are written inside its parentheses.
   const filters = next.map((value) => `org:${writeValue('org', value, next.length > 1 ? 1 : 0)}`);
   return replace(text, removed, filters.length > 1 ? `(${filters.join(' or ')})` : filters[0]);
@@ -187,8 +192,14 @@ export function toggleOwner(text: string, owner: string) {
 
 export const removeTokens = (text: string, spans: Span[]) => replace(text, spans);
 
-/** The language the text selects, lowercase; it is one filter, since several would each narrow. */
-export const selectedLanguage = (tokens: QueryToken[]) => fields(tokens, 'language').at(0)?.value.toLowerCase();
+/** The language label a `lang:` value names, an alias resolved; any other value lowercase. */
+const languageOf = (value: string) => languageLabel(value) ?? value.toLowerCase();
+
+/** The language the text selects; it is one filter, since several would each narrow. */
+export const selectedLanguage = (tokens: QueryToken[]) => {
+  const value = fields(tokens, 'language').at(0)?.value;
+  return value === undefined ? undefined : languageOf(value);
+};
 
 /** Selects a language, replacing any other, or removes it when it is the one selected. */
 export function toggleLanguage(text: string, language: string) {
@@ -196,7 +207,7 @@ export function toggleLanguage(text: string, language: string) {
   return replace(
     text,
     existing,
-    existing.some((filter) => filter.value.toLowerCase() === language) ? undefined : `lang:${writeValue('lang', language)}`,
+    existing.some((filter) => languageOf(filter.value) === language) ? undefined : `lang:${writeValue('lang', language)}`,
   );
 }
 

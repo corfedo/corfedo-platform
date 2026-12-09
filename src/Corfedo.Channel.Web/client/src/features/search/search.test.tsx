@@ -231,11 +231,20 @@ describe('scope edits', () => {
     expect(toggleOwner(two, 'acme')).toBe('retry org:globex');
     expect(toggleOwner('retry org:acme org:globex', 'initech')).toBe('retry (org:acme or org:globex or org:initech)');
   });
+  it('removes a selected owner whatever its case, as the facets compare owners', () => {
+    expect(toggleOwner('retry org:Acme', 'acme')).toBe('retry');
+    expect(toggleOwner('retry (org:acme or org:globex)', 'Acme')).toBe('retry org:globex');
+  });
   it('selects one language, replacing the previous one and removing the selected one', () => {
     const go = toggleLanguage('retry Lang:Go repo:acme', 'csharp');
     expect(go).toBe('retry lang:csharp repo:acme');
     expect(selectedLanguage(readQuery(go))).toBe('csharp');
     expect(toggleLanguage(go, 'csharp')).toBe('retry repo:acme');
+  });
+  it('reads a language alias as the language it names', () => {
+    expect(selectedLanguage(readQuery('retry lang:txt'))).toBe('text');
+    expect(toggleLanguage('retry lang:TS', 'typescript')).toBe('retry');
+    expect(selectedLanguage(readQuery('retry lang:klingon'))).toBe('klingon');
   });
   it('switches between code and symbol results through type:symbol', () => {
     expect(withSymbols('Evaluate lang:go', true)).toBe('Evaluate lang:go type:symbol');
@@ -348,7 +357,10 @@ describe('completions', () => {
     expect(await labels('-ty')).toBeUndefined();
   });
   it('completes values: fixed lists, repositories as exact patterns, owners, quoted contexts and partial ecosystems', async () => {
-    expect(await complete('lang:ru')).toMatchObject({ title: 'Language', items: [{ label: 'rust', from: 5, to: 7, insert: 'rust ' }] });
+    expect(await complete('lang:ru')).toMatchObject({
+      title: 'Language',
+      items: [{ label: 'ruby' }, { label: 'rust', detail: 'Rust', from: 5, to: 7, insert: 'rust ', language: 'rust' }],
+    });
     expect(await complete('fix repo:pri')).toMatchObject({
       title: 'Repository',
       items: [{ label: 'acme/pricing-core', from: 9, to: 12, insert: '^acme/pricing-core$ ', continues: false, field: false }],
@@ -368,6 +380,14 @@ describe('completions', () => {
       ],
     });
     expect(await complete('nope:x')).toBeUndefined();
+  });
+  it('completes languages by label, display name or alias to the label, the one an alias names first', async () => {
+    expect(await complete('lang:txt')).toMatchObject({ items: [{ label: 'text', detail: 'Text', insert: 'text ' }] });
+    expect(await labels('lang:c#')).toEqual(['csharp']);
+    expect(await labels('lang:C+')).toEqual(['cpp']);
+    expect((await labels('lang:ts'))?.[0]).toBe('typescript');
+    expect(await labels('lang:objective')).toEqual(['objective-c', 'objective-cpp']);
+    expect(await labels('lang:')).toHaveLength(80);
   });
   it('keeps the group with a message when a field with value completion has no matching value', async () => {
     expect(await complete('lang:zz')).toEqual({ title: 'Language', items: [], empty: 'No matching values' });
@@ -1148,6 +1168,23 @@ describe('toolbar', () => {
     );
     expect(uncounted).toContain('pricing');
     expect(uncounted).not.toMatch(/\d/);
+  });
+  it('lists the selected owners, those no result has without a count, so they can be cleared', () => {
+    const selection = { repositories: new Set<string>(), excluded: new Set<string>(), owners: new Set(['acme', 'globex']) };
+    const actions = { repository: () => {}, exclude: () => {}, owner: () => {}, language: () => {} };
+    const file = { kind: 'File' as const, repositoryId: '7', repository: 'github.com/Acme/pricing', path: 'a.cs', language: 'csharp' };
+    const markup = renderToStaticMarkup(
+      <Facets page={searchPage({ results: [file] })} table={repositoryTable([])} selection={selection} actions={actions} />,
+    );
+    const owners = markup.slice(markup.indexOf('>Owners<'), markup.indexOf('>Languages<'));
+    const rows = [...owners.matchAll(/aria-pressed="(\w+)"[^>]*>(.*?)<\/button>/g)].map(([, pressed, row]) => [
+      row.replace(/<[^>]+>/g, ''),
+      pressed,
+    ]);
+    expect(rows).toEqual([
+      ['Acme', 'true'],
+      ['globex', 'true'],
+    ]);
   });
   it("shows a symbol page's declaration totals in the facets, lower bounds with a trailing +", () => {
     const table = repositoryTable([]);
