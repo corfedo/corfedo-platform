@@ -22,8 +22,8 @@
       },
       "Acornima": {
         "type": "Transitive",
-        "resolved": "1.7.0",
-        "contentHash": "a2I4O4qkuAdB0oSaGz6/k0n/bXxMbGcLBra5dNTTVSLmTwM7uORA8ebpOrNMmDfFWOMwvuaRL6gPprRV4HTV0w=="
+        "resolved": "1.9.1",
+        "contentHash": "8dzVWz1AMyCaHq1DRU+qjNGd6jZyc4BgUBhl0qqdG0y+C02f2JASQaobF+O6A9vrW2QZL5Kx2q6V/KP3Q2LU+A=="
       },
       "AWSSDK.Core": {
         "type": "Transitive",
@@ -455,7 +455,7 @@
           "Corfedo.Tools": "[0.0.5, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Corvus.Text.Json": "[5.7.9, )",
-          "Jint": "[4.17.0, )",
+          "Jint": "[4.18.2, )",
           "Microsoft.Extensions.AI.Abstractions": "[10.11.0, )",
           "Microsoft.Extensions.AI.OpenAI": "[10.11.0, )",
           "OpenAI": "[2.14.0, )"
@@ -663,11 +663,11 @@
       },
       "Jint": {
         "type": "CentralTransitive",
-        "requested": "[4.17.0, )",
-        "resolved": "4.17.0",
-        "contentHash": "9jdpLQQYsWTjOn2THpiR8zRJ34ksV6ofW0gJvZxJW/fIGK+A+TkpWonhuuLDRwqLDjP+9WsxYt2MEge6lWjk2A==",
+        "requested": "[4.18.2, )",
+        "resolved": "4.18.2",
+        "contentHash": "ApG1uckFhwSYlVzIH0zjew6tR6qtk2eYkqkQ4iVksKakDzhTzydnPs3ai/3/Fit3o7keZtW7BIGjNJGzkQYM3Q==",
         "dependencies": {
-          "Acornima": "1.7.0"
+          "Acornima": "1.9.1"
         }
       },
       "MessagePack": {
