@@ -44,11 +44,11 @@ function mergeAdjacentCitations() {
   return (tree: MarkdownNode) => merge(tree);
 }
 
-const bareCitation = /\[cite:(c[1-9][0-9]{0,8}(?::[1-9][0-9]{0,8}-[1-9][0-9]{0,8})?)\]/g;
+const bareCitation = /\[cite:(c[1-9][0-9]{0,8}(?::[1-9][0-9]{0,8}(?:-[1-9][0-9]{0,8})?)?)\]/g;
 
 /**
- * Turns a citation written without a label, `[cite:c12]` or `[cite:c12:40-58]`, into the `cite:` link a labelled one is; it keeps its
- * text as the label. Code spans and blocks are not text nodes, so citations shown as code stay text.
+ * Turns a citation written without a label, `[cite:c12]`, `[cite:c12:40-58]` or `[cite:c12:40]`, into the `cite:` link a labelled one
+ * is; it keeps its text as the label. Code spans and blocks are not text nodes, so citations shown as code stay text.
  */
 function bareCitations() {
   const visit = (node: MarkdownNode) => {

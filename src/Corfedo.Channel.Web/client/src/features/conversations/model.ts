@@ -324,12 +324,15 @@ export function evidenceTarget(
 export const firstLines = (ranges: { start: number | string; end: number | string }[]): [number, number] | undefined =>
   ranges.length > 0 ? [Number(ranges[0].start), Number(ranges[0].end)] : undefined;
 
-/** A `cite:` link target: the citation key and the optional lines it points to, `cite:c12` or `cite:c12:40-58`. */
+/**
+ * A `cite:` link target: the citation key and the optional lines it points to, `cite:c12`, `cite:c12:40-58` or, for one line,
+ * `cite:c12:40`.
+ */
 export function parseCitation(href: string): { key: string; lines?: [number, number] } | undefined {
-  const match = /^cite:(c[1-9][0-9]{0,8})(?::([1-9][0-9]{0,8})-([1-9][0-9]{0,8}))?$/.exec(href);
+  const match = /^cite:(c[1-9][0-9]{0,8})(?::([1-9][0-9]{0,8})(?:-([1-9][0-9]{0,8}))?)?$/.exec(href);
   if (!match) return undefined;
   if (!match[2]) return { key: match[1] };
-  const [start, end] = [Number(match[2]), Number(match[3])];
+  const [start, end] = [Number(match[2]), Number(match[3] ?? match[2])];
   return end >= start ? { key: match[1], lines: [start, end] } : undefined;
 }
 

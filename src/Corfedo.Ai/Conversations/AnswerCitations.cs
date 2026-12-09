@@ -8,7 +8,8 @@ namespace Corfedo.Ai.Conversations;
 
 /// <summary>
 /// Resolves the <c>cite:</c> links of a run's answer, and citations written without a label (<c>[cite:cN]</c>), against the evidence of
-/// its conversation, including evidence earlier runs returned. A target is a key, <c>cN</c>, optionally followed by one-based inclusive lines, <c>cN:S-E</c> with S ≥ 1 and E ≥ S. The key is the cited
+/// its conversation, including evidence earlier runs returned. A target is a key, <c>cN</c>, optionally followed by a one-based line, <c>cN:L</c>,
+/// or by inclusive lines, <c>cN:S-E</c> with E ≥ S; one line is the range from it to itself. The key is the cited
 /// thing and lines only point into it, so lines that do not fit are fitted instead of unciting it: once a read recorded a file's line count, a
 /// range starting inside the file ends at its last line and a range starting beyond it is dropped; lines on a repository or directory are
 /// dropped; without a known count they are recorded as given. Each resolved target is recorded as a citation of the run; targets that are
@@ -22,7 +23,7 @@ internal static partial class AnswerCitations
     [GeneratedRegex(@"\]\(\s*cite:([^\s)]*)\s*\)|\[cite:([^\s\]]*)\](?!\()", RegexOptions.CultureInvariant)]
     private static partial Regex Link();
 
-    [GeneratedRegex(@"^c([1-9][0-9]{0,8})(?::([1-9][0-9]{0,8})-([1-9][0-9]{0,8}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^c([1-9][0-9]{0,8})(?::([1-9][0-9]{0,8})(?:-([1-9][0-9]{0,8}))?)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Target();
 
     public static IReadOnlyList<string> Keys(string text, int maximum = MaximumKeys) =>
@@ -38,7 +39,8 @@ internal static partial class AnswerCitations
         if (!match.Success) return null;
         var ordinal = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
         if (!match.Groups[2].Success) return (ordinal, null, null);
-        var (start, end) = (int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture));
+        var start = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        var end = match.Groups[3].Success ? int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) : start;
         return end >= start ? (ordinal, start, end) : null;
     }
 

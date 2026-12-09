@@ -323,6 +323,7 @@ describe('citations', () => {
     expect(parseCitation('cite:c12')).toEqual({ key: 'c12' });
     expect(parseCitation('cite:c12:40-58')).toEqual({ key: 'c12', lines: [40, 58] });
     expect(parseCitation('cite:c12:7-7')).toEqual({ key: 'c12', lines: [7, 7] });
+    expect(parseCitation('cite:c12:7')).toEqual({ key: 'c12', lines: [7, 7] });
   });
 
   it('rejects malformed targets and reversed or zero lines', () => {
@@ -331,7 +332,7 @@ describe('citations', () => {
       'cite:12',
       'cite:c12:58-40',
       'cite:c12:0-3',
-      'cite:c12:3',
+      'cite:c12:0',
       'cite:c12:3-',
       'artifact:c12',
       'cite:c12:1-2:x',

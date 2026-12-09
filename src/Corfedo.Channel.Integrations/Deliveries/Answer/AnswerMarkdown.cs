@@ -19,7 +19,7 @@ public static partial class AnswerMarkdown
     [GeneratedRegex(@"^ {0,3}\[[^\]]+\]:\s*(\S+)")]
     private static partial Regex Definition();
 
-    [GeneratedRegex(@"^c[1-9][0-9]{0,8}(?::[1-9][0-9]{0,8}-[1-9][0-9]{0,8})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^c[1-9][0-9]{0,8}(?::[1-9][0-9]{0,8}(?:-[1-9][0-9]{0,8})?)?$", RegexOptions.CultureInvariant)]
     private static partial Regex CitationTarget();
 
     [GeneratedRegex(@"\]\(\s*cite:([^\s)]*)\s*\)|\[cite:([^\s\]]*)\](?!\()", RegexOptions.CultureInvariant)]

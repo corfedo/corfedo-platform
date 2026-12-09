@@ -173,12 +173,12 @@ public sealed class SlackAnswerTests
             new() { Key = "c2", Kind = AiContextReferenceKind.Directory, RepositoryId = 7, RepositoryName = "github.com/acme/api", Revision = "abc1234", Path = "src/net" },
             new() { Key = "c3", Kind = AiContextReferenceKind.Repository, RepositoryId = 8 }
         ];
-        const string answer = "See [x](cite:c1:10-20), [y](cite:c2), [z](cite:c1:30-30), [cite:c3] and [gone](cite:c9).";
+        const string answer = "See [x](cite:c1:10-20), [y](cite:c2), [z](cite:c1:30-30), [one](cite:c1:44), [cite:c3] and [gone](cite:c9).";
 
         var sources = AnswerSources.Build(AnswerMarkdown.Citations(answer), evidence, new Uri("https://acme.corfedo.test/"), conversation);
 
         var thread = $"https://acme.corfedo.test/threads/{conversation:D}";
-        Assert.Equal([(1, "Retry.cs:10–20, 30", "github.com/acme/api", "src/Retry.cs", "Lines 10–20, 30"), (2, "net", "github.com/acme/api", "src/net", null),
+        Assert.Equal([(1, "Retry.cs:10–20, 30, 44", "github.com/acme/api", "src/Retry.cs", "Lines 10–20, 30, 44"), (2, "net", "github.com/acme/api", "src/net", null),
             (3, AnswerSources.WithoutAccess, AnswerSources.WithoutAccess, null, null)],
             sources.Select(x => (x.Index, x.Text, x.Repository, x.Path, x.Lines)));
         Assert.Equal(thread, sources[2].Url);

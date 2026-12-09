@@ -112,12 +112,17 @@ describe('streaming Markdown', () => {
 
   it('resolves citations written without a label and leaves those in code as text', () => {
     const text =
-      'Name: `Policy` ([cite:c1:1-45]), see [cite:c2] and [cite:c1]. Not `[cite:c3]`, [cite:x1] or [cite:c4](https://example.com).';
+      'Name: `Policy` ([cite:c1:1-45]), see [cite:c2], line [cite:c5:7] and [cite:c1]. Not `[cite:c3]`, [cite:x1] or [cite:c4](https://example.com).';
     for (const html of [
       renderToStaticMarkup(<Markdown text={text} reference={reference} />),
       renderToStaticMarkup(<StreamingMarkdown text={text} reference={reference} />),
     ]) {
-      expect(html.match(/data-cite="[^"]*"/g)).toEqual(['data-cite="cite:c1:1-45"', 'data-cite="cite:c2"', 'data-cite="cite:c1"']);
+      expect(html.match(/data-cite="[^"]*"/g)).toEqual([
+        'data-cite="cite:c1:1-45"',
+        'data-cite="cite:c2"',
+        'data-cite="cite:c5:7"',
+        'data-cite="cite:c1"',
+      ]);
       expect(html).toContain('[cite:c3]');
       expect(html).toContain('[cite:x1]');
     }

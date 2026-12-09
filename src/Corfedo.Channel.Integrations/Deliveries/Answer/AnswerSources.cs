@@ -71,13 +71,14 @@ public static class AnswerSources
         })];
     }
 
-    /// <summary>A citation target's key and lines: <c>c7:40-58</c> is <c>c7</c> with lines 40 to 58.</summary>
+    /// <summary>A citation target's key and lines: <c>c7:40-58</c> is <c>c7</c> with lines 40 to 58, <c>c7:40</c> with line 40 alone.</summary>
     public static (string Key, int? Start, int? End) Target(string target)
     {
         var parts = target.Split(':', 2);
         if (parts.Length == 1) return (target, null, null);
         var lines = parts[1].Split('-');
-        var (start, end) = (int.Parse(lines[0], CultureInfo.InvariantCulture), int.Parse(lines[1], CultureInfo.InvariantCulture));
+        var start = int.Parse(lines[0], CultureInfo.InvariantCulture);
+        var end = lines.Length > 1 ? int.Parse(lines[1], CultureInfo.InvariantCulture) : start;
         return end >= start ? (parts[0], start, end) : (parts[0], null, null);
     }
 
