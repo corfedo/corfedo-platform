@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Corfedo.Ai.Prompts;
 using Corfedo.Ai.Scripting.Calls;
@@ -9,14 +10,20 @@ using Corfedo.Contracts.Ai;
 using Corfedo.Contracts.Authorization;
 using Corfedo.Contracts.Execution;
 using Corfedo.Contracts.Search;
+using Corfedo.Data.Context;
+using Corfedo.Data.DesignTime;
+using Corfedo.Data.Execution;
 using Corfedo.Tools;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Corfedo.Ai.Tests.Scripting;
 
 /// <summary>
 /// A script's tool calls and what the model receives: refs of the items it returned, the tools it may not call, the call limits, the retry of a
-/// busy call and the result limit.
+/// busy call, the result limit and a file operation that throws.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class ScriptCallsTests
@@ -216,6 +223,53 @@ public sealed class ScriptCallsTests
         Assert.Equal((2, 2), (result.RootElement.GetProperty("repositories").GetInt32(), result.RootElement.GetProperty("median").GetInt32()));
     }
 
+    // A file operation whose database cannot be reached rejects as an ordinary error the script catches; the exception is logged once with the
+    // run's identifiers.
+    [Fact]
+    public async Task A_database_failure_in_a_file_operation_rejects_as_an_internal_error()
+    {
+        var options = new DbContextOptionsBuilder<CorfedoDbContext>(ProductDatabaseOptions.Create("Host=db.invalid"))
+            .AddInterceptors(new Unreachable()).Options;
+        await using var db = new CorfedoDbContext(options, new() { Kind = DatabaseAccessKind.Tenant, TenantId = Authority.TenantId, ActorId = Authority.ActorId });
+        var log = new CapturedLog();
+        var (run, invocation) = (Authority.Provenance.RunId!.Value, Authority.Provenance.ToolInvocationId!.Value);
+        var calls = new ScriptCalls(new Directories(), Authority, Catalog.ToHashSet(), new HashSet<string>(), 1000, 1000, concurrency: 8, log, Ct)
+        {
+            Files = new ScriptFiles(db, Authority.TenantId, run, invocation, AgentScriptFiles.Read, TimeProvider.System, Ct)
+        };
+        var content = (await RunAsync("""
+            try { await files.list({}); }
+            catch (e) { return [e instanceof Error, e.code, e.message, e.retryable]; }
+            """, calls)).Content;
+        Assert.StartsWith("""[true,"internal","The file operation failed.",false]""" + "\n", content);
+        var (level, message, error) = Assert.Single(log.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Equal($"Script call {invocation} (files.list) of run {run} failed.", message);
+        Assert.IsType<Unreachable.Refused>(error);
+    }
+
+    // Fails every connection to the database before it is opened, as a database that cannot be reached does.
+    private sealed class Unreachable : DbConnectionInterceptor
+    {
+        public sealed class Refused() : DbException("The database refused the connection.");
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+            CancellationToken cancellationToken = default) => throw new Refused();
+    }
+
+    private sealed class CapturedLog : ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Error)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries) Entries.Add((logLevel, formatter(state, exception), exception));
+        }
+    }
+
     private sealed class SearchHost : IScriptHost
     {
         public Task<string> CallAsync(string name, string arguments) => Task.FromResult("""
@@ -226,6 +280,7 @@ public sealed class ScriptCallsTests
 
         public Type? Record(string tool) => ToolCatalog.Get(tool).Record;
         public Task<string> FileAsync(string operation, string arguments) => throw new NotSupportedException();
+        public void Faulted(string call, Exception error) { }
     }
 
     [Fact]

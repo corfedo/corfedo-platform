@@ -21,6 +21,7 @@ public sealed class ScriptEngineTests
         public Task<string> CallAsync(string name, string arguments) => call?.Invoke(name, arguments) ?? Task.FromResult(Page);
         public Type? Record(string tool) => tool == "search_code" ? typeof(SearchCodeResult) : null;
         public Task<string> FileAsync(string operation, string arguments) => throw new NotSupportedException();
+        public void Faulted(string call, Exception error) { }
     }
 
     private static async Task<ScriptRun> RunAsync(string code, IScriptHost? host = null, ScriptingOptions? options = null, LiveMemoryGuard? guard = null)

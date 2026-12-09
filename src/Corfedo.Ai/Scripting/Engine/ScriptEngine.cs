@@ -16,8 +16,8 @@ namespace Corfedo.Ai.Scripting.Engine;
 internal interface IScriptHost
 {
     /// <summary>
-    /// Runs a call with the tool's JSON arguments; returns <c>{"value": record}</c> or <c>{"error": {code, message, retryable, …}}</c>. Never
-    /// throws for a failed call.
+    /// Runs a call with the tool's JSON arguments; returns <c>{"value": record}</c> or <c>{"error": {code, message, retryable, …}}</c> for a
+    /// failed call. A call that throws or is cancelled reaches the script as a fixed internal error.
     /// </summary>
     Task<string> CallAsync(string name, string arguments);
 
@@ -25,6 +25,9 @@ internal interface IScriptHost
     Task<string> FileAsync(string operation, string arguments);
 
     Type? Record(string tool);
+
+    /// <summary>Reports a call (the tool's name or <c>files.</c> and the operation) that threw; the script saw only a fixed internal error.</summary>
+    void Faulted(string call, Exception error);
 }
 
 /// <summary>
@@ -67,8 +70,10 @@ public sealed partial class ScriptEngine(ScriptingOptions options, LiveMemoryGua
                 o.Interop.AllowWrite = false;
             });
             var records = new RecordProxies(engine);
-            engine.SetValue("__call", new Func<string, string, Task<string>>(host.CallAsync));
-            engine.SetValue("__file", new Func<string, string, Task<string>>(host.FileAsync));
+            engine.SetValue("__call", new Func<string, string, Task<string>>((name, arguments) =>
+                Guarded(host, name, () => host.CallAsync(name, arguments), ToolFailed)));
+            engine.SetValue("__file", new Func<string, string, Task<string>>((operation, arguments) =>
+                Guarded(host, "files." + operation, () => host.FileAsync(operation, arguments), FileFailed)));
             engine.SetValue("__seal", new Func<JsValue, string, JsValue>((value, tool) => records.Seal(value, host.Record(tool))));
             engine.SetValue("__console", new Action<string, string>(console.Write));
             engine.Execute(Statistics);
@@ -125,6 +130,22 @@ public sealed partial class ScriptEngine(ScriptingOptions options, LiveMemoryGua
             : location is { } at && at.SourceFile == "script.js" ? (at.Start.Line, at.Start.Column + 1) : (0, 0);
         return ScriptFailure.Of(ScriptFailure.Failed, line > 1 ? $"{message} at line {Line(line)}, column {column}" : message);
     }
+
+    // A host task that throws or is cancelled settles as a fixed failure record, so the script's await rejects with a JavaScript error: the
+    // engine would reject it with the .NET exception itself, whose members the script could read and call. A cancellation is the run's own
+    // stopping, which the engine reports once it checks its cancellation token; anything else is reported to the host.
+    private static async Task<string> Guarded(IScriptHost host, string call, Func<Task<string>> run, string failure)
+    {
+        try { return await run(); }
+        catch (Exception error)
+        {
+            if (error is not OperationCanceledException) host.Faulted(call, error);
+            return failure;
+        }
+    }
+
+    private const string ToolFailed = """{"error":{"code":"internal","message":"The tool failed.","retryable":false}}""",
+        FileFailed = """{"error":{"code":"internal","message":"The file operation failed.","retryable":false}}""";
 
     private static int Line(int wrapped) => Math.Max(1, wrapped - 1);
 

@@ -20,7 +20,8 @@ namespace Corfedo.Ai.Scripting.Calls;
 /// and the item's number in 8 hex digits. Content the script reads cannot contain the random part, which exists only once the script runs,
 /// so a ref in the script's output always names an item the script received. A busy or
 /// unavailable failure is retried once. Failures reach the script as rejected promises with the code, message and retryable flag of a direct
-/// call's failure. File operations go to <see cref="Files"/> and count in the call summary, not in the call limits.
+/// call's failure; a tool call that throws fails as <c>internal</c> here, a file operation that throws fails as <c>internal</c> in the script engine.
+/// File operations go to <see cref="Files"/> and count in the call summary, not in the call limits.
 /// </summary>
 internal sealed class ScriptCalls(IGateway gateway, InvocationAuthority authority, IReadOnlySet<string> tools, IReadOnlySet<string> direct,
     int perScript, int allowed, int concurrency, ILogger logger, CancellationToken cancellationToken) : IScriptHost
@@ -47,6 +48,9 @@ internal sealed class ScriptCalls(IGateway gateway, InvocationAuthority authorit
     public ScriptFiles? Files { get; init; }
 
     public Type? Record(string tool) => tools.Contains(tool) ? ToolCatalog.Get(tool).Record : ScriptFiles.Record(tool);
+
+    public void Faulted(string call, Exception error) =>
+        logger.ScriptToolFailed(authority.Provenance.RunId, authority.Provenance.ToolInvocationId, call, error);
 
     public async Task<string> FileAsync(string operation, string arguments)
     {
