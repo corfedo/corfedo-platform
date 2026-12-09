@@ -1,7 +1,6 @@
 using Corfedo.Testing.Postgres;
 using Corfedo.Testing.Processes;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Corfedo.Contracts.Indexing;
 using Corfedo.Contracts.Repositories;
@@ -13,7 +12,6 @@ using Corfedo.Runtime.Audit;
 using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Corfedo.Features.Engine;
 using Corfedo.Features.Indexing.Completion;
 using Corfedo.Features.Indexing.Revocation;
 

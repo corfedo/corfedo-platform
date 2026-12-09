@@ -2,7 +2,6 @@ using Corfedo.Features.Indexing.Recovery;
 using Corfedo.Data.Entities.Indexing;
 using Corfedo.Engine.Protocol.V1;
 using Google.Protobuf;
-using Grpc.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Corfedo.Work;

@@ -3,7 +3,6 @@ using Corfedo.Data.Entities.Indexing;
 using Corfedo.Engine.Protocol.V1;
 using Corfedo.Features.Engine;
 using Corfedo.Features.Indexing.Artifacts;
-using Corfedo.Testing.Application.Engine;
 using Google.Protobuf;
 
 namespace Corfedo.Features.Tests.Engine;

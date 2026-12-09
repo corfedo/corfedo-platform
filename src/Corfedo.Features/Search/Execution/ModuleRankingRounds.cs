@@ -1,5 +1,4 @@
 using Corfedo.Contracts.Search;
-using Corfedo.Engine.Protocol.V1;
 using Corfedo.Features.Search.History;
 using Corfedo.Features.Search.Query;
 using Corfedo.Features.Search.Reads;

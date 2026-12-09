@@ -1,7 +1,6 @@
 using Corfedo.Contracts.Execution;
 using Corfedo.Contracts.Search;
 using Corfedo.Features.Search.Query;
-using Corfedo.Features.Search.Scope;
 using Corfedo.Features.Search.Symbols;
 using Corfedo.Runtime.Security;
 

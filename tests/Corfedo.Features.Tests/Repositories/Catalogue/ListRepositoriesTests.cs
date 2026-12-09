@@ -10,7 +10,6 @@ using Corfedo.Data.Entities.Fleet;
 using Corfedo.Data.Execution;
 using Corfedo.Features.Search.Scope;
 using Corfedo.Features.Fleet;
-using Corfedo.Features.Search;
 using Corfedo.Runtime.Authorization;
 using Corfedo.Runtime.Paging;
 using Corfedo.Testing.Catalog;
