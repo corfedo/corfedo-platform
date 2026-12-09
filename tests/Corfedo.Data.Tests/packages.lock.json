@@ -545,9 +545,9 @@
       "corfedo.identity": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Contracts": "[0.0.5, )",
-          "Corfedo.Data": "[0.0.5, )",
-          "Corfedo.Runtime": "[0.0.5, )",
+          "Corfedo.Contracts": "[0.0.6, )",
+          "Corfedo.Data": "[0.0.6, )",
+          "Corfedo.Runtime": "[0.0.6, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.16, )",
@@ -560,8 +560,8 @@
         "dependencies": {
           "AWSSDK.S3": "[4.1.2, )",
           "AWSSDK.SecurityToken": "[4.1.0.2, )",
-          "Corfedo.Contracts": "[0.0.5, )",
-          "Corfedo.Data": "[0.0.5, )",
+          "Corfedo.Contracts": "[0.0.6, )",
+          "Corfedo.Data": "[0.0.6, )",
           "Corfedo.Troupe.AspNetCore": "[0.4.0, 0.4.0]",
           "Corfedo.Work.PostgreSql": "[0.13.0, 0.13.0]",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.23.0, )"
@@ -570,8 +570,8 @@
       "corfedo.testing": {
         "type": "Project",
         "dependencies": {
-          "Corfedo.Identity": "[0.0.5, )",
-          "Corfedo.Runtime": "[0.0.5, )",
+          "Corfedo.Identity": "[0.0.6, )",
+          "Corfedo.Runtime": "[0.0.6, )",
           "Corfedo.Troupe.Testing": "[0.4.0, 0.4.0]",
           "Grpc.AspNetCore.Server": "[2.84.0, )",
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
