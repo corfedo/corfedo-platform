@@ -7,7 +7,7 @@ engine, smoke and browser checks are in [Explicit checks](explicit-checks.md); b
 ## Running the suite
 
 Tests provision their own containers with Testcontainers for .NET and need only a Docker engine (see [Setup](setup.md#docker-on-macos)
-for Colima). Each test process starts one PostgreSQL 18.6 container from a local `corfedo-test-postgres` image that already holds
+for Colima). Each test process starts one PostgreSQL 18.7 container from a local `corfedo-test-postgres` image that already holds
 the migrated template. The first test process after a schema change builds that image; images older than a day are removed when a
 newer one is built.
 
