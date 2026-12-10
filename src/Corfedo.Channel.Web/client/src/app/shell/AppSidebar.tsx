@@ -78,6 +78,9 @@ type ShellActions = {
   settings: { scope: SecurityScope; heading?: string };
   section?: ComponentType;
   logout: () => void;
+  /** Whether the "Search or jump to" palette is open. The shell owns it, so its top bar opens the palette too. */
+  palette: boolean;
+  onPalette: (open: boolean) => void;
 };
 
 /** Expanded sidebar width; the icon rail is 48 px. */
@@ -89,7 +92,14 @@ const sections = [
   { to: '/security', label: 'Security', icon: ShieldCheckIcon },
 ] as const;
 
-export function AppSidebar({ session, settings: { scope: settings, heading }, section: Section, logout }: ShellActions) {
+export function AppSidebar({
+  session,
+  settings: { scope: settings, heading },
+  section: Section,
+  logout,
+  palette,
+  onPalette,
+}: ShellActions) {
   const scope = useSecurityScope();
   const tenant = useQuery(tenantQuery(scope));
   const path = useRouterState({ select: (state) => state.location.pathname });
@@ -113,11 +123,10 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
     setOpenOverlay(false);
   }, [path, setOpenOverlay]);
   const { width, setWidth, reset } = usePanelWidth('sidebar', sidebarBounds);
-  const [palette, setPalette] = useState(false);
   const showPalette = () => {
     if (isMobile) setOpenMobile(false);
     setOpenOverlay(false);
-    setPalette(true);
+    onPalette(true);
   };
   useGlobalShortcuts(showPalette);
   return (
@@ -224,7 +233,7 @@ export function AppSidebar({ session, settings: { scope: settings, heading }, se
           </SidebarMenu>
         </SidebarFooter>
       </Sidebar>
-      <CommandPalette open={palette} onOpenChange={setPalette} settings={groups} inSettings={inSettings} />
+      <CommandPalette open={palette} onOpenChange={onPalette} settings={groups} inSettings={inSettings} />
       {state === 'expanded' && (
         <div data-sidebar-keep className={cn('fixed inset-y-0 left-(--sidebar-width) w-0 max-md:hidden', openOverlay ? 'z-40' : 'z-20')}>
           <ResizeHandle label="Resize sidebar" edge="end" width={width} bounds={sidebarBounds} onResize={setWidth} onReset={reset} />

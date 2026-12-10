@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import {
   type AsyncRouteComponent,
   createRootRouteWithContext,
@@ -28,7 +28,7 @@ import { AskScope } from '../components/corfedo/AskCorfedo';
 import { PageFrame } from '../components/corfedo/PageFrame';
 import { NotFound } from '../components/corfedo/NotFound';
 import { Brand, Failure, Loading, PageTitle } from '../components/Primitives';
-import { RotateCwIcon } from 'lucide-react';
+import { RotateCwIcon, SearchIcon } from 'lucide-react';
 import { codeSearch as codeBrowserSearch } from '../features/repositories/code/url';
 import { cursorSearch, decimalParams, groupSearch, memberSearch, oneOf, searchSerialization, uuidParams } from '../routes/search';
 import { optionIds } from '../features/sources/options';
@@ -995,6 +995,7 @@ function TenantLayout() {
   const sidebar = usePanelWidth('sidebar', sidebarBounds);
   const settings = context.parts.settings?.(context.security);
   const Banner = context.parts.banner;
+  const [palette, setPalette] = useState(false);
   if (scope.tenant?.tenantId !== context.session.tenantId || scope.signal.aborted)
     return (
       <Page>
@@ -1012,15 +1013,21 @@ function TenantLayout() {
           session={context.session}
           settings={settings ?? { scope }}
           section={context.parts.sidebar}
+          palette={palette}
+          onPalette={setPalette}
           logout={() => {
             void context.logout();
           }}
         />
-        {/* The shell owns the window height: the mobile header and the banner are rows above the page, which fills the rest. */}
+        {/* The shell owns the window height: the mobile header and the banner are rows above the page, which fills the rest. The mobile
+            header opens the palette, since the sidebar's search is inside its drawer there. */}
         <SidebarInset className="h-dvh min-w-0 overflow-hidden md:h-[calc(100dvh-1.5rem)]">
           <div className="flex h-12 shrink-0 items-center gap-2 px-3 md:hidden">
             <SidebarTrigger />
             <Brand className="h-6 w-auto" />
+            <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label="Search or jump to" onClick={() => setPalette(true)}>
+              <SearchIcon />
+            </Button>
           </div>
           {Banner && <Banner />}
           <PageFrame>
