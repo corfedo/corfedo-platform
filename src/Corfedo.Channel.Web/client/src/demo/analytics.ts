@@ -133,11 +133,19 @@ function removeStorage() {
   }
 }
 
-/** Called after the visitor's first completed search, which is when the analytics card asks. */
-export function onSearch(listener: () => void) {
-  searchListeners.add(listener);
+/**
+ * Calls `ask` when the analytics card is due: after a completed search or after `afterMs` on the page, while the visitor has made no
+ * choice. Returns the function that stops it.
+ */
+export function whenCardIsDue(ask: () => void, afterMs: number) {
+  const due = () => {
+    if (!storedConsent()) ask();
+  };
+  const timer = setTimeout(due, afterMs);
+  searchListeners.add(due);
   return () => {
-    searchListeners.delete(listener);
+    clearTimeout(timer);
+    searchListeners.delete(due);
   };
 }
 

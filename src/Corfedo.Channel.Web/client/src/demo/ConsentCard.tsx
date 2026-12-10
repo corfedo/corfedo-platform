@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouteContext, useRouterState } from '@tanstack/react-router';
 import { capture } from '../app/analytics';
-import { allow, decline, onSearch, resume } from './analytics';
-import { storedConsent } from './consent';
+import { allow, decline, resume, whenCardIsDue } from './analytics';
 import { Button } from '@/components/ui/button';
 
 /** Without a search, the card asks after this long on the page. */
@@ -19,7 +18,8 @@ export function openPrivacyChoices() {
 /**
  * The public demo's analytics: the consent card and the events derived from
  * navigation. The card asks after the first completed search or 20 seconds, at the bottom left of the page, over the sidebar and the
- * search filters rather than the results list, with two equal choices and no close button, and stays until one is made.
+ * search filters rather than the results list, with two equal choices and no close button, and stays until one is made. After a choice
+ * it shows again only from "Privacy choices".
  */
 export function DemoAnalytics() {
   const { session } = useRouteContext({ from: '__root__' });
@@ -27,16 +27,7 @@ export function DemoAnalytics() {
   useEffect(() => {
     resume(session.actorId);
   }, [session.actorId]);
-  useEffect(() => {
-    if (storedConsent()) return;
-    const ask = () => setOpen(true);
-    const timer = window.setTimeout(ask, askAfterMs);
-    const stop = onSearch(ask);
-    return () => {
-      window.clearTimeout(timer);
-      stop();
-    };
-  }, []);
+  useEffect(() => whenCardIsDue(() => setOpen(true), askAfterMs), []);
   useEffect(() => {
     const show = () => setOpen(true);
     openers.add(show);

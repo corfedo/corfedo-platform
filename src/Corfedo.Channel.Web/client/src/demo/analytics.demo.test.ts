@@ -180,6 +180,32 @@ describe('demo analytics', () => {
     expect(imported).not.toHaveBeenCalled();
   });
 
+  it('asks for the choice after a search or the wait, and not again once the visitor has chosen', async () => {
+    vi.useFakeTimers();
+    try {
+      const { decline, demoAnalytics, whenCardIsDue } = await import('./analytics');
+      const ask = vi.fn();
+      const stop = whenCardIsDue(ask, 20_000);
+      vi.advanceTimersByTime(19_999);
+      expect(ask).not.toHaveBeenCalled();
+      demoAnalytics('search_submitted', {});
+      expect(ask).toHaveBeenCalledTimes(1);
+      decline();
+      demoAnalytics('search_submitted', {});
+      vi.advanceTimersByTime(20_000);
+      expect(ask).toHaveBeenCalledTimes(1);
+      stop();
+
+      localStorage.clear();
+      const waited = vi.fn();
+      whenCardIsDue(waited, 20_000);
+      vi.advanceTimersByTime(20_000);
+      expect(waited).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends a sign-in host as the arrival referrer as direct', async () => {
     vi.stubGlobal('document', { cookie: '', referrer: 'https://id.demo.corfedo.ai/' });
     const { allow, demoAnalytics, recordArrival } = await import('./analytics');
