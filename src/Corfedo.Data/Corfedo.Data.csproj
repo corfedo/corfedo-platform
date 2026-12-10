@@ -5,6 +5,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <!-- Microsoft.IdentityModel.Tokens, which OpenIddict brings, asks for 10.0.2, which CVE-2026-128145 affects. The reference raises it for every project. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Corfedo.Work.EntityFrameworkCore" />
   </ItemGroup>
 </Project>
