@@ -2801,7 +2801,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c100",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2811,7 +2811,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c101",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2821,7 +2821,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c102",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2831,7 +2831,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c103",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2841,7 +2841,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c104",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2851,7 +2851,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c105",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -2861,7 +2861,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c106",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -5657,7 +5657,7 @@ export const exampleConversations: ExampleConversation[] = [
        "evidence": [
         {
          "key": "c1",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8166,7 +8166,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c107",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8176,7 +8176,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c108",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8186,7 +8186,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c109",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8196,7 +8196,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c110",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8206,7 +8206,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c111",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8216,7 +8216,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c112",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8226,7 +8226,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c113",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8236,7 +8236,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c114",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8246,7 +8246,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c115",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8256,7 +8256,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c116",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8266,7 +8266,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c117",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8276,7 +8276,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c118",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8286,7 +8286,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c119",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8296,7 +8296,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c120",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8306,7 +8306,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c121",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8316,7 +8316,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c122",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8326,7 +8326,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c123",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8336,7 +8336,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c124",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8346,7 +8346,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c125",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -8356,7 +8356,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c126",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -9413,7 +9413,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c21",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -9423,7 +9423,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c22",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -9433,7 +9433,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c23",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "67",
          "repositoryName": "github.com/Eugeny/tabby",
          "revision": null,
@@ -9443,7 +9443,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c24",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "335",
          "repositoryName": "github.com/OpenHands/OpenHands",
          "revision": null,
@@ -9453,7 +9453,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c25",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9463,7 +9463,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c26",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9473,7 +9473,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c27",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "812",
          "repositoryName": "github.com/PostHog/posthog-js",
          "revision": null,
@@ -9483,7 +9483,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c28",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "812",
          "repositoryName": "github.com/PostHog/posthog-js",
          "revision": null,
@@ -9493,7 +9493,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c29",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "812",
          "repositoryName": "github.com/PostHog/posthog-js",
          "revision": null,
@@ -9503,7 +9503,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c30",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -9513,7 +9513,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c31",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "44",
          "repositoryName": "github.com/rtk-ai/rtk",
          "revision": null,
@@ -9523,7 +9523,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c32",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "44",
          "repositoryName": "github.com/rtk-ai/rtk",
          "revision": null,
@@ -9533,7 +9533,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c33",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "44",
          "repositoryName": "github.com/rtk-ai/rtk",
          "revision": null,
@@ -9543,7 +9543,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c34",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "44",
          "repositoryName": "github.com/rtk-ai/rtk",
          "revision": null,
@@ -9553,7 +9553,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c35",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "45",
          "repositoryName": "github.com/storytold/photocraft",
          "revision": null,
@@ -9563,7 +9563,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c36",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "45",
          "repositoryName": "github.com/storytold/photocraft",
          "revision": null,
@@ -9573,7 +9573,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c37",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "47",
          "repositoryName": "github.com/openinterpreter/openinterpreter",
          "revision": null,
@@ -9583,7 +9583,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c38",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "47",
          "repositoryName": "github.com/openinterpreter/openinterpreter",
          "revision": null,
@@ -9593,7 +9593,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c39",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "47",
          "repositoryName": "github.com/openinterpreter/openinterpreter",
          "revision": null,
@@ -9603,7 +9603,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c40",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9613,7 +9613,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c41",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9623,7 +9623,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c42",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9633,7 +9633,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c43",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9643,7 +9643,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c44",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9653,7 +9653,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c45",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9663,7 +9663,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c46",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9673,7 +9673,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c47",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "50",
          "repositoryName": "github.com/FuelLabs/sway",
          "revision": null,
@@ -9683,7 +9683,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c48",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "60",
          "repositoryName": "github.com/OpenCut-app/OpenCut",
          "revision": null,
@@ -9693,7 +9693,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c49",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
          "revision": null,
@@ -9703,7 +9703,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c50",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
          "revision": null,
@@ -9713,7 +9713,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c51",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
          "revision": null,
@@ -9723,7 +9723,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c52",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
          "revision": null,
@@ -9733,7 +9733,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c53",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "65",
          "repositoryName": "github.com/hoppscotch/hoppscotch",
          "revision": null,
@@ -9743,7 +9743,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c54",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "138",
          "repositoryName": "github.com/ktorio/ktor",
          "revision": null,
@@ -9753,7 +9753,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c55",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "267",
          "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
          "revision": null,
@@ -9763,7 +9763,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c56",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "267",
          "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
          "revision": null,
@@ -9773,7 +9773,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c57",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
          "revision": null,
@@ -9783,7 +9783,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c58",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "338",
          "repositoryName": "github.com/cline/cline",
          "revision": null,
@@ -9793,7 +9793,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c59",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9803,7 +9803,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c60",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9813,7 +9813,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c61",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9823,7 +9823,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c62",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "342",
          "repositoryName": "github.com/QwenLM/qwen-code",
          "revision": null,
@@ -9833,7 +9833,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c63",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
          "revision": null,
@@ -9843,7 +9843,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c64",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
          "revision": null,
@@ -9853,7 +9853,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c65",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
          "revision": null,
@@ -9863,7 +9863,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c66",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "361",
          "repositoryName": "github.com/chroma-core/chroma",
          "revision": null,
@@ -9873,7 +9873,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c67",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
          "revision": null,
@@ -9883,7 +9883,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c68",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
          "revision": null,
@@ -9893,7 +9893,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c69",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
          "revision": null,
@@ -9903,7 +9903,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c70",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "364",
          "repositoryName": "github.com/lance-format/lance",
          "revision": null,
@@ -9913,7 +9913,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c71",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "370",
          "repositoryName": "github.com/vllm-project/vllm",
          "revision": null,
@@ -9923,7 +9923,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c72",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "371",
          "repositoryName": "github.com/sgl-project/sglang",
          "revision": null,
@@ -9933,7 +9933,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c73",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "371",
          "repositoryName": "github.com/sgl-project/sglang",
          "revision": null,
@@ -9943,7 +9943,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c74",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "387",
          "repositoryName": "github.com/mudler/LocalAI",
          "revision": null,
@@ -9953,7 +9953,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c75",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "387",
          "repositoryName": "github.com/mudler/LocalAI",
          "revision": null,
@@ -9963,7 +9963,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c76",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -9973,7 +9973,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c77",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -9983,7 +9983,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c78",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -9993,7 +9993,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c79",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -10003,7 +10003,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c80",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -10013,7 +10013,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c81",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -10023,7 +10023,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c82",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -10033,7 +10033,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c83",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
          "revision": null,
@@ -10043,7 +10043,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c84",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "462",
          "repositoryName": "github.com/meta/infer",
          "revision": null,
@@ -10053,7 +10053,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c85",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "466",
          "repositoryName": "github.com/biomejs/biome",
          "revision": null,
@@ -10063,7 +10063,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c86",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "470",
          "repositoryName": "github.com/parcel-bundler/parcel",
          "revision": null,
@@ -10073,7 +10073,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c87",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "568",
          "repositoryName": "github.com/temporalio/sdk-dotnet",
          "revision": null,
@@ -10083,7 +10083,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c88",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "568",
          "repositoryName": "github.com/temporalio/sdk-dotnet",
          "revision": null,
@@ -10093,7 +10093,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c89",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "619",
          "repositoryName": "github.com/linkerd/linkerd2-proxy",
          "revision": null,
@@ -10103,7 +10103,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c90",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "696",
          "repositoryName": "github.com/temporalio/sdk-typescript",
          "revision": null,
@@ -10113,7 +10113,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c91",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10123,7 +10123,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c92",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10133,7 +10133,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c93",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10143,7 +10143,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c94",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10153,7 +10153,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c95",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10163,7 +10163,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c96",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10173,7 +10173,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c97",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10183,7 +10183,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c98",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "710",
          "repositoryName": "github.com/SeaQL/sea-orm",
          "revision": null,
@@ -10193,7 +10193,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c99",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "712",
          "repositoryName": "github.com/neondatabase/neon",
          "revision": null,
@@ -10203,7 +10203,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c100",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "712",
          "repositoryName": "github.com/neondatabase/neon",
          "revision": null,
@@ -10213,7 +10213,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c101",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "712",
          "repositoryName": "github.com/neondatabase/neon",
          "revision": null,
@@ -10223,7 +10223,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c102",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "712",
          "repositoryName": "github.com/neondatabase/neon",
          "revision": null,
@@ -10233,7 +10233,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c103",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "719",
          "repositoryName": "github.com/tursodatabase/turso",
          "revision": null,
@@ -10243,7 +10243,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c104",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "719",
          "repositoryName": "github.com/tursodatabase/turso",
          "revision": null,
@@ -10253,7 +10253,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c105",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "720",
          "repositoryName": "github.com/tursodatabase/libsql",
          "revision": null,
@@ -10263,7 +10263,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c106",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "720",
          "repositoryName": "github.com/tursodatabase/libsql",
          "revision": null,
@@ -10273,7 +10273,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c107",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "720",
          "repositoryName": "github.com/tursodatabase/libsql",
          "revision": null,
@@ -10283,7 +10283,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c108",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "720",
          "repositoryName": "github.com/tursodatabase/libsql",
          "revision": null,
@@ -10293,7 +10293,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c109",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "730",
          "repositoryName": "github.com/influxdata/influxdb",
          "revision": null,
@@ -10303,7 +10303,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c110",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "730",
          "repositoryName": "github.com/influxdata/influxdb",
          "revision": null,
@@ -10313,7 +10313,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c111",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "730",
          "repositoryName": "github.com/influxdata/influxdb",
          "revision": null,
@@ -10323,7 +10323,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c112",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "730",
          "repositoryName": "github.com/influxdata/influxdb",
          "revision": null,
@@ -10333,7 +10333,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c113",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10343,7 +10343,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c114",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10353,7 +10353,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c115",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10363,7 +10363,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c116",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10373,7 +10373,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c117",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10383,7 +10383,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c118",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "739",
          "repositoryName": "github.com/seaweedfs/seaweedfs",
          "revision": null,
@@ -10393,7 +10393,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c119",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "743",
          "repositoryName": "github.com/opensearch-project/OpenSearch",
          "revision": null,
@@ -10403,7 +10403,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c120",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "823",
          "repositoryName": "github.com/TanStack/ai",
          "revision": null,
@@ -10413,7 +10413,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c121",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "823",
          "repositoryName": "github.com/TanStack/ai",
          "revision": null,
@@ -10423,7 +10423,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c122",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "826",
          "repositoryName": "github.com/vercel/next.js",
          "revision": null,
@@ -10433,7 +10433,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c123",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "826",
          "repositoryName": "github.com/vercel/next.js",
          "revision": null,
@@ -10443,7 +10443,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c124",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10453,7 +10453,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c125",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10463,7 +10463,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c126",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10473,7 +10473,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c127",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10483,7 +10483,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c128",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10493,7 +10493,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c129",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10503,7 +10503,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c130",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10513,7 +10513,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c131",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -10523,7 +10523,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c132",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "93",
          "repositoryName": "github.com/pallets/flask",
          "revision": null,
@@ -10533,7 +10533,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c133",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "322",
          "repositoryName": "github.com/camel-ai/camel",
          "revision": null,
@@ -10543,7 +10543,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c134",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -10553,7 +10553,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c135",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -10563,7 +10563,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c136",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -10573,7 +10573,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c137",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "353",
          "repositoryName": "github.com/confident-ai/deepeval",
          "revision": null,
@@ -10583,7 +10583,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c138",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "784",
          "repositoryName": "github.com/open-telemetry/opentelemetry-python",
          "revision": null,
@@ -10593,7 +10593,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c139",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "10",
          "repositoryName": "github.com/urllib3/urllib3",
          "revision": null,
@@ -10603,7 +10603,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c140",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "88",
          "repositoryName": "github.com/unclecode/crawl4ai",
          "revision": null,
@@ -10613,7 +10613,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c141",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "90",
          "repositoryName": "github.com/abi/screenshot-to-code",
          "revision": null,
@@ -10623,7 +10623,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c142",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "93",
          "repositoryName": "github.com/pallets/flask",
          "revision": null,
@@ -10633,7 +10633,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c143",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
          "revision": null,
@@ -10643,7 +10643,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c144",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
          "revision": null,
@@ -10653,7 +10653,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c145",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "145",
          "repositoryName": "github.com/microsoft/semantic-kernel",
          "revision": null,
@@ -10663,7 +10663,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c146",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "152",
          "repositoryName": "github.com/CoplayDev/unity-mcp",
          "revision": null,
@@ -10673,7 +10673,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c147",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "163",
          "repositoryName": "github.com/github-linguist/linguist",
          "revision": null,
@@ -10683,7 +10683,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c148",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "163",
          "repositoryName": "github.com/github-linguist/linguist",
          "revision": null,
@@ -10693,7 +10693,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c149",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "163",
          "repositoryName": "github.com/github-linguist/linguist",
          "revision": null,
@@ -10703,7 +10703,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c150",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "186",
          "repositoryName": "github.com/libuv/libuv",
          "revision": null,
@@ -10713,7 +10713,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c151",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "214",
          "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
          "revision": null,
@@ -10723,7 +10723,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c152",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "214",
          "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
          "revision": null,
@@ -10733,7 +10733,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c153",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "214",
          "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
          "revision": null,
@@ -10743,7 +10743,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c154",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "214",
          "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
          "revision": null,
@@ -10753,7 +10753,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c155",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "220",
          "repositoryName": "github.com/getredash/redash",
          "revision": null,
@@ -10763,7 +10763,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c156",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "240",
          "repositoryName": "github.com/microsoft/semantic-kernel-starters",
          "revision": null,
@@ -10773,7 +10773,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c157",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "240",
          "repositoryName": "github.com/microsoft/semantic-kernel-starters",
          "revision": null,
@@ -10783,7 +10783,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c158",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "256",
          "repositoryName": "github.com/qdrant/mcp-server-qdrant",
          "revision": null,
@@ -10793,7 +10793,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c159",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10803,7 +10803,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c160",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10813,7 +10813,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c161",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10823,7 +10823,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c162",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10833,7 +10833,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c163",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10843,7 +10843,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c164",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10853,7 +10853,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c165",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10863,7 +10863,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c166",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10873,7 +10873,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c167",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10883,7 +10883,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c168",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10893,7 +10893,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c169",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10903,7 +10903,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c170",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10913,7 +10913,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c171",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10923,7 +10923,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c172",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10933,7 +10933,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c173",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10943,7 +10943,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c174",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10953,7 +10953,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c175",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10963,7 +10963,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c176",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10973,7 +10973,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c177",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10983,7 +10983,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c178",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -10993,7 +10993,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c179",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11003,7 +11003,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c180",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11013,7 +11013,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c181",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11023,7 +11023,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c182",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11033,7 +11033,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c183",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11043,7 +11043,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c184",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11053,7 +11053,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c185",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11063,7 +11063,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c186",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11073,7 +11073,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c187",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11083,7 +11083,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c188",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11093,7 +11093,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c189",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11103,7 +11103,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c190",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11113,7 +11113,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c191",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "258",
          "repositoryName": "github.com/awslabs/mcp",
          "revision": null,
@@ -11123,7 +11123,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c192",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "264",
          "repositoryName": "github.com/stripe/ai",
          "revision": null,
@@ -11133,7 +11133,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c193",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "278",
          "repositoryName": "github.com/openai/openai-python",
          "revision": null,
@@ -11143,7 +11143,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c194",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "292",
          "repositoryName": "github.com/googleapis/python-genai",
          "revision": null,
@@ -11153,7 +11153,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c195",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "299",
          "repositoryName": "github.com/ollama/ollama-python",
          "revision": null,
@@ -11163,7 +11163,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c196",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "303",
          "repositoryName": "github.com/aws/bedrock-agentcore-sdk-python",
          "revision": null,
@@ -11173,7 +11173,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c197",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11183,7 +11183,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c198",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11193,7 +11193,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c199",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11203,7 +11203,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c200",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11213,7 +11213,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c201",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11223,7 +11223,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c202",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11233,7 +11233,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c203",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11243,7 +11243,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c204",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11253,7 +11253,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c205",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11263,7 +11263,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c206",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11273,7 +11273,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c207",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11283,7 +11283,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c208",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11293,7 +11293,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c209",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11303,7 +11303,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c210",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11313,7 +11313,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c211",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11323,7 +11323,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c212",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11333,7 +11333,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c213",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11343,7 +11343,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c214",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11353,7 +11353,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c215",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11363,7 +11363,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c216",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11373,7 +11373,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c217",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11383,7 +11383,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c218",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11393,7 +11393,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c219",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "313",
          "repositoryName": "github.com/run-llama/llama_index",
          "revision": null,
@@ -11403,7 +11403,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c220",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
          "revision": null,
@@ -11413,7 +11413,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c221",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "318",
          "repositoryName": "github.com/microsoft/autogen",
          "revision": null,
@@ -11423,7 +11423,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c222",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11433,7 +11433,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c223",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11443,7 +11443,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c224",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11453,7 +11453,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c225",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11463,7 +11463,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c226",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11473,7 +11473,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c227",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11483,7 +11483,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c228",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "320",
          "repositoryName": "github.com/agno-agi/agno",
          "revision": null,
@@ -11493,7 +11493,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c229",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "322",
          "repositoryName": "github.com/camel-ai/camel",
          "revision": null,
@@ -11503,7 +11503,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c230",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "325",
          "repositoryName": "github.com/vercel/ai",
          "revision": null,
@@ -11513,7 +11513,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c231",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "326",
          "repositoryName": "github.com/microsoft/graphrag",
          "revision": null,
@@ -11523,7 +11523,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c232",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "326",
          "repositoryName": "github.com/microsoft/graphrag",
          "revision": null,
@@ -11533,7 +11533,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c233",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "332",
          "repositoryName": "github.com/genkit-ai/genkit",
          "revision": null,
@@ -11543,7 +11543,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c234",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -11553,7 +11553,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c235",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -11563,7 +11563,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c236",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -11573,7 +11573,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c237",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "337",
          "repositoryName": "github.com/Aider-AI/aider",
          "revision": null,
@@ -11583,7 +11583,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c238",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "344",
          "repositoryName": "github.com/microsoft/magentic-ui",
          "revision": null,
@@ -11593,7 +11593,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c239",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "345",
          "repositoryName": "github.com/567-labs/instructor",
          "revision": null,
@@ -11603,7 +11603,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c240",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "347",
          "repositoryName": "github.com/dottxt-ai/outlines",
          "revision": null,
@@ -11613,7 +11613,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c241",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11623,7 +11623,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c242",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11633,7 +11633,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c243",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11643,7 +11643,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c244",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11653,7 +11653,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c245",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11663,7 +11663,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c246",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11673,7 +11673,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c247",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11683,7 +11683,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c248",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11693,7 +11693,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c249",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11703,7 +11703,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c250",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11713,7 +11713,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c251",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11723,7 +11723,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c252",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11733,7 +11733,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c253",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11743,7 +11743,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c254",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11753,7 +11753,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c255",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11763,7 +11763,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c256",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11773,7 +11773,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c257",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11783,7 +11783,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c258",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11793,7 +11793,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c259",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11803,7 +11803,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c260",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11813,7 +11813,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c261",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11823,7 +11823,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c262",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11833,7 +11833,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c263",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11843,7 +11843,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c264",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11853,7 +11853,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c265",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11863,7 +11863,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c266",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11873,7 +11873,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c267",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11883,7 +11883,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c268",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11893,7 +11893,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c269",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11903,7 +11903,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c270",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11913,7 +11913,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c271",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "351",
          "repositoryName": "github.com/traceloop/openllmetry",
          "revision": null,
@@ -11923,7 +11923,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c272",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "353",
          "repositoryName": "github.com/confident-ai/deepeval",
          "revision": null,
@@ -11933,7 +11933,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c273",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
          "revision": null,
@@ -11943,7 +11943,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c274",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
          "revision": null,
@@ -11953,7 +11953,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c275",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "355",
          "repositoryName": "github.com/Helicone/helicone",
          "revision": null,
@@ -11963,7 +11963,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c276",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "356",
          "repositoryName": "github.com/qdrant/qdrant",
          "revision": null,
@@ -11973,7 +11973,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c277",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "372",
          "repositoryName": "github.com/ggml-org/llama.cpp",
          "revision": null,
@@ -11983,7 +11983,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c278",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "378",
          "repositoryName": "github.com/huggingface/diffusers",
          "revision": null,
@@ -11993,7 +11993,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c279",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "382",
          "repositoryName": "github.com/safetensors/safetensors",
          "revision": null,
@@ -12003,7 +12003,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c280",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "390",
          "repositoryName": "github.com/karpathy/nanochat",
          "revision": null,
@@ -12013,7 +12013,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c281",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
          "revision": null,
@@ -12023,7 +12023,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c282",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "408",
          "repositoryName": "github.com/quickwit-oss/quickwit",
          "revision": null,
@@ -12033,7 +12033,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c283",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "596",
          "repositoryName": "github.com/external-secrets/external-secrets",
          "revision": null,
@@ -12043,7 +12043,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c284",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "614",
          "repositoryName": "github.com/istio/istio",
          "revision": null,
@@ -12053,7 +12053,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c285",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "614",
          "repositoryName": "github.com/istio/istio",
          "revision": null,
@@ -12063,7 +12063,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c286",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12073,7 +12073,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c287",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12083,7 +12083,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c288",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12093,7 +12093,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c289",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12103,7 +12103,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c290",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12113,7 +12113,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c291",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "680",
          "repositoryName": "github.com/aquasecurity/trivy",
          "revision": null,
@@ -12123,7 +12123,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c292",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "681",
          "repositoryName": "github.com/bridgecrewio/checkov",
          "revision": null,
@@ -12133,7 +12133,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c293",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12143,7 +12143,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c294",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12153,7 +12153,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c295",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12163,7 +12163,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c296",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12173,7 +12173,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c297",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12183,7 +12183,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c298",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12193,7 +12193,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c299",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12203,7 +12203,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c300",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12213,7 +12213,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c301",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12223,7 +12223,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c302",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12233,7 +12233,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c303",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "682",
          "repositoryName": "github.com/anchore/syft",
          "revision": null,
@@ -12243,7 +12243,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c304",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "687",
          "repositoryName": "github.com/google/osv-scanner",
          "revision": null,
@@ -12253,7 +12253,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c305",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "695",
          "repositoryName": "github.com/temporalio/sdk-python",
          "revision": null,
@@ -12263,7 +12263,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c306",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "700",
          "repositoryName": "github.com/hatchet-dev/hatchet",
          "revision": null,
@@ -12273,7 +12273,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c307",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "700",
          "repositoryName": "github.com/hatchet-dev/hatchet",
          "revision": null,
@@ -12283,7 +12283,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c308",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "712",
          "repositoryName": "github.com/neondatabase/neon",
          "revision": null,
@@ -12293,7 +12293,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c309",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "814",
          "repositoryName": "github.com/fluent/fluent-bit",
          "revision": null,
@@ -13299,7 +13299,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c30",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -13309,7 +13309,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c31",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "406",
          "repositoryName": "github.com/github/codeql",
          "revision": null,
@@ -13319,7 +13319,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c32",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
          "revision": null,
@@ -13329,7 +13329,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c33",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "362",
          "repositoryName": "github.com/milvus-io/milvus",
          "revision": null,
@@ -13449,7 +13449,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c45",
-         "kind": "package",
+         "kind": "advisory",
          "repositoryId": null,
          "repositoryName": null,
          "revision": null,
@@ -13616,7 +13616,7 @@ export const exampleConversations: ExampleConversation[] = [
        "evidence": [
         {
          "key": "c1",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13626,7 +13626,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c2",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13636,7 +13636,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c3",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13646,7 +13646,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c4",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13656,7 +13656,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c5",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13666,7 +13666,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c6",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13676,7 +13676,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c7",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13686,7 +13686,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c8",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13696,7 +13696,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c9",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13706,7 +13706,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c10",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13716,7 +13716,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c11",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13726,7 +13726,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c12",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,
@@ -13736,7 +13736,7 @@ export const exampleConversations: ExampleConversation[] = [
         },
         {
          "key": "c13",
-         "kind": "advisory",
+         "kind": "finding",
          "repositoryId": "41",
          "repositoryName": "github.com/react/react",
          "revision": null,

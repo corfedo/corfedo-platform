@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Corfedo.Channel.Web.Tests.Ai;
 
 /// <summary>
-/// The send, retry, profile, usage, conversation and conversation file routes of the Web API on the workspace host, with AI API in process. No executor runs,
-/// so a started run stays queued until it is cancelled.
+/// The send, retry, profile, usage, conversation and conversation file routes of the Web API on the workspace host, and the evidence of a tool's
+/// trace node, with AI API in process. No executor runs, so a started run stays queued until it is cancelled.
 /// </summary>
 [Trait("Category", "Integration")]
 // Each test takes a workspace of its own on hosts the class shares.
@@ -207,6 +207,59 @@ public sealed class ConversationWebApiTests(AiWebHosts hosts) : IClassFixture<Ai
         using (var other = await f.Get($"/web-api/ai/conversations/{Guid.NewGuid()}/files")) Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
         using (var other = await f.Get($"/web-api/ai/conversations/{Guid.NewGuid()}/files/content?path=a.md&version=1"))
             Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+    }
+
+    // The conversation read and the tool's trace node name each evidence kind as the browser knows it.
+    [Fact]
+    public async Task Evidence_of_every_kind_reaches_the_browser_under_its_own_kind()
+    {
+        await using var f = await hosts.WorkspaceAsync(false);
+        await f.LoginAsync();
+        var session = await f.SessionAsync();
+        var started = await ReadAsync(await f.Post("/web-api/ai/runs", new { clientMessageId = Guid.NewGuid(), text = "Which advisories?", profileId = f.Profile },
+            session.AntiforgeryToken));
+        var (conversation, run) = (started.GetProperty("conversationId").GetGuid(), started.GetProperty("runId").GetGuid());
+        ConversationEvidence[] evidence =
+        [
+            new() { Ordinal = 1, Kind = EvidenceKind.Repository, RepositoryId = 42 },
+            new() { Ordinal = 2, Kind = EvidenceKind.Source, RepositoryId = 42, Revision = new string('a', 40), Path = "src/a.cs" },
+            new() { Ordinal = 3, Kind = EvidenceKind.Directory, RepositoryId = 42, Revision = new string('a', 40), Path = "src" },
+            new() { Ordinal = 4, Kind = EvidenceKind.Finding, RepositoryId = 42, FindingId = 7 },
+            new() { Ordinal = 5, Kind = EvidenceKind.Advisory, Advisory = "GHSA-6r78-m64m-qwcf" }
+        ];
+        Guid tool;
+        await using (var db = f.TenantDb(session.ActorId))
+        {
+            var tenant = (await db.Conversations.SingleAsync(x => x.ConversationId == conversation, Ct)).TenantId;
+            var root = await db.AgentInstances.SingleAsync(x => x.RunId == run && x.ParentInvocationId == null, Ct);
+            var call = new ToolInvocation
+            {
+                ToolInvocationId = Guid.NewGuid(), TenantId = tenant, RunId = run, AgentInstanceId = root.AgentInstanceId, StepNumber = 1, Name = "security_advisories",
+                State = ToolInvocationState.Completed, StartedAt = DateTimeOffset.UtcNow, CompletedAt = DateTimeOffset.UtcNow
+            };
+            tool = call.ToolInvocationId;
+            db.ToolInvocations.Add(call);
+            foreach (var item in evidence)
+            {
+                (item.TenantId, item.ConversationId) = (tenant, conversation);
+                db.ConversationEvidence.Add(item);
+                db.EvidenceOccurrences.Add(new()
+                {
+                    TenantId = tenant, ConversationId = conversation, RunId = run, ToolInvocationId = tool, Ordinal = item.Ordinal, Rank = item.Ordinal - 1
+                });
+            }
+            await db.SaveChangesAsync(Ct);
+        }
+        string[] kinds = ["repository", "source", "directory", "finding", "advisory"];
+        Assert.Equal(Enum.GetValues<EvidenceKind>().Length, evidence.Length);
+
+        var thread = await ReadAsync(await f.Get($"/web-api/ai/conversations/{conversation}"));
+        var read = thread.GetProperty("messages")[0].GetProperty("runs")[0].GetProperty("evidence").EnumerateArray().ToArray();
+        Assert.Equal(kinds, read.Select(x => x.GetProperty("kind").GetString()));
+        Assert.Equal(("GHSA-6r78-m64m-qwcf", "7"), (read[4].GetProperty("advisoryId").GetString(), read[3].GetProperty("findingId").GetString()));
+
+        var node = await ReadAsync(await f.Get($"/web-api/ai/traces/runs/{run}/node?id=tool:{tool:N}"));
+        Assert.Equal(kinds, node.GetProperty("evidence").EnumerateArray().Select(x => x.GetProperty("kind").GetString()));
     }
 
     // An administrator adds a provider and a profile on it, which members can then choose; the API key is never returned.

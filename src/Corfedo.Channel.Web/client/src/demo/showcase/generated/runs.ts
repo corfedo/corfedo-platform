@@ -14390,7 +14390,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c100",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14410,7 +14410,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c101",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14430,7 +14430,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c102",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14450,7 +14450,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c103",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14470,7 +14470,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c104",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14490,7 +14490,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c105",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14510,7 +14510,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c106",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14613,7 +14613,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c102",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -14666,7 +14666,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c106",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -32219,7 +32219,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c1",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -34313,7 +34313,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c1",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -39974,7 +39974,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c107",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -39994,7 +39994,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c108",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40014,7 +40014,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c109",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40034,7 +40034,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c110",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40054,7 +40054,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c111",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40074,7 +40074,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c112",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40094,7 +40094,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c113",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40114,7 +40114,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c114",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40134,7 +40134,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c115",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40154,7 +40154,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c116",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40174,7 +40174,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c117",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40194,7 +40194,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c118",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40214,7 +40214,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c119",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40234,7 +40234,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c120",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40254,7 +40254,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c121",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40274,7 +40274,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c122",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40294,7 +40294,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c123",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40314,7 +40314,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c124",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40334,7 +40334,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c125",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40354,7 +40354,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c126",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -40439,7 +40439,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c107",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -42835,7 +42835,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c21",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -42974,7 +42974,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c30",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -42994,7 +42994,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c31",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -43014,7 +43014,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c32",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -43034,7 +43034,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c33",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -43054,7 +43054,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c34",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -43074,7 +43074,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c35",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "45",
       "repositoryName": "github.com/storytold/photocraft",
       "revision": null,
@@ -43094,7 +43094,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c36",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "45",
       "repositoryName": "github.com/storytold/photocraft",
       "revision": null,
@@ -43114,7 +43114,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c37",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "47",
       "repositoryName": "github.com/openinterpreter/openinterpreter",
       "revision": null,
@@ -43134,7 +43134,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c38",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "47",
       "repositoryName": "github.com/openinterpreter/openinterpreter",
       "revision": null,
@@ -43154,7 +43154,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c39",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "47",
       "repositoryName": "github.com/openinterpreter/openinterpreter",
       "revision": null,
@@ -43174,7 +43174,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c40",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43194,7 +43194,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c41",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43214,7 +43214,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c42",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43234,7 +43234,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c43",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43254,7 +43254,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c44",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43274,7 +43274,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c45",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43294,7 +43294,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c46",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43314,7 +43314,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c47",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -43334,7 +43334,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c48",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "60",
       "repositoryName": "github.com/OpenCut-app/OpenCut",
       "revision": null,
@@ -43354,7 +43354,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c49",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -43374,7 +43374,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c50",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -43394,7 +43394,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c51",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -43414,7 +43414,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c52",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -43434,7 +43434,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c53",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -43454,7 +43454,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c54",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "138",
       "repositoryName": "github.com/ktorio/ktor",
       "revision": null,
@@ -43474,7 +43474,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c55",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "267",
       "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
       "revision": null,
@@ -43494,7 +43494,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c56",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "267",
       "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
       "revision": null,
@@ -43514,7 +43514,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c57",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "338",
       "repositoryName": "github.com/cline/cline",
       "revision": null,
@@ -43534,7 +43534,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c58",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "338",
       "repositoryName": "github.com/cline/cline",
       "revision": null,
@@ -43554,7 +43554,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c59",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -43574,7 +43574,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c60",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -43594,7 +43594,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c61",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -43614,7 +43614,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c62",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -43634,7 +43634,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c63",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -43654,7 +43654,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c64",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -43674,7 +43674,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c65",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -43694,7 +43694,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c66",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -43714,7 +43714,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c67",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -43734,7 +43734,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c68",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -43754,7 +43754,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c69",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "364",
       "repositoryName": "github.com/lance-format/lance",
       "revision": null,
@@ -43774,7 +43774,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c70",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "364",
       "repositoryName": "github.com/lance-format/lance",
       "revision": null,
@@ -43794,7 +43794,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c71",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "370",
       "repositoryName": "github.com/vllm-project/vllm",
       "revision": null,
@@ -43814,7 +43814,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c72",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "371",
       "repositoryName": "github.com/sgl-project/sglang",
       "revision": null,
@@ -43834,7 +43834,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c73",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "371",
       "repositoryName": "github.com/sgl-project/sglang",
       "revision": null,
@@ -43854,7 +43854,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c74",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "387",
       "repositoryName": "github.com/mudler/LocalAI",
       "revision": null,
@@ -43874,7 +43874,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c75",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "387",
       "repositoryName": "github.com/mudler/LocalAI",
       "revision": null,
@@ -43894,7 +43894,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c76",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -43914,7 +43914,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c77",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -43934,7 +43934,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c78",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -43954,7 +43954,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c79",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -43974,7 +43974,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c80",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -43994,7 +43994,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c81",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -44014,7 +44014,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c82",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -44034,7 +44034,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c83",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "408",
       "repositoryName": "github.com/quickwit-oss/quickwit",
       "revision": null,
@@ -44054,7 +44054,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c84",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "462",
       "repositoryName": "github.com/meta/infer",
       "revision": null,
@@ -44074,7 +44074,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c85",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "466",
       "repositoryName": "github.com/biomejs/biome",
       "revision": null,
@@ -44094,7 +44094,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c86",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "470",
       "repositoryName": "github.com/parcel-bundler/parcel",
       "revision": null,
@@ -44114,7 +44114,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c87",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "568",
       "repositoryName": "github.com/temporalio/sdk-dotnet",
       "revision": null,
@@ -44134,7 +44134,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c88",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "568",
       "repositoryName": "github.com/temporalio/sdk-dotnet",
       "revision": null,
@@ -44154,7 +44154,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c89",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "619",
       "repositoryName": "github.com/linkerd/linkerd2-proxy",
       "revision": null,
@@ -44174,7 +44174,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c90",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "696",
       "repositoryName": "github.com/temporalio/sdk-typescript",
       "revision": null,
@@ -44194,7 +44194,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c91",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44214,7 +44214,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c92",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44234,7 +44234,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c93",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44254,7 +44254,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c94",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44274,7 +44274,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c95",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44294,7 +44294,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c96",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44314,7 +44314,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c97",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44334,7 +44334,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c98",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -44354,7 +44354,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c99",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -44374,7 +44374,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c100",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -44394,7 +44394,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c101",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -44414,7 +44414,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c102",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -44434,7 +44434,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c103",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "719",
       "repositoryName": "github.com/tursodatabase/turso",
       "revision": null,
@@ -44454,7 +44454,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c104",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "719",
       "repositoryName": "github.com/tursodatabase/turso",
       "revision": null,
@@ -44474,7 +44474,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c105",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -44494,7 +44494,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c106",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -44514,7 +44514,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c107",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -44534,7 +44534,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c108",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -44554,7 +44554,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c109",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -44574,7 +44574,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c110",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -44594,7 +44594,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c111",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -44614,7 +44614,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c112",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -44634,7 +44634,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c113",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44654,7 +44654,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c114",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44674,7 +44674,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c115",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44694,7 +44694,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c116",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44714,7 +44714,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c117",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44734,7 +44734,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c118",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -44754,7 +44754,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c119",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "743",
       "repositoryName": "github.com/opensearch-project/OpenSearch",
       "revision": null,
@@ -44774,7 +44774,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c120",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "823",
       "repositoryName": "github.com/TanStack/ai",
       "revision": null,
@@ -44794,7 +44794,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c121",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "823",
       "repositoryName": "github.com/TanStack/ai",
       "revision": null,
@@ -44814,7 +44814,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c122",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "826",
       "repositoryName": "github.com/vercel/next.js",
       "revision": null,
@@ -44834,7 +44834,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c123",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "826",
       "repositoryName": "github.com/vercel/next.js",
       "revision": null,
@@ -44887,7 +44887,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c21",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -44907,7 +44907,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c22",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -44927,7 +44927,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c23",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "67",
       "repositoryName": "github.com/Eugeny/tabby",
       "revision": null,
@@ -44947,7 +44947,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c24",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "335",
       "repositoryName": "github.com/OpenHands/OpenHands",
       "revision": null,
@@ -44967,7 +44967,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c25",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -44987,7 +44987,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c26",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -45007,7 +45007,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c27",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "812",
       "repositoryName": "github.com/PostHog/posthog-js",
       "revision": null,
@@ -45027,7 +45027,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c28",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "812",
       "repositoryName": "github.com/PostHog/posthog-js",
       "revision": null,
@@ -45047,7 +45047,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c29",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "812",
       "repositoryName": "github.com/PostHog/posthog-js",
       "revision": null,
@@ -45100,7 +45100,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c124",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45120,7 +45120,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c125",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45140,7 +45140,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c30",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45193,7 +45193,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c126",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45213,7 +45213,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c127",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45233,7 +45233,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c21",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45253,7 +45253,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c128",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45273,7 +45273,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c124",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45293,7 +45293,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c129",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45313,7 +45313,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c130",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45333,7 +45333,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c125",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45353,7 +45353,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c30",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45373,7 +45373,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c131",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45512,7 +45512,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c125",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -45532,7 +45532,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c139",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "10",
       "repositoryName": "github.com/urllib3/urllib3",
       "revision": null,
@@ -45552,7 +45552,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c140",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "88",
       "repositoryName": "github.com/unclecode/crawl4ai",
       "revision": null,
@@ -45572,7 +45572,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c141",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "90",
       "repositoryName": "github.com/abi/screenshot-to-code",
       "revision": null,
@@ -45592,7 +45592,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c142",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "93",
       "repositoryName": "github.com/pallets/flask",
       "revision": null,
@@ -45612,7 +45612,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c143",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "145",
       "repositoryName": "github.com/microsoft/semantic-kernel",
       "revision": null,
@@ -45632,7 +45632,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c144",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "145",
       "repositoryName": "github.com/microsoft/semantic-kernel",
       "revision": null,
@@ -45652,7 +45652,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c145",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "145",
       "repositoryName": "github.com/microsoft/semantic-kernel",
       "revision": null,
@@ -45672,7 +45672,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c146",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "152",
       "repositoryName": "github.com/CoplayDev/unity-mcp",
       "revision": null,
@@ -45692,7 +45692,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c147",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "163",
       "repositoryName": "github.com/github-linguist/linguist",
       "revision": null,
@@ -45712,7 +45712,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c148",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "163",
       "repositoryName": "github.com/github-linguist/linguist",
       "revision": null,
@@ -45732,7 +45732,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c149",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "163",
       "repositoryName": "github.com/github-linguist/linguist",
       "revision": null,
@@ -45752,7 +45752,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c150",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "186",
       "repositoryName": "github.com/libuv/libuv",
       "revision": null,
@@ -45772,7 +45772,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c151",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "214",
       "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
       "revision": null,
@@ -45792,7 +45792,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c152",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "214",
       "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
       "revision": null,
@@ -45812,7 +45812,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c153",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "214",
       "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
       "revision": null,
@@ -45832,7 +45832,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c154",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "214",
       "repositoryName": "github.com/GoogleCloudPlatform/microservices-demo",
       "revision": null,
@@ -45852,7 +45852,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c155",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "220",
       "repositoryName": "github.com/getredash/redash",
       "revision": null,
@@ -45872,7 +45872,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c156",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "240",
       "repositoryName": "github.com/microsoft/semantic-kernel-starters",
       "revision": null,
@@ -45892,7 +45892,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c157",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "240",
       "repositoryName": "github.com/microsoft/semantic-kernel-starters",
       "revision": null,
@@ -45912,7 +45912,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c158",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "256",
       "repositoryName": "github.com/qdrant/mcp-server-qdrant",
       "revision": null,
@@ -45932,7 +45932,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c159",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -45952,7 +45952,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c160",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -45972,7 +45972,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c161",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -45992,7 +45992,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c162",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46012,7 +46012,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c163",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46032,7 +46032,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c164",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46052,7 +46052,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c165",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46072,7 +46072,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c166",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46092,7 +46092,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c167",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46112,7 +46112,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c168",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46132,7 +46132,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c169",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46152,7 +46152,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c170",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46172,7 +46172,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c171",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46192,7 +46192,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c172",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46212,7 +46212,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c173",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46232,7 +46232,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c174",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46252,7 +46252,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c175",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46272,7 +46272,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c176",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46292,7 +46292,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c177",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46312,7 +46312,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c178",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46332,7 +46332,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c179",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46352,7 +46352,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c180",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46372,7 +46372,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c181",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46392,7 +46392,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c182",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46412,7 +46412,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c183",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46432,7 +46432,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c184",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46452,7 +46452,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c185",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46472,7 +46472,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c186",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46492,7 +46492,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c187",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46512,7 +46512,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c188",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46532,7 +46532,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c189",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46552,7 +46552,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c190",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46572,7 +46572,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c191",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "258",
       "repositoryName": "github.com/awslabs/mcp",
       "revision": null,
@@ -46592,7 +46592,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c192",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "264",
       "repositoryName": "github.com/stripe/ai",
       "revision": null,
@@ -46612,7 +46612,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c193",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "278",
       "repositoryName": "github.com/openai/openai-python",
       "revision": null,
@@ -46632,7 +46632,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c194",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "292",
       "repositoryName": "github.com/googleapis/python-genai",
       "revision": null,
@@ -46652,7 +46652,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c195",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "299",
       "repositoryName": "github.com/ollama/ollama-python",
       "revision": null,
@@ -46672,7 +46672,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c196",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "303",
       "repositoryName": "github.com/aws/bedrock-agentcore-sdk-python",
       "revision": null,
@@ -46692,7 +46692,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c197",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46712,7 +46712,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c198",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46732,7 +46732,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c199",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46752,7 +46752,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c200",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46772,7 +46772,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c201",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46792,7 +46792,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c202",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46812,7 +46812,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c203",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46832,7 +46832,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c204",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46852,7 +46852,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c205",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46872,7 +46872,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c206",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46892,7 +46892,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c207",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46912,7 +46912,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c208",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46932,7 +46932,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c209",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46952,7 +46952,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c210",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46972,7 +46972,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c211",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -46992,7 +46992,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c212",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47012,7 +47012,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c213",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47032,7 +47032,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c214",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47052,7 +47052,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c215",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47072,7 +47072,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c216",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47092,7 +47092,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c217",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47112,7 +47112,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c218",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47132,7 +47132,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c219",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "313",
       "repositoryName": "github.com/run-llama/llama_index",
       "revision": null,
@@ -47152,7 +47152,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c220",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "318",
       "repositoryName": "github.com/microsoft/autogen",
       "revision": null,
@@ -47172,7 +47172,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c221",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "318",
       "repositoryName": "github.com/microsoft/autogen",
       "revision": null,
@@ -47192,7 +47192,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c222",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47212,7 +47212,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c223",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47232,7 +47232,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c224",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47252,7 +47252,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c225",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47272,7 +47272,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c226",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47292,7 +47292,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c227",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47312,7 +47312,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c228",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "320",
       "repositoryName": "github.com/agno-agi/agno",
       "revision": null,
@@ -47332,7 +47332,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c229",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "322",
       "repositoryName": "github.com/camel-ai/camel",
       "revision": null,
@@ -47352,7 +47352,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c230",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "325",
       "repositoryName": "github.com/vercel/ai",
       "revision": null,
@@ -47372,7 +47372,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c231",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "326",
       "repositoryName": "github.com/microsoft/graphrag",
       "revision": null,
@@ -47392,7 +47392,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c232",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "326",
       "repositoryName": "github.com/microsoft/graphrag",
       "revision": null,
@@ -47412,7 +47412,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c233",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "332",
       "repositoryName": "github.com/genkit-ai/genkit",
       "revision": null,
@@ -47432,7 +47432,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c234",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "337",
       "repositoryName": "github.com/Aider-AI/aider",
       "revision": null,
@@ -47452,7 +47452,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c235",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "337",
       "repositoryName": "github.com/Aider-AI/aider",
       "revision": null,
@@ -47472,7 +47472,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c236",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "337",
       "repositoryName": "github.com/Aider-AI/aider",
       "revision": null,
@@ -47492,7 +47492,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c237",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "337",
       "repositoryName": "github.com/Aider-AI/aider",
       "revision": null,
@@ -47512,7 +47512,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c238",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "344",
       "repositoryName": "github.com/microsoft/magentic-ui",
       "revision": null,
@@ -47532,7 +47532,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c239",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "345",
       "repositoryName": "github.com/567-labs/instructor",
       "revision": null,
@@ -47552,7 +47552,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c240",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "347",
       "repositoryName": "github.com/dottxt-ai/outlines",
       "revision": null,
@@ -47572,7 +47572,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c241",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47592,7 +47592,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c242",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47612,7 +47612,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c243",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47632,7 +47632,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c244",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47652,7 +47652,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c245",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47672,7 +47672,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c246",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47692,7 +47692,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c247",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47712,7 +47712,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c248",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47732,7 +47732,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c249",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47752,7 +47752,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c250",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47772,7 +47772,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c251",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47792,7 +47792,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c252",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47812,7 +47812,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c253",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47832,7 +47832,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c254",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47852,7 +47852,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c255",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47872,7 +47872,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c256",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47892,7 +47892,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c257",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47912,7 +47912,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c258",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47932,7 +47932,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c259",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47952,7 +47952,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c260",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47972,7 +47972,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c261",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -47992,7 +47992,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c262",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48012,7 +48012,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c263",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48032,7 +48032,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c264",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48052,7 +48052,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c265",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48072,7 +48072,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c266",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48092,7 +48092,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c267",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48112,7 +48112,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c268",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48132,7 +48132,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c269",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48152,7 +48152,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c270",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48172,7 +48172,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c271",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -48192,7 +48192,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c272",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "353",
       "repositoryName": "github.com/confident-ai/deepeval",
       "revision": null,
@@ -48212,7 +48212,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c273",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "355",
       "repositoryName": "github.com/Helicone/helicone",
       "revision": null,
@@ -48232,7 +48232,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c274",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "355",
       "repositoryName": "github.com/Helicone/helicone",
       "revision": null,
@@ -48252,7 +48252,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c275",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "355",
       "repositoryName": "github.com/Helicone/helicone",
       "revision": null,
@@ -48272,7 +48272,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c276",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "356",
       "repositoryName": "github.com/qdrant/qdrant",
       "revision": null,
@@ -48292,7 +48292,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c277",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "372",
       "repositoryName": "github.com/ggml-org/llama.cpp",
       "revision": null,
@@ -48312,7 +48312,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c278",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "378",
       "repositoryName": "github.com/huggingface/diffusers",
       "revision": null,
@@ -48332,7 +48332,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c279",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "382",
       "repositoryName": "github.com/safetensors/safetensors",
       "revision": null,
@@ -48352,7 +48352,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c280",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "390",
       "repositoryName": "github.com/karpathy/nanochat",
       "revision": null,
@@ -48372,7 +48372,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c281",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "408",
       "repositoryName": "github.com/quickwit-oss/quickwit",
       "revision": null,
@@ -48392,7 +48392,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c282",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "408",
       "repositoryName": "github.com/quickwit-oss/quickwit",
       "revision": null,
@@ -48412,7 +48412,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c283",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "596",
       "repositoryName": "github.com/external-secrets/external-secrets",
       "revision": null,
@@ -48432,7 +48432,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c284",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "614",
       "repositoryName": "github.com/istio/istio",
       "revision": null,
@@ -48452,7 +48452,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c285",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "614",
       "repositoryName": "github.com/istio/istio",
       "revision": null,
@@ -48472,7 +48472,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c286",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48492,7 +48492,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c287",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48512,7 +48512,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c288",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48532,7 +48532,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c289",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48552,7 +48552,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c290",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48572,7 +48572,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c291",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "680",
       "repositoryName": "github.com/aquasecurity/trivy",
       "revision": null,
@@ -48592,7 +48592,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c292",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "681",
       "repositoryName": "github.com/bridgecrewio/checkov",
       "revision": null,
@@ -48612,7 +48612,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c293",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48632,7 +48632,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c294",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48652,7 +48652,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c295",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48672,7 +48672,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c296",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48692,7 +48692,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c297",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48712,7 +48712,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c298",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48732,7 +48732,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c299",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48752,7 +48752,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c300",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48772,7 +48772,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c301",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48792,7 +48792,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c302",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48812,7 +48812,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c303",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "682",
       "repositoryName": "github.com/anchore/syft",
       "revision": null,
@@ -48832,7 +48832,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c304",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "687",
       "repositoryName": "github.com/google/osv-scanner",
       "revision": null,
@@ -48852,7 +48852,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c305",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "695",
       "repositoryName": "github.com/temporalio/sdk-python",
       "revision": null,
@@ -48872,7 +48872,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c306",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "700",
       "repositoryName": "github.com/hatchet-dev/hatchet",
       "revision": null,
@@ -48892,7 +48892,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c307",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "700",
       "repositoryName": "github.com/hatchet-dev/hatchet",
       "revision": null,
@@ -48912,7 +48912,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c308",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -48932,7 +48932,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c309",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "814",
       "repositoryName": "github.com/fluent/fluent-bit",
       "revision": null,
@@ -48985,7 +48985,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c124",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -49005,7 +49005,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c132",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "93",
       "repositoryName": "github.com/pallets/flask",
       "revision": null,
@@ -49025,7 +49025,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c133",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "322",
       "repositoryName": "github.com/camel-ai/camel",
       "revision": null,
@@ -49045,7 +49045,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c134",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "337",
       "repositoryName": "github.com/Aider-AI/aider",
       "revision": null,
@@ -49065,7 +49065,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c135",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -49085,7 +49085,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c136",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "351",
       "repositoryName": "github.com/traceloop/openllmetry",
       "revision": null,
@@ -49105,7 +49105,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c137",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "353",
       "repositoryName": "github.com/confident-ai/deepeval",
       "revision": null,
@@ -49125,7 +49125,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c138",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "784",
       "repositoryName": "github.com/open-telemetry/opentelemetry-python",
       "revision": null,
@@ -49178,7 +49178,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c112",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -49198,7 +49198,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c121",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "823",
       "repositoryName": "github.com/TanStack/ai",
       "revision": null,
@@ -49218,7 +49218,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c108",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -49238,7 +49238,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c107",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "720",
       "repositoryName": "github.com/tursodatabase/libsql",
       "revision": null,
@@ -49258,7 +49258,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c118",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -49278,7 +49278,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c115",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -49298,7 +49298,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c102",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "712",
       "repositoryName": "github.com/neondatabase/neon",
       "revision": null,
@@ -49318,7 +49318,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c98",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -49338,7 +49338,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c96",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -49358,7 +49358,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c94",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -49378,7 +49378,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c92",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "710",
       "repositoryName": "github.com/SeaQL/sea-orm",
       "revision": null,
@@ -49398,7 +49398,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c73",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "371",
       "repositoryName": "github.com/sgl-project/sglang",
       "revision": null,
@@ -49418,7 +49418,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c70",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "364",
       "repositoryName": "github.com/lance-format/lance",
       "revision": null,
@@ -49438,7 +49438,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c68",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -49458,7 +49458,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c66",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -49478,7 +49478,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c60",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -49498,7 +49498,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c56",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "267",
       "repositoryName": "github.com/elastic/mcp-server-elasticsearch",
       "revision": null,
@@ -49518,7 +49518,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c53",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -49538,7 +49538,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c50",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "65",
       "repositoryName": "github.com/hoppscotch/hoppscotch",
       "revision": null,
@@ -49558,7 +49558,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c47",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -49578,7 +49578,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c43",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -49598,7 +49598,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c39",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "47",
       "repositoryName": "github.com/openinterpreter/openinterpreter",
       "revision": null,
@@ -49618,7 +49618,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c34",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -49638,7 +49638,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c32",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "44",
       "repositoryName": "github.com/rtk-ai/rtk",
       "revision": null,
@@ -49691,7 +49691,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c111",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "730",
       "repositoryName": "github.com/influxdata/influxdb",
       "revision": null,
@@ -49711,7 +49711,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c123",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "826",
       "repositoryName": "github.com/vercel/next.js",
       "revision": null,
@@ -49731,7 +49731,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c104",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "719",
       "repositoryName": "github.com/tursodatabase/turso",
       "revision": null,
@@ -49751,7 +49751,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c117",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "739",
       "repositoryName": "github.com/seaweedfs/seaweedfs",
       "revision": null,
@@ -49771,7 +49771,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c90",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "696",
       "repositoryName": "github.com/temporalio/sdk-typescript",
       "revision": null,
@@ -49791,7 +49791,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c88",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "568",
       "repositoryName": "github.com/temporalio/sdk-dotnet",
       "revision": null,
@@ -49811,7 +49811,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c85",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "466",
       "repositoryName": "github.com/biomejs/biome",
       "revision": null,
@@ -49831,7 +49831,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c75",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "387",
       "repositoryName": "github.com/mudler/LocalAI",
       "revision": null,
@@ -49851,7 +49851,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c65",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "361",
       "repositoryName": "github.com/chroma-core/chroma",
       "revision": null,
@@ -49871,7 +49871,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c62",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "342",
       "repositoryName": "github.com/QwenLM/qwen-code",
       "revision": null,
@@ -49891,7 +49891,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c58",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "338",
       "repositoryName": "github.com/cline/cline",
       "revision": null,
@@ -49911,7 +49911,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c46",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -49931,7 +49931,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c42",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "50",
       "repositoryName": "github.com/FuelLabs/sway",
       "revision": null,
@@ -49951,7 +49951,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c38",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "47",
       "repositoryName": "github.com/openinterpreter/openinterpreter",
       "revision": null,
@@ -49971,7 +49971,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c36",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "45",
       "repositoryName": "github.com/storytold/photocraft",
       "revision": null,
@@ -54013,7 +54013,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c30",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -54033,7 +54033,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c31",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -54053,7 +54053,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c32",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -54073,7 +54073,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c33",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -54739,7 +54739,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c33",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -55448,7 +55448,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c45",
-      "kind": "package",
+      "kind": "advisory",
       "repositoryId": null,
       "repositoryName": null,
       "revision": null,
@@ -55468,7 +55468,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c33",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -55488,7 +55488,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c32",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "362",
       "repositoryName": "github.com/milvus-io/milvus",
       "revision": null,
@@ -55508,7 +55508,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c30",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "406",
       "repositoryName": "github.com/github/codeql",
       "revision": null,
@@ -56496,7 +56496,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c1",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56516,7 +56516,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c2",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56536,7 +56536,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c3",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56556,7 +56556,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c4",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56576,7 +56576,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c5",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56596,7 +56596,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c6",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56616,7 +56616,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c7",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56636,7 +56636,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c8",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56656,7 +56656,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c9",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56676,7 +56676,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c10",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56696,7 +56696,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c11",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56716,7 +56716,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c12",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56736,7 +56736,7 @@ export const exampleRuns: ExampleRun[] = [
      },
      {
       "key": "c13",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56839,7 +56839,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c1",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,
@@ -56912,7 +56912,7 @@ export const exampleRuns: ExampleRun[] = [
     "evidence": [
      {
       "key": "c4",
-      "kind": "advisory",
+      "kind": "finding",
       "repositoryId": "41",
       "repositoryName": "github.com/react/react",
       "revision": null,

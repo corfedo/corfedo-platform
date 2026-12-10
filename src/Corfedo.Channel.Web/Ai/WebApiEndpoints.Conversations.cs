@@ -210,7 +210,7 @@ public static partial class WebApiEndpoints
 
     private static BrowserRunEvidence RunEvidence(AiRunEvidence x) => new()
     {
-        Key = x.Key, Kind = (BrowserAiReferenceKind)x.Kind, RepositoryId = x.RepositoryId is { } repository ? BrowserMapping.Revision(repository) : null,
+        Key = x.Key, Kind = BrowserSearchMapping.As<BrowserAiReferenceKind>(x.Kind), RepositoryId = x.RepositoryId is { } repository ? BrowserMapping.Revision(repository) : null,
         RepositoryName = x.RepositoryName, Revision = x.Revision, Path = x.Path, AdvisoryId = x.AdvisoryId,
         FindingId = x.FindingId is { } finding ? BrowserMapping.Revision(finding) : null, LineCount = x.LineCount,
         Occurrences = [.. x.Occurrences.Select(o => new BrowserEvidenceOccurrence { ToolInvocationId = o.ToolInvocationId, Rank = o.Rank, Lines = [.. o.Lines.Select(Lines)] })],
@@ -225,7 +225,7 @@ public static partial class WebApiEndpoints
         FailureCategory = x.FailureCategory, LastEventSequence = x.LastEventSequence, Answer = x.Answer, ProfileId = x.ProfileId, ProfileName = x.ProfileName,
         Evidence = [.. x.Evidence.Select(e => new BrowserConversationEvidence
         {
-            Key = e.Key, Kind = (BrowserAiReferenceKind)e.Kind, RepositoryId = e.RepositoryId is { } repository ? BrowserMapping.Revision(repository) : null,
+            Key = e.Key, Kind = BrowserSearchMapping.As<BrowserAiReferenceKind>(e.Kind), RepositoryId = e.RepositoryId is { } repository ? BrowserMapping.Revision(repository) : null,
             RepositoryName = e.RepositoryName, Revision = e.Revision, Path = e.Path, AdvisoryId = e.AdvisoryId,
             FindingId = e.FindingId is { } finding ? BrowserMapping.Revision(finding) : null
         })],
