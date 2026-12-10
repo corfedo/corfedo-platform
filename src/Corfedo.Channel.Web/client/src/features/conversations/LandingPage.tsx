@@ -30,7 +30,7 @@ const todaysHeading = () => {
 
 /**
  * The workspace landing: the setup prompt pill until the actor has signed in a client or dismisses it, the Corfedo mark, the
- * heading, the composer, the jump row and what the build adds below it. A sent message shows in the thread's layout at once; once the backend acknowledges it, its
+ * heading and what the build adds under it, the composer, the jump row and what the build adds below it. A sent message shows in the thread's layout at once; once the backend acknowledges it, its
  * thread opens with the message in place, and a refused message returns to the landing's composer. "Ask about …" elsewhere
  * (search results, a preview, a security page) opens this page with its references attached.
  */
@@ -75,7 +75,7 @@ export function LandingPage() {
   const sentSources = useRef<SourceSelection>(undefined);
   if (pending) sentSources.current = pending.request.sources;
   const [heading] = useState(todaysHeading);
-  const Extra = useRouteContext({ from: '__root__' }).parts.landing;
+  const { landing: Extra, landingIntro: Intro } = useRouteContext({ from: '__root__' }).parts;
   if (pending)
     return (
       <ThreadShell
@@ -104,6 +104,7 @@ export function LandingPage() {
         <h1 tabIndex={-1} className="text-center text-2xl font-semibold text-balance outline-none">
           {heading}
         </h1>
+        {Intro && <Intro />}
       </div>
       <Composer
         state={composer}

@@ -69,7 +69,7 @@ import { renderPool } from '@/lib/render-worker/client';
  * workspace page. `settings` is the scope the Settings pages and their loaders use, the component they render in and the heading of the
  * sidebar's Settings sections. `thread` is the scope and page of a thread that another scope holds, and `run` the scope of a run that another scope holds, whose trace
  * opens there. `sidebar` is a section below the
- * recent conversations. `landing` shows on the conversation landing below its jump row. `searchExamples` replace the search landing's examples from the workspace.
+ * recent conversations. `landing` shows on the conversation landing below its jump row and `landingIntro` under its heading. `searchExamples` replace the search landing's examples from the workspace.
  */
 export type RouterParts = {
   banner?: ComponentType;
@@ -81,6 +81,7 @@ export type RouterParts = {
   run?: (security: BrowserSecurity, runId: string) => { scope: SecurityScope } | undefined;
   sidebar?: ComponentType;
   landing?: ComponentType;
+  landingIntro?: ComponentType;
 };
 type RouterContext = {
   security: BrowserSecurity;

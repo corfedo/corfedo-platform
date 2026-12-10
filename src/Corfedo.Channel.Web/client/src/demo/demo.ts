@@ -7,6 +7,7 @@ import { signInHref, type SignInFailureReason } from '../app/tenants';
 export const demoLinks = {
   about: 'https://corfedo.ai',
   contact: 'https://corfedo.ai/contact',
+  docs: 'https://docs.corfedo.ai',
   selfHosting: 'https://docs.corfedo.ai/operate/single-host/',
 };
 

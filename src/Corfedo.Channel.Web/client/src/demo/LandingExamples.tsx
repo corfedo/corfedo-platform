@@ -15,6 +15,15 @@ export function DemoLanding() {
   return <LandingExamples />;
 }
 
+/** Says what Corfedo is to a visitor who opens the demo without knowing it. */
+export function LandingIntro() {
+  return (
+    <p className="max-w-xl text-center text-balance text-muted-foreground">
+      Corfedo is self-hosted code search and AI answers across all your company’s repositories.
+    </p>
+  );
+}
+
 /**
  * The landing's example conversations from the example workspace, as cards that say what each answer holds: the question, the
  * repositories it cites, its sources, whether it draws a diagram and how long it took.

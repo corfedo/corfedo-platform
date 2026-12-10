@@ -13,15 +13,42 @@ const devCertificates = (file: string) => {
   return readFileSync(`${directory}/${file}`);
 };
 
-// The public demo build starts from its own entry point, which adds the demo to the application; other builds start from src/main.tsx and
-// contain no demo code (src/demo).
+// What a link to the public demo shows where it is shared, before anyone opens it.
+const demoPreview = {
+  title: 'Corfedo demo — code search and AI answers across open-source repositories',
+  description:
+    'Corfedo is self-hosted code search and AI answers across all your company’s repositories. Search this demo’s open-source repositories without an account.',
+  image: 'https://corfedo.ai/social-card.png',
+};
+
+// The public demo build starts from its own entry point, which adds the demo to the application, and its document carries the demo's
+// title, description and link preview; other builds start from src/main.tsx and contain no demo code (src/demo).
 const demoEntry: Plugin = {
   name: 'corfedo-demo-entry',
   transformIndexHtml: {
     order: 'pre',
     handler: (html) => {
+      const title = '<title>Corfedo</title>';
       if (!html.includes('/src/main.tsx')) throw new Error('index.html does not load /src/main.tsx, so the demo build cannot replace it.');
-      return html.replace('/src/main.tsx', '/src/demo/main.tsx');
+      if (!html.includes(title)) throw new Error(`index.html does not hold ${title}, so the demo build cannot replace it.`);
+      // The tags follow the document's character encoding, which must come first.
+      const meta = (key: 'name' | 'property', value: string, content: string) => ({
+        tag: 'meta',
+        attrs: { [key]: value, content },
+        injectTo: 'head' as const,
+      });
+      return {
+        html: html.replace('/src/main.tsx', '/src/demo/main.tsx').replace(title, `<title>${demoPreview.title}</title>`),
+        tags: [
+          meta('name', 'description', demoPreview.description),
+          meta('property', 'og:type', 'website'),
+          meta('property', 'og:site_name', 'Corfedo'),
+          meta('property', 'og:title', demoPreview.title),
+          meta('property', 'og:description', demoPreview.description),
+          meta('property', 'og:image', demoPreview.image),
+          meta('name', 'twitter:card', 'summary_large_image'),
+        ],
+      };
     },
   },
 };
